@@ -1,0 +1,34 @@
+# Bot worktrees (playbook). Branches live in git; this path is a checkout only.
+.claude/worktrees/
+
+# Dependencies and local env
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Build / cache outputs that box wipes can also destroy — don't rely on these names for source
+dist/
+build/
+out/
+coverage/
+target/
+.next/
+.cache/
+
+# Secrets
+*.pem
+*.key
+secrets/
+*-secrets/
+
+# Local tooling state and credentials (never commit)
+.state.lock
+.claude/settings.json
+.claude/settings.local.json
+.env*.local
+*credential*.json
+*-wallet.json
+*.idreq.json
+*.identity.json
+*-secrets/
