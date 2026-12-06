@@ -1,0 +1,20 @@
+[
+  {
+    "id": "slot-ai-image-relabelled",
+    "label": "An AI image, relabelled as real",
+    "link": null,
+    "placeholder": true
+  },
+  {
+    "id": "slot-real-photo-recycled",
+    "label": "A real photo from an earlier event",
+    "link": null,
+    "placeholder": true
+  },
+  {
+    "id": "slot-fresh-photo",
+    "label": "A fresh photo with nothing upstream",
+    "link": null,
+    "placeholder": true
+  }
+]
