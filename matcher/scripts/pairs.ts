@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { comparePrepared, prepareImage, type MatchDetails, type PreparedImage } from "../src/index.ts";
+import { comparePrepared, MatchTimeoutError, prepareImage, type MatchDetails, type MatcherPool, type PreparedImage } from "../src/index.ts";
 import { BASES, HARD_NEGATIVES, ORIGINALS_DIR, REAL_POSITIVES, SOURCES } from "./corpus.ts";
 import { generatedPath, TEXT_ONLY_POST, TEXT_ONLY_REUPLOAD, textPostThumbPath, TRANSFORMS } from "./make-transforms.ts";
 
@@ -89,4 +89,34 @@ export async function runPairs(pairs: Pair[]): Promise<PairResult[]> {
     results.push({ ...pair, viral: short(pair.viral), candidate: short(pair.candidate), details: await comparePrepared(a, b) });
   }
   return results;
+}
+
+/**
+ * Same as runPairs, spread over a worker pool. Evidence is identical; timings
+ * are taken under load. A comparison that passes the pool's deadline is
+ * counted in `stalls` and run once more.
+ */
+export async function runPairsPooled(pairs: Pair[], pool: MatcherPool): Promise<{ results: PairResult[]; stalls: string[] }> {
+  const cache = new Map<string, Promise<Buffer>>();
+  const bytes = (path: string) => {
+    let b = cache.get(path);
+    if (!b) {
+      b = readFile(path);
+      cache.set(path, b);
+    }
+    return b;
+  };
+  const stalls: string[] = [];
+  const results = await Promise.all(
+    pairs.map(async (pair) => {
+      const [a, b] = await Promise.all([bytes(pair.viral), bytes(pair.candidate)]);
+      const details = await pool.verifyMatchDetailed(a, b).catch((err: unknown) => {
+        if (!(err instanceof MatchTimeoutError)) throw err;
+        stalls.push(`${short(pair.viral)} vs ${short(pair.candidate)}`);
+        return pool.verifyMatchDetailed(a, b);
+      });
+      return { ...pair, viral: short(pair.viral), candidate: short(pair.candidate), details };
+    }),
+  );
+  return { results, stalls };
 }

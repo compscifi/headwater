@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
-    "transforms": "tsx scripts/make-transforms.ts",
+    "transforms": "tsx scripts/make-transforms.ts && tsx scripts/chrome.ts",
     "eval": "tsx scripts/eval.ts",
     "sealed:fetch": "tsx scripts/sealed/fetch.ts",
     "sealed:eval": "tsx scripts/sealed/eval.ts"

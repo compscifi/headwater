@@ -7,6 +7,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { comparePrepared, MATCH_CONFIG, prepareImage, type MatchDetails, type PreparedImage } from "../../src/index.ts";
+import { platform } from "../platform.ts";
 import { SEALED_BASES, SEALED_DIR, SEALED_HARD_NEGATIVES, SEALED_VIDEOS } from "./corpus.ts";
 
 const GEN = `${SEALED_DIR}generated/`;
@@ -231,7 +232,7 @@ async function main(): Promise<void> {
   for (const p of pairs) rows.push({ ...p, d: await comparePrepared(await prep(p.a), await prep(p.b)) });
 
   const cats = [...new Set(rows.map((r) => r.category))];
-  console.log(`config ${MATCH_CONFIG.version}, sealed held-out corpus, ${rows.length} directed pairs\n`);
+  console.log(`config ${MATCH_CONFIG.version}, sealed held-out corpus, ${rows.length} directed pairs; ${platform()}\n`);
   console.log(`${"category".padEnd(38)} ${"n".padStart(3)} ${"TP".padStart(3)} ${"FN".padStart(3)} ${"TN".padStart(3)} ${"FP".padStart(3)}  verified by`);
   const tot = { tp: 0, fn: 0, tn: 0, fp: 0, stressHit: 0, stressN: 0 };
   for (const c of cats) {

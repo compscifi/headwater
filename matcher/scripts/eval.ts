@@ -1,12 +1,16 @@
 /**
- * Runs the matcher over the whole corpus and prints a confusion table per
- * pair category, per-pair evidence and timings. Writes eval-results.json.
- * Run: npm run eval  (add --pairs to print every pair)
+ * Runs the matcher over the in-sample corpus and the identical-chrome
+ * corpus on a worker pool, and prints a confusion table per pair category,
+ * the margins the thresholds sit between, per-pair evidence and timings.
+ * Writes eval-results.json. Run: npm run eval  (add --pairs to print every pair)
  */
 import { writeFile } from "node:fs/promises";
-import { MATCH_CONFIG, loadOpenCv, openCvLoadMs } from "../src/index.ts";
+import { availableParallelism } from "node:os";
+import { createMatcherPool, MATCH_CONFIG } from "../src/index.ts";
+import { chromePairs, makeChrome } from "./chrome.ts";
 import { makeTransforms } from "./make-transforms.ts";
-import { buildPairs, runPairs, type PairResult } from "./pairs.ts";
+import { buildPairs, runPairsPooled, type PairResult } from "./pairs.ts";
+import { platform } from "./platform.ts";
 
 const pad = (s: string | number, n: number) => String(s).padEnd(n);
 const padL = (s: string | number, n: number) => String(s).padStart(n);
@@ -35,6 +39,9 @@ function printTable(results: PairResult[]): void {
   }
 }
 
+/** Both directions must pass, so the margins use the weaker direction. */
+const weakerAgreement = (r: PairResult) => Math.min(r.details.keypoints.photometric.agreement, r.details.keypoints_reverse.photometric.agreement);
+
 function printMargins(results: PairResult[]): void {
   const pos = results.filter((r) => r.expected);
   const neg = results.filter((r) => !r.expected);
@@ -45,11 +52,11 @@ function printMargins(results: PairResult[]): void {
   if (orbPos.length) {
     console.log(`  min inliers over keypoint-decided positives: ${Math.min(...orbPos.map((r) => r.details.inliers))}   min inlier ratio: ${Math.min(...orbPos.map((r) => r.details.inlier_ratio)).toFixed(3)}`);
     console.log(`  min inlier spread over keypoint-decided positives: ${Math.min(...orbPos.map((r) => Math.min(r.details.keypoints.spreadViral, r.details.keypoints.spreadCandidate))).toFixed(3)}`);
-    console.log(`  min photometric agreement over keypoint-decided positives: ${Math.min(...orbPos.map((r) => r.details.keypoints.photometric.agreement)).toFixed(3)}   min cells compared: ${Math.min(...orbPos.map((r) => r.details.keypoints.photometric.cellsCompared))}`);
+    console.log(`  min photometric agreement over keypoint-decided positives: ${Math.min(...orbPos.map(weakerAgreement)).toFixed(3)}   min cells compared: ${Math.min(...orbPos.map((r) => Math.min(r.details.keypoints.photometric.cellsCompared, r.details.keypoints_reverse.photometric.cellsCompared)))}`);
   }
-  const negAligned = neg.filter((r) => r.details.keypoints.photometric.cellsCompared > 0);
+  const negAligned = neg.filter((r) => r.details.keypoints.photometric.cellsCompared > 0 && r.details.keypoints_reverse.photometric.cellsCompared > 0);
   if (negAligned.length) {
-    console.log(`  max photometric agreement over negatives: ${Math.max(...negAligned.map((r) => r.details.keypoints.photometric.agreement)).toFixed(3)}`);
+    console.log(`  max photometric agreement over negatives: ${Math.max(...negAligned.map(weakerAgreement)).toFixed(3)}`);
   }
   const negTop = [...neg].sort((a, b) => b.details.inliers - a.details.inliers).slice(0, 6);
   console.log("  strongest negatives:");
@@ -59,31 +66,51 @@ function printMargins(results: PairResult[]): void {
   }
 }
 
-async function main(): Promise<void> {
-  const t0 = performance.now();
-  await loadOpenCv();
-  console.log(`config ${MATCH_CONFIG.version}; OpenCV.js load ${openCvLoadMs()?.toFixed(0)} ms (process-warm, after module import)`);
-  await makeTransforms();
-  const pairs = buildPairs();
-  const results = await runPairs(pairs);
-
-  if (process.argv.includes("--pairs")) {
-    console.log(`\n${pad("expect", 7)} ${pad("got", 6)} ${padL("pH", 3)} ${padL("dH", 3)} ${padL("inl", 4)} ${padL("ratio", 6)} ${padL("cells", 7)} ${padL("ms", 5)}  pair`);
-    for (const r of results) {
-      const d = r.details;
-      console.log(`${pad(r.expected ? "match" : "differ", 7)} ${pad(d.verified ? "match" : "differ", 6)} ${padL(d.phash_distance, 3)} ${padL(d.dhash_distance, 3)} ${padL(d.inliers, 4)} ${padL(d.inlier_ratio.toFixed(2), 6)} ${padL(`${d.keypoints.photometric.cellsAgreeing}/${d.keypoints.photometric.cellsCompared}`, 7)} ${padL(d.timings_ms.keypoints.toFixed(0), 5)}  ${r.viral} vs ${r.candidate}`);
-    }
+function printPairs(results: PairResult[]): void {
+  console.log(`\n${pad("expect", 7)} ${pad("got", 6)} ${padL("pH", 3)} ${padL("dH", 3)} ${padL("inl", 4)} ${padL("ratio", 6)} ${padL("cells", 7)} ${padL("ms", 5)}  pair`);
+  for (const r of results) {
+    const d = r.details;
+    console.log(`${pad(r.expected ? "match" : "differ", 7)} ${pad(d.verified ? "match" : "differ", 6)} ${padL(d.phash_distance, 3)} ${padL(d.dhash_distance, 3)} ${padL(d.inliers, 4)} ${padL(d.inlier_ratio.toFixed(2), 6)} ${padL(`${d.keypoints.photometric.cellsAgreeing}/${d.keypoints.photometric.cellsCompared}`, 7)} ${padL(d.timings_ms.keypoints.toFixed(0), 5)}  ${r.viral} vs ${r.candidate}`);
   }
+}
+
+function report(name: string, results: PairResult[]): number {
+  console.log(`\n== ${name} ==`);
+  if (process.argv.includes("--pairs")) printPairs(results);
   printTable(results);
   printMargins(results);
-
   const wrong = results.filter((r) => r.expected !== r.details.verified);
-  const ms = results.map((r) => r.details.timings_ms.keypoints).sort((a, b) => a - b);
-  console.log(`\n${results.length} pairs, ${wrong.length} wrong. Keypoint stage per pair: median ${ms[Math.floor(ms.length / 2)]} ms, p95 ${ms[Math.floor(ms.length * 0.95)]} ms, max ${ms[ms.length - 1]} ms. Total ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+  const tp = results.filter((r) => r.expected && r.details.verified).length;
+  const fp = results.filter((r) => !r.expected && r.details.verified).length;
+  console.log(`\n${name}: ${results.length} pairs, TP ${tp}, FN ${results.filter((r) => r.expected).length - tp}, TN ${results.filter((r) => !r.expected).length - fp}, FP ${fp}; ${wrong.length} wrong.`);
   for (const r of wrong) console.log(`  WRONG (${r.category}): ${r.viral} vs ${r.candidate}: ${r.details.reason}`);
+  return wrong.length;
+}
 
-  await writeFile(new URL("../eval-results.json", import.meta.url), JSON.stringify(results, null, 1));
-  if (wrong.length) process.exitCode = 1;
+async function main(): Promise<void> {
+  const t0 = performance.now();
+  const size = Math.max(1, Math.min(8, availableParallelism() - 1));
+  console.log(`config ${MATCH_CONFIG.version}; ${platform()}; ${size} workers`);
+  await Promise.all([makeTransforms(), makeChrome()]);
+  const pool = createMatcherPool({ size, deadlineMs: 60_000 });
+  try {
+    const insample = await runPairsPooled(buildPairs(), pool);
+    const chrome = await runPairsPooled(chromePairs(), pool);
+    const wrong = report("In-sample corpus", insample.results) + report("Identical-chrome corpus (in-sample)", chrome.results);
+    const stalls = [...insample.stalls, ...chrome.stalls];
+    const ms = [...insample.results, ...chrome.results].map((r) => r.details.timings_ms.keypoints).sort((a, b) => a - b);
+    console.log(
+      `\nKeypoint stage per pair, ${size} workers in parallel: median ${ms[Math.floor(ms.length / 2)]} ms, p95 ${ms[Math.floor(ms.length * 0.95)]} ms, max ${ms[ms.length - 1]} ms. ` +
+        `${stalls.length} comparisons passed the 60 s deadline${stalls.length ? ` (${stalls.join("; ")})` : ""}. Total ${((performance.now() - t0) / 1000).toFixed(1)} s.`,
+    );
+    await writeFile(
+      new URL("../eval-results.json", import.meta.url),
+      JSON.stringify({ config_version: MATCH_CONFIG.version, platform: platform(), stalls, insample: insample.results, chrome: chrome.results }, null, 1),
+    );
+    if (wrong) process.exitCode = 1;
+  } finally {
+    await pool.close();
+  }
 }
 
 await main();
