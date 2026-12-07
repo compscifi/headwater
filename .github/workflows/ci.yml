@@ -5,35 +5,41 @@ on:
   push:
     branches:
       - main
-      - "lead/**"
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  pull-requests: read # dorny/paths-filter lists PR files through the API
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
   # Decides which package jobs run. A package runs when its directory exists and
-  # either its files (or this workflow) changed or this is a push to main.
+  # either its files (or this workflow) changed or this is a full run: a push to
+  # main or a manual dispatch.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # dorny/paths-filter lists PR files through the API
     outputs:
+      full: ${{ steps.decide.outputs.full }}
       web: ${{ steps.decide.outputs.web }}
       core: ${{ steps.decide.outputs.core }}
       matcher: ${{ steps.decide.outputs.matcher }}
       golden: ${{ steps.decide.outputs.golden }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - id: filter
-        if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
@@ -55,30 +61,35 @@ jobs:
 
       - id: decide
         env:
-          ALL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          FULL: ${{ github.event_name != 'pull_request' }}
           WEB: ${{ steps.filter.outputs.web }}
           CORE: ${{ steps.filter.outputs.core }}
           MATCHER: ${{ steps.filter.outputs.matcher }}
           GOLDEN: ${{ steps.filter.outputs.golden }}
         run: |
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
+          # decide <name> <changed> <dir>... : every dir must have a package.json.
           decide() {
-            name=$1 dir=$2 changed=$3
-            if [ ! -f "$dir/package.json" ]; then
-              echo "::notice title=$name skipped::$dir/package.json is not on this ref yet"
-              run=false
-            elif [ "$ALL" = "true" ] || [ "$changed" = "true" ]; then
-              run=true
-            else
-              echo "::notice title=$name skipped::no changes under $dir"
+            name=$1 changed=$2
+            shift 2
+            run=true
+            for dir in "$@"; do
+              if [ ! -f "$dir/package.json" ]; then
+                echo "::notice title=$name skipped::$dir/package.json is not on this ref yet"
+                run=false
+              fi
+            done
+            if [ "$run" = "true" ] && [ "$FULL" != "true" ] && [ "$changed" != "true" ]; then
+              echo "::notice title=$name skipped::no changes under its paths"
               run=false
             fi
             echo "$name=$run" >> "$GITHUB_OUTPUT"
             echo "$name: $run"
           }
-          decide web web "$WEB"
-          decide core core "$CORE"
-          decide matcher matcher "$MATCHER"
-          decide golden golden/harness "$GOLDEN"
+          decide web "$WEB" web
+          decide core "$CORE" core
+          decide matcher "$MATCHER" matcher
+          decide golden "$GOLDEN" golden/harness core
 
   web:
     needs: changes
@@ -90,12 +101,21 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
+          # Patterns that match nothing are ignored as long as one matches.
+          cache-dependency-path: |
+            web/package-lock.json
+            core/package-lock.json
+            matcher/package-lock.json
+      # The same install Vercel runs: web, plus core and matcher when their
+      # lockfiles are on this ref, because the site imports their sources.
+      - name: Install (vercel.json installCommand)
+        run: sh -ec "$(jq -er .installCommand vercel.json)"
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -111,34 +131,51 @@ jobs:
         working-directory: core
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: core/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       - run: npm test
 
+  # Pull requests run the fast unit tests (`test:unit`); a push to main or a
+  # manual dispatch runs `npm test`, which includes the image-corpus test.
+  # Until matcher defines `test:unit`, pull requests fall back to `npm test`.
   matcher:
     needs: changes
     if: needs.changes.outputs.matcher == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: matcher
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: matcher/package-lock.json
       - run: npm ci
-      - run: npm run typecheck --if-present
-      - run: npm test
-        timeout-minutes: 12
+      - run: npm run typecheck
+      - name: Unit tests
+        if: needs.changes.outputs.full != 'true'
+        run: |
+          if node -e 'process.exit(require("./package.json").scripts?.["test:unit"] ? 0 : 1)'; then
+            npm run test:unit
+          else
+            echo "::warning title=matcher::no test:unit script, running the full npm test"
+            npm test
+          fi
+      - name: Full tests with the image corpus
+        if: needs.changes.outputs.full == 'true'
+        run: npm test
 
   golden:
     needs: changes
@@ -147,6 +184,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -159,7 +198,7 @@ jobs:
         working-directory: core
       - run: npm ci
         working-directory: golden/harness
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
         working-directory: golden/harness
       # verify-sources fetches the web and stays out of CI.
       - run: npm test

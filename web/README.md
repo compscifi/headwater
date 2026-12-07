@@ -86,7 +86,7 @@ Refused before anything is fetched: IP literals (IPv4 in any notation the URL pa
 | Root directory | `web` | dashboard |
 | Include files outside the root directory in the Build Step | on | dashboard (on by default; must stay on once the site imports `../core` and `../matcher`) |
 | Build command | default (`next build`) | dashboard default |
-| Install command | default (`npm install`) | dashboard default |
+| Install command | `npm ci` in `web/`, then `npm ci --prefix` in `../core` and `../matcher` for each one whose `package-lock.json` is on the commit | code: `installCommand` in `vercel.json`. The site imports their sources, and their bare imports (`zod`, `sharp`) resolve from their own `node_modules`, not from `web/node_modules` |
 | Node.js version | 24.x | code: `engines.node` in `package.json` overrides the dashboard |
 | File tracing root | repo root | code: `outputFileTracingRoot` in `next.config.ts`, so files imported from `../core` and `../matcher` ship with the functions |
 | Ignored build step | skip when nothing under `web/`, `core/` or `matcher/` changed | code: `ignoreCommand` in `vercel.json` |
@@ -94,7 +94,9 @@ Refused before anything is fetched: IP literals (IPv4 in any notation the URL pa
 
 The ignore command diffs `HEAD` against `VERCEL_GIT_PREVIOUS_SHA`, the last successful deployment on that branch. When that is empty (a branch's first deployment, or the first commit), it builds. It does not fall back to `HEAD^`, because a branch pushed with several commits would then be judged by its last commit alone. Vercel clones 10 commits deep, so if the previous SHA is older than that, `git diff` errors and the build goes ahead. Every failure builds; only a clean "no changes" result skips. A new branch therefore gets one preview build on its first push. Pushes that only touch `reel/`, `research/`, `critique/` or the root notes skip the deploy.
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and a build on every pull request; Vercel's Git integration does the deploying.
+CI (`.github/workflows/ci.yml`) runs on pull requests, on pushes to `main` and on manual dispatch; Vercel's Git integration does the deploying. Pushes to `lead/*` branches do not trigger it, because the branch's pull request already runs it; open a draft PR for early CI. On a pull request each package job runs only when its paths (or the workflow) changed; on `main` and on dispatch every package on the commit runs. The web job installs with the same `installCommand` Vercel uses, then runs lint, typecheck, tests and a build. The matcher job runs `npm run test:unit` on pull requests and the full `npm test`, with the image corpus, on `main` and on dispatch (25-minute limit); until `matcher/package.json` defines `test:unit`, pull requests fall back to `npm test`. The one check to require before merging is `ci-ok`, which fails when any job fails or is cancelled.
+
+If the site starts reading files outside `web/`, `core/` and `matcher/` (for example `golden/` or a root lockfile), add that path to the `ignoreCommand` pathspec in `vercel.json` and to the `web` filter in `ci.yml`, or changes there will neither deploy nor be tested.
 
 `/api/trace` sets `maxDuration = 60` and runs on the Node.js runtime, which is the default. `cacheComponents` is on, and under it an explicit `runtime` export is a build error.
 
