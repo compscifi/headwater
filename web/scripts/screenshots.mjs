@@ -59,7 +59,19 @@ try {
       }
       await page.waitForFunction(() => document.body.innerText.includes("not whether it is true"), { timeout: 60000 });
       await page.waitForSelector("button[type=submit]:not(:disabled)", { timeout: 60000 });
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // The page scrolls itself to the receipt when a trace ends; let that and the line's draw settle, and the thumbnails load.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const loaded = () =>
+        page.waitForFunction(
+          () => [...document.images].every((img) => img.loading === "lazy" && img.getBoundingClientRect().top > innerHeight ? true : img.complete),
+          { timeout: 10000 },
+        );
+      await loaded();
+      // README shots: one viewport, landed on the answer, exactly as a reader sees it.
+      await page.screenshot({ path: `${outDir}/${file}-${name}.png` });
+      // The full page is internal QA: load every thumbnail first, lazy or not.
+      await page.evaluate(() => document.querySelectorAll("img[loading=lazy]").forEach((img) => (img.loading = "eager")));
+      await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => undefined))));
       await page.screenshot({ path: `${outDir}/${file}-${name}-full.png`, fullPage: true });
     }
 
