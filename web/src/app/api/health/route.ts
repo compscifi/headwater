@@ -10,7 +10,7 @@ export async function GET() {
       ok: true,
       version: buildVersion(),
       time: new Date().toISOString(),
-      pipeline: "connected",
+      pipeline: hasLiveKeys() ? "live" : "sample replay",
       // `sample` replays hand-written subnet responses; `live` calls the subnets.
       mode: hasLiveKeys() ? "live" : "sample",
       subnets: subnetConfiguration(),

@@ -2,7 +2,7 @@
 
 import type { Receipt as ReceiptData } from "@headwater/core";
 
-import { buildModel, formatWhen, timingLine, type Headline as HeadlineData, type ListRow, type SearchLine } from "@/lib/receipt-list";
+import { buildModel, formatWhen, groupSearches, timingLine, type Headline as HeadlineData, type ListRow, type SearchLine } from "@/lib/receipt-list";
 import { foldEvents, type ReceiptView, type RowView } from "@/lib/receipt-view";
 
 import styles from "./receipt.module.css";
@@ -44,7 +44,7 @@ function SampleBanner({ receipt }: { receipt: ReceiptData }) {
         {handWritten
           ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
           : "The subnet answers on this receipt were replayed from earlier recordings."}
-        {recorded && handWritten ? " Some were replayed from recordings." : ""} The image matching ran for real, on this server, on real photographs.
+        {recorded && handWritten ? " Some were replayed from recordings." : ""} The image matching ran for real, on this server, on real photographs. Three of the matched images are copies we made of one real public-domain scan (a crop, a blurred resize and a bordered frame) to stand in for re-uploads.
       </p>
     </div>
   );
@@ -138,16 +138,36 @@ function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; recei
   const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
   const total = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
   const summary = withHits === 0 ? `${total}, none returned a result` : `${total}, ${withHits} returned a result`;
+  const groups = groupSearches(searches, receipt.searched.windows);
   return (
     <details className={styles.searches} open={receipt.headwater.state !== "result"}>
-      <summary>{summary}. Show each one.</summary>
+      <summary>
+        {summary}. <span className={styles.whenClosed}>Show each one.</span>
+        <span className={styles.whenOpen}>Hide.</span>
+      </summary>
       <ol className={styles.searchList}>
-        {searches.map((line) => (
-          <li key={line.callId}>
+        {groups.map((g) => (
+          <li key={`${g.platform}|${g.source}|${g.query}`}>
             <p className={styles.meta}>
-              {line.platform} · {line.source} · {line.dates} · “{line.query}” · {line.outcome}
+              {g.platform} · {g.source} · “{g.query}”
             </p>
-            <CallLink receipt={receipt} raws={raws} callId={line.callId} label="Open raw response" detail={line.endpoint} />
+            <ul className={styles.windows}>
+              {g.windows.map((w) => {
+                const call = receipt.calls.find((c) => c.call_id === w.callId);
+                return (
+                  <li key={w.callId}>
+                    {call?.raw_response_url ? (
+                      <RawLink url={call.raw_response_url} doc={raws[w.callId]}>
+                        {w.label}
+                      </RawLink>
+                    ) : (
+                      w.label
+                    )}
+                    : {w.outcome}
+                  </li>
+                );
+              })}
+            </ul>
           </li>
         ))}
       </ol>
@@ -165,8 +185,8 @@ function Searched({ receipt, searches, raws }: { receipt: ReceiptData; searches:
         <dt>Searched</dt>
         <dd>
           {sources.length > 0 ? `${sources.join(", ")}. ` : ""}
-          Windows back from the post: {s.windows.map((w) => w.label).join(", ") || "none"}.
-          {s.queries.length > 0 ? ` Queries: ${s.queries.slice(0, 4).join("; ")}.` : ""}
+          {receipt.viral_post.posted_at ? "Windows back from the post" : "Windows back from when you traced it"}: {s.windows.map((w) => w.label).join(", ") || "none"}.
+          {s.queries_sent.length > 0 ? ` Queries sent: ${s.queries_sent.join("; ")}.` : ""}
           <SearchList searches={searches} receipt={receipt} raws={raws} />
         </dd>
       </div>

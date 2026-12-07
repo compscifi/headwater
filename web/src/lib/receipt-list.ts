@@ -143,7 +143,10 @@ export function buildList(receipt: Receipt): ListRow[] {
     reason: sentence(d.reason),
     details: [
       ...(d.ocr_text ? [`Text in the image: ${d.ocr_text}`] : []),
-      ...(d.queries.length > 0 ? [`Searched for: ${d.queries.map((q) => q.join(" ")).join("; ")}`] : []),
+      ...(d.queries.length > 0 ? [`Queries written: ${d.queries.map((q) => q.join(" ")).join("; ")}`] : []),
+      ...(unsentQueries(receipt).length > 0
+        ? [`${unsentQueries(receipt).length === 1 ? "1 query was" : `${unsentQueries(receipt).length} queries were`} not sent, to stay inside the per-window search budget.`]
+        : []),
     ],
     callIds: callIdsOf(d),
     isHeadwater: false,
@@ -251,6 +254,16 @@ export type SearchLine = {
   dates: string;
   query: string;
   outcome: string;
+  start: string | null;
+  end: string | null;
+};
+
+/** Searches that differ only by date window: one platform, one subnet, one query. */
+export type SearchGroup = {
+  platform: string;
+  source: string;
+  query: string;
+  windows: { callId: string; label: string; outcome: string; endpoint: string }[];
 };
 
 const asRecord = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -309,9 +322,42 @@ export function buildSearches(receipt: Receipt, raws: Record<string, unknown>): 
       dates: from && to ? `${from} to ${to}` : "any date",
       query,
       outcome,
+      start,
+      end,
     });
   }
-  return lines;
+  return lines.sort(
+    (a, b) =>
+      a.platform.localeCompare(b.platform) ||
+      a.source.localeCompare(b.source) ||
+      a.query.localeCompare(b.query) ||
+      (Date.parse(b.start ?? "") || 0) - (Date.parse(a.start ?? "") || 0) ||
+      a.callId.localeCompare(b.callId),
+  );
+}
+
+/** One group per platform, subnet and query, each window labelled the way the receipt names it ("1d", "365d"). */
+export function groupSearches(lines: readonly SearchLine[], windows: readonly { label: string; start: string }[]): SearchGroup[] {
+  const labelOf = (line: SearchLine) => {
+    const t = Date.parse(line.start ?? "");
+    return windows.find((w) => Date.parse(w.start) === t)?.label ?? line.dates;
+  };
+  const groups: SearchGroup[] = [];
+  for (const line of lines) {
+    let g = groups.find((x) => x.platform === line.platform && x.source === line.source && x.query === line.query);
+    if (!g) {
+      g = { platform: line.platform, source: line.source, query: line.query, windows: [] };
+      groups.push(g);
+    }
+    g.windows.push({ callId: line.callId, label: labelOf(line), outcome: line.outcome, endpoint: line.endpoint });
+  }
+  return groups;
+}
+
+/** Queries Chutes wrote that no search request carried. */
+export function unsentQueries(receipt: Receipt): string[] {
+  const sent = new Set(receipt.searched.queries_sent);
+  return receipt.searched.queries.filter((q) => !sent.has(q));
 }
 
 /** Everything the page renders for a finished receipt, built once from the receipt. */

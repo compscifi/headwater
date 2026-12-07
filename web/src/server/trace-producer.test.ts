@@ -4,7 +4,7 @@ import type { Receipt } from "@headwater/core";
 
 import type { TraceEvent } from "@/lib/trace-events";
 
-import { buildModel, reachableCallIds } from "@/lib/receipt-list";
+import { buildModel, buildSearches, reachableCallIds } from "@/lib/receipt-list";
 import { foldEvents } from "@/lib/receipt-view";
 
 import { sharedMatcherPool } from "./matcher";
@@ -67,6 +67,14 @@ describe("the demo trace runs the real pipeline and the real matcher on sample s
     const reachable = reachableCallIds(buildModel(receipt!, view.raws));
     expect(recorded.filter((id) => !reachable.has(id))).toEqual([]);
     expect(receipt!.calls.map((c) => c.call_id).filter((id) => !reachable.has(id))).toEqual([]);
+  }, 60_000);
+
+  it.each(["demo-eiffel", "demo-fresh"])("%s: every query named in Searched was sent in at least one search call", async (chip) => {
+    const { events, receipt } = await collect(chip);
+    const view = foldEvents(events);
+    const sentQueries = new Set(buildSearches(receipt!, view.raws).map((s) => s.query));
+    expect(receipt!.searched.queries_sent.length).toBeGreaterThan(0);
+    for (const q of receipt!.searched.queries_sent) expect(sentQueries.has(q)).toBe(true);
   }, 60_000);
 
   it("demo-fresh: nothing upstream, and the receipt says what was searched", async () => {

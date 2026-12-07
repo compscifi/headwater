@@ -193,6 +193,10 @@
     align-items: center;
     min-height: 44px;
   }
+
+  .rawLink .tag {
+    display: block;
+  }
 }
 
 .searches {
@@ -213,9 +217,29 @@
   list-style: none;
 }
 
-.searchList li {
+.searchList > li {
   padding: 0.5rem 0;
   border-top: 1px solid var(--rule);
+}
+
+.windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.windows a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.searches[open] .whenClosed,
+.searches:not([open]) .whenOpen {
+  display: none;
 }
 
 .notes {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildList, buildSearches, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
+import { buildList, buildSearches, groupSearches, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
 
 describe("formatWhen", () => {
   it("prints UTC the same everywhere", () => {
@@ -48,7 +48,7 @@ describe("the receipt list", () => {
       drift: { ...row("chutes"), label: null, quotes: [], model: null },
       amplifiers: { ...row("desearch"), accounts: [] },
       calls: [],
-      searched: { windows: [], sources: [], queries: [], not_covered: [], candidates: {} },
+      searched: { windows: [], sources: [], queries: [], queries_sent: [], not_covered: [], candidates: {} },
     }) as unknown as Parameters<typeof buildList>[0];
 
   it("never titles a rejected or uncompared candidate an earlier copy, and lists it after the confirmed ones", () => {
@@ -120,9 +120,24 @@ describe("searches", () => {
     } as unknown as Parameters<typeof buildSearches>[0];
     const raws = { c2: { response: { body: [{}, {}] } }, c3: { response: { body: { data: [] } } } };
     const lines = buildSearches(r, raws);
-    expect(lines.map((l) => l.callId)).toEqual(["c2", "c3", "c4"]);
-    expect(lines[0]).toMatchObject({ platform: "X", query: "eiffel tower", dates: "19 Nov 2026 to 20 Nov 2026", outcome: "2 posts" });
-    expect(lines[1]).toMatchObject({ platform: "Reddit", query: "eiffel", outcome: "0 posts" });
-    expect(lines[2]).toMatchObject({ platform: "Web", dates: "any date", outcome: "failed (timeout)" });
+    expect(lines.map((l) => l.callId)).toEqual(["c3", "c4", "c2"]);
+    expect(lines[2]).toMatchObject({ platform: "X", query: "eiffel tower", dates: "19 Nov 2026 to 20 Nov 2026", outcome: "2 posts" });
+    expect(lines[0]).toMatchObject({ platform: "Reddit", query: "eiffel", outcome: "0 posts" });
+    expect(lines[1]).toMatchObject({ platform: "Web", dates: "any date", outcome: "failed (timeout)" });
+  });
+
+  it("groups windows under one platform, subnet and query, labelled as the receipt names them", () => {
+    const r = {
+      calls: ["2026-12-06", "2026-11-30"].map((d, i) =>
+        call(`w${i}`, { url: `https://api.desearch.ai/twitter?query=lighthouse&start_date=${d}T00%3A00%3A00Z&end_date=2026-12-07T00%3A00%3A00Z`, body: null }),
+      ),
+    } as unknown as Parameters<typeof buildSearches>[0];
+    const lines = buildSearches(r, {});
+    const groups = groupSearches(lines, [
+      { label: "1d", start: "2026-12-06T00:00:00Z" },
+      { label: "7d", start: "2026-11-30T00:00:00Z" },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.windows.map((w) => w.label)).toEqual(["1d", "7d"]);
   });
 });

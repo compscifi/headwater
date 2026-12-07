@@ -178,6 +178,10 @@ describe("honest negatives and fallbacks", () => {
     });
     expect(receipt.searched.windows.map((w) => w.label)).toEqual(["1d", "7d", "30d", "180d", "365d"]);
     expect(receipt.searched.queries).toEqual(["fog reservoir trail", "misty reservoir morning", "foggy lake trail"]);
+    expect(receipt.searched.queries_sent).toEqual(["fog reservoir trail", "misty reservoir morning"]);
+    const requests = JSON.stringify(receipt.calls.filter((c) => c.subnet === "desearch" || c.subnet === "data_universe").map((c) => c.request));
+    for (const q of receipt.searched.queries_sent) expect(requests.replaceAll("+", " ").replaceAll("%20", " ")).toContain(q);
+    expect(requests.replaceAll("+", " ")).not.toContain("foggy lake trail");
     expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
     const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
     expect(bySource["desearch/x"]).toMatchObject({ calls: 10, failed_calls: 0, state: "result" });

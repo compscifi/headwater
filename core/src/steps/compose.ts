@@ -193,6 +193,7 @@ export function composeReceipt(
       sources: searchedSources(r.search.stats),
       windows: r.windows.map((w) => ({ label: w.label, start: w.start, end: w.end })),
       queries: r.queries,
+      queries_sent: r.search.queriesSent,
       not_covered: [...NOT_COVERED],
       candidates: {
         found: r.candidateCount,

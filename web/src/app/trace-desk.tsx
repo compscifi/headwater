@@ -132,7 +132,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
             />
           )}
           <button type="submit" className={styles.primary} data-sample={mode === "sample" || undefined} disabled={running}>
-            {running ? "Tracing…" : "Trace"}
+            {running ? (mode === "sample" ? "Replaying…" : "Tracing…") : "Trace"}
           </button>
         </div>
         <p id={hintId} className={styles.hint}>
