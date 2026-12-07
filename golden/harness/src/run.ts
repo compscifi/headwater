@@ -15,12 +15,12 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createGoldenTrace } from "./core-shim.js";
-import { GOLDEN_SET_PATH, HARNESS_DIR, RESULTS_DIR, checkChips, loadChips, loadGoldenSet } from "./load.js";
-import { livenessCounts, selectCases, splitTable } from "./protocol.js";
+import { GOLDEN_DIR, GOLDEN_SET_PATH, HARNESS_DIR, PREREGISTRATION_PATH, RESULTS_DIR, checkChips, loadChips, loadGoldenSet } from "./load.js";
+import { dirtyPaths, livenessCounts, loadPreregistration, type Preregistration, preregistrationProblems, type SplitFn, selectCases, splitTable, splitterFor } from "./protocol.js";
 import { runGolden } from "./runner.js";
 import type { GoldenCase, TraceInput } from "./schema.js";
 import { deadlineMs, isScoredPositive } from "./score.js";
-import { type Split, splitOf } from "./split.js";
+import type { Split } from "./split.js";
 
 function describeInput(input: TraceInput): string {
   if (input.kind === "image_url" && input.posted_at) return `${input.kind} ${input.url} (posted ${input.posted_at}, passed to core)`;
@@ -29,8 +29,8 @@ function describeInput(input: TraceInput): string {
   return `text "${clipped}"`;
 }
 
-function printSplit(all: GoldenCase[]): void {
-  const t = splitTable(all);
+function printSplit(all: GoldenCase[], splitter: SplitFn): void {
+  const t = splitTable(all, splitter);
   console.log("\nSplit (by hash of the case id; see golden/README.md):");
   console.log(`  ${"category".padEnd(22)} tuning  heldout`);
   for (const r of t.rows) console.log(`  ${r.category.padEnd(22)} ${String(r.tuning).padStart(6)}  ${String(r.heldout).padStart(7)}`);
@@ -41,16 +41,16 @@ function printSplit(all: GoldenCase[]): void {
   );
 }
 
-function printPlan(cases: GoldenCase[], all: GoldenCase[], maxTolerance: number): void {
+function printPlan(cases: GoldenCase[], all: GoldenCase[], maxTolerance: number, splitter: SplitFn): void {
   console.log(`Plan: ${cases.length} cases, tolerance cap ${maxTolerance} days. Nothing is called in a dry run.\n`);
   for (const c of cases) {
     const { kind, target_platform, target_date } = c.scoring;
     const tol = isScoredPositive(c) ? `, hit deadline ${new Date(deadlineMs(c, maxTolerance)).toISOString()}` : ", not scored as a hit";
-    console.log(`- ${c.id} [${c.category}] ${splitOf(c)}${c.demo ? " demo" : ""}${c.added_after_first_live_run ? " (added after first live run)" : ""}`);
+    console.log(`- ${c.id} [${c.category}] ${splitter(c)}${c.added_after_first_live_run ? " (flagged held out)" : ""}`);
     console.log(`    input:  ${describeInput(c.trace_input)}`);
     console.log(`    target: ${kind} ${target_platform} ${target_date}${tol}`);
   }
-  printSplit(all);
+  printSplit(all, splitter);
 }
 
 function gitSha(): string | null {
@@ -80,7 +80,9 @@ async function main(): Promise<void> {
   const set = loadGoldenSet();
   const chips = loadChips();
   const ids = new Set(set.cases.map((c) => c.id));
-  const chipProblems = checkChips(chips, set);
+  const prereg = loadPreregistration(PREREGISTRATION_PATH);
+  const splitter = splitterFor(prereg);
+  const chipProblems = checkChips(chips, set, splitter);
   if (chipProblems.length) throw new Error(`chips.json is out of step with golden-set.json:\n${chipProblems.join("\n")}`);
 
   const only = values.only?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -93,11 +95,13 @@ async function main(): Promise<void> {
     const known = new Set(set.cases.map((c) => c.id));
     const missing = only?.filter((id) => !known.has(id)) ?? [];
     if (missing.length) throw new Error(`unknown case ids: ${missing.join(", ")}`);
-    printPlan(only ? set.cases.filter((c) => only.includes(c.id)) : set.cases, set.cases, maxTolerance);
+    printPlan(only ? set.cases.filter((c) => only.includes(c.id)) : set.cases, set.cases, maxTolerance, splitter);
+    const problems = preregistrationProblems(set, prereg);
+    console.log(`\nPre-registration: ${prereg ? (problems.length ? `PROBLEMS: ${problems.join("; ")}` : `ok (${prereg.heldout_ids.length} held-out ids, written ${prereg.created_at})`) : "none yet (run npm run preregister before the first held-out run)"}`);
     return;
   }
 
-  selectCases(set, { split, heldoutFinal, only });
+  selectCases(set, { split, heldoutFinal, only, splitter });
   const outDir = values.out ? resolve(values.out) : RESULTS_DIR;
   const report = await runGolden({
     set,
@@ -109,11 +113,15 @@ async function main(): Promise<void> {
     timeoutMs,
     outDir,
     ledgerPath: join(RESULTS_DIR, "heldout-ledger.json"),
+    prereg: prereg satisfies Preregistration | null,
+    dirtyPaths: () => dirtyPaths(resolve(GOLDEN_DIR, "..")),
     live: true,
     createTrace: (rawDir) => createGoldenTrace({ rawDir }),
     gitSha,
   });
   console.log(`\n${report.label === "live" ? "Live run" : "Rehearsal (not a measured result)"}. Wrote ${join(outDir, `${report.run_id}.json`)} and .md`);
+  if (report.run_label) console.log(report.run_label);
+  if (split === "heldout") console.log("Commit the ledger now: git add golden/results/heldout-ledger.json golden/results/" + report.run_id + "*");
   console.log(`Held-out ledger holds ${report.heldout_ledger_runs} run${report.heldout_ledger_runs === 1 ? "" : "s"}.`);
 }
 

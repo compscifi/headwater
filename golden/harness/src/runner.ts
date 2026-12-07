@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendLedger, type LedgerEntry, readLedger, selectCases } from "./protocol.js";
+import { appendLedger, heldoutEntries, type HeldoutEntry, type Preregistration, preregistrationProblems, readLedger, runLabel, selectCases, splitterFor } from "./protocol.js";
 import type { TraceFn } from "./receipt.js";
 import { runCase } from "./run-case.js";
 import type { GoldenSet } from "./schema.js";
@@ -18,6 +18,10 @@ export interface RunOptions {
   timeoutMs: number;
   outDir: string;
   ledgerPath: string;
+  /** The loaded golden/preregistration.json, or null when there is none. A held-out run needs it. */
+  prereg: Preregistration | null;
+  /** Paths with uncommitted changes outside golden/results. A held-out run needs none. */
+  dirtyPaths: () => string[];
   /** True when `createTrace` builds the live pipeline. A held-out run is logged either way, marked live or rehearsal. */
   live: boolean;
   createTrace: (rawDir: string) => Promise<TraceFn>;
@@ -36,6 +40,8 @@ export interface RunReport {
   tolerance_days: number;
   timeout_ms: number;
   heldout_ledger_runs: number;
+  /** "Counted run (first live held-out run)" or "Repeat #k ...", for a held-out run; else null. */
+  run_label: string | null;
   summary: RunSummary;
   cases: CaseResult[];
 }
@@ -46,7 +52,18 @@ export interface RunReport {
  */
 export async function runGolden(o: RunOptions): Promise<RunReport> {
   const split = o.split ?? "tuning";
-  const cases = selectCases(o.set, { split, heldoutFinal: o.heldoutFinal, only: o.only });
+  const splitter = splitterFor(o.prereg);
+  const cases = selectCases(o.set, { split, heldoutFinal: o.heldoutFinal, only: o.only, splitter });
+  // Read before anything runs: a missing ledger must stop the run, not the report after it.
+  readLedger(o.ledgerPath);
+  if (split === "heldout") {
+    const problems = preregistrationProblems(o.set, o.prereg);
+    if (problems.length) throw new Error(`held-out run refused:\n- ${problems.join("\n- ")}`);
+    const dirty = o.dirtyPaths();
+    if (dirty.length) {
+      throw new Error(`held-out run refused: the tree has uncommitted changes, so the commit in the ledger would not describe what ran:\n${dirty.slice(0, 10).join("\n")}`);
+    }
+  }
   const now = o.now ?? (() => new Date());
   const log = o.log ?? ((line: string) => process.stdout.write(line));
   const startedAt = now();
@@ -54,13 +71,18 @@ export async function runGolden(o: RunOptions): Promise<RunReport> {
   const trace = await o.createTrace(join(o.outDir, runId, "raw"));
 
   if (split === "heldout") {
-    const entry: LedgerEntry = {
+    const entry: HeldoutEntry = {
+      kind: "heldout",
       run_id: runId,
       started_at: startedAt.toISOString(),
       git_sha: o.gitSha(),
+      dirty: false,
       golden_set_sha256: sha256(readFileSync(o.goldenSetPath)),
       case_ids: cases.map((c) => c.id),
       mode: o.live ? "live" : "rehearsal",
+      tolerance_days: o.maxTolerance,
+      timeout_ms: o.timeoutMs,
+      only: o.only ?? null,
     };
     appendLedger(o.ledgerPath, entry);
   }
@@ -70,14 +92,16 @@ export async function runGolden(o: RunOptions): Promise<RunReport> {
   const results: CaseResult[] = [];
   for (const c of cases) {
     log(`${c.id} (${split}) … `);
-    const r = await runCase(c, trace, o.maxTolerance, o.timeoutMs);
+    const r: CaseResult = { ...(await runCase(c, trace, o.maxTolerance, o.timeoutMs)), split: splitter(c) };
     writeFileSync(join(casesDir, `${c.id}.json`), `${JSON.stringify(r, null, 2)}\n`);
     log(`${r.status === "error" ? `error: ${r.error}` : `${r.score?.outcome} (${((r.latency_ms ?? 0) / 1000).toFixed(1)} s)`}\n`);
     results.push(r);
   }
 
   const summary = summarize(results);
-  const ledgerRuns = readLedger(o.ledgerPath).entries.length;
+  const ledger = readLedger(o.ledgerPath);
+  const ledgerRuns = heldoutEntries(ledger).length;
+  const runLabelText = split === "heldout" ? runLabel(ledger, runId) : null;
   const report: RunReport = {
     run_id: runId,
     split,
@@ -88,11 +112,12 @@ export async function runGolden(o: RunOptions): Promise<RunReport> {
     tolerance_days: o.maxTolerance,
     timeout_ms: o.timeoutMs,
     heldout_ledger_runs: ledgerRuns,
+    run_label: runLabelText,
     summary,
     cases: results,
   };
   mkdirSync(o.outDir, { recursive: true });
   writeFileSync(join(o.outDir, `${runId}.json`), `${JSON.stringify(report, null, 2)}\n`);
-  writeFileSync(join(o.outDir, `${runId}.md`), toMarkdown(runId, o.maxTolerance, results, summary, { heldout_ledger_runs: ledgerRuns, split }));
+  writeFileSync(join(o.outDir, `${runId}.md`), toMarkdown(runId, o.maxTolerance, results, summary, { heldout_ledger_runs: ledgerRuns, split, ...(runLabelText ? { run_label: runLabelText } : {}) }));
   return report;
 }

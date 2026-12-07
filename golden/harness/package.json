@@ -11,6 +11,8 @@
     "dry-run": "tsx src/run.ts --dry-run",
     "golden": "tsx src/run.ts",
     "fingerprint": "tsx src/fingerprint.ts",
+    "preregister": "tsx src/preregister.ts",
+    "rescore": "tsx src/rescore-cli.ts",
     "verify-sources": "tsx src/verify-sources.ts",
     "emit-schema": "tsx scripts/emit-schema.ts",
     "typecheck": "tsc --noEmit",
