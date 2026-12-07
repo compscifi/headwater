@@ -8,9 +8,10 @@ import { buildList, buildModel, buildSearches, reachableCallIds, sampleBannerTex
 import { foldEvents } from "@/lib/receipt-view";
 
 import { sharedMatcherPool } from "./matcher";
+import { buildChips } from "@/data/chips";
 import { planTrace } from "./plan";
 import { RawCache } from "./raw-cache";
-import { produceTrace } from "./trace-producer";
+import { produceTrace, redactChipReceipt } from "./trace-producer";
 
 async function collect(chip: string, deps: Parameters<typeof produceTrace>[2] = {}) {
   const plan = planTrace({ kind: "chip", id: chip }, {});
@@ -115,4 +116,33 @@ describe("cancelling", () => {
     const done = events.find((e) => e.type === "done");
     expect(done?.type === "done" && done.receipt?.copies.every((c) => c.state === "not_checked")).toBe(true);
   }, 30_000);
+});
+
+describe("a live trace started from a chip", () => {
+  const [chip] = buildChips([], {
+    chips: [{ id: "c1", label: "C1", display_label: "X post, Mar 2023", link: "https://x.com/someone/status/1", provisional: false }],
+  });
+  const keys = { DESEARCH_API_KEY: "a", MACROCOSMOS_API_KEY: "b", CHUTES_API_KEY: "c" };
+
+  it("shows the chip's label, not its link, when the read fails", async () => {
+    const plan = planTrace({ kind: "chip", id: "c1" }, keys, () => chip);
+    if (plan.kind !== "run") throw new Error("expected a runnable plan");
+    const adapters = { desearch: null, dataUniverse: null, chutes: null, itsAi: null };
+    const events: TraceEvent[] = [];
+    for await (const e of produceTrace(plan, new AbortController().signal, { rawCache: new RawCache(), env: keys, adapters })) events.push(e);
+    const done = events.find((e) => e.type === "done");
+    const receipt = done?.type === "done" ? (done.receipt as Receipt) : undefined;
+    expect(receipt?.viral_post.state).not.toBe("result");
+    expect(receipt?.input).toEqual({ kind: "x_url", url: "X post, Mar 2023" });
+    expect(receipt?.viral_post.url).toBeNull();
+    const toBrowser = JSON.stringify(events.filter((e) => e.type === "done" || e.type === "receipt_started" || e.type === "row_result"));
+    expect(toBrowser).not.toContain("someone");
+  }, 30_000);
+
+  it("keeps a viral row that a subnet returned, and leaves a pasted link alone", () => {
+    const base = { input: { kind: "x_url", url: "https://x.com/a/status/1" }, viral_post: { state: "result", url: "https://x.com/b/status/2" } } as unknown as Receipt;
+    expect(redactChipReceipt(base, "X post").viral_post.url).toBe("https://x.com/b/status/2");
+    const plan = planTrace({ kind: "link", linkKind: "x_post", url: "https://x.com/a/status/1" }, keys);
+    expect(plan.kind === "run" && plan.inputLabel).toBeFalsy();
+  });
 });

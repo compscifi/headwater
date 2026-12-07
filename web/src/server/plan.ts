@@ -5,7 +5,7 @@ import path from "node:path";
 
 import type { TraceInput as CoreInput } from "@headwater/core";
 
-import { chipById } from "@/data/chips";
+import { chipById, chipRunnable, type ServerChip } from "@/data/chips";
 import type { LinkKind } from "@/lib/trace-input";
 import type { TraceSource } from "@/lib/trace-events";
 
@@ -24,6 +24,8 @@ export type TracePlan =
       source: TraceSource;
       /** Fixture scenario to replay; absent for a live run. */
       scenario?: string;
+      /** For a chip-started live run: what to show in place of the chip's link, which stays server-side. */
+      inputLabel?: string;
       input: () => Promise<CoreInput>;
     };
 
@@ -37,8 +39,8 @@ export function hasLiveKeys(env: Record<string, string | undefined> = process.en
 export const SAMPLE_ONLY_REASON =
   "This deployment replays sample subnet data, so a pasted link or image cannot be traced here. Pasting needs live subnet keys. Choose an example to see a full receipt.";
 
-const NEEDS_KEYS_REASON =
-  "This example traces a real post, which needs live subnet keys. This deployment replays sample subnet data only.";
+const NOT_LIVE_REASON =
+  "This example traces a public post or image, which needs live subnet keys and a live run that has confirmed it. This deployment cannot run it yet; the sample examples replay sample subnet data.";
 
 const DEMO_FRESH = {
   file: "lighthouse.jpg",
@@ -61,17 +63,24 @@ async function demoInput(scenario: string): Promise<CoreInput> {
 }
 
 /** Decides what a request means on this deployment: replay a sample, run live, or say plainly that it cannot run. */
-export function planTrace(request: TraceRequest, env: Record<string, string | undefined> = process.env): TracePlan {
+export function planTrace(request: TraceRequest, env: Record<string, string | undefined> = process.env, lookup: (id: string) => ServerChip | undefined = chipById): TracePlan {
   const live = hasLiveKeys(env);
   if (request.kind === "chip") {
-    const chip = chipById(request.id);
+    const chip = lookup(request.id);
     if (!chip) return { kind: "unavailable", reason: "That example does not exist." };
     if (chip.source === "sample") {
       return { kind: "run", source: "sample", scenario: chip.scenario, input: () => demoInput(chip.scenario) };
     }
-    if (!live) return { kind: "unavailable", reason: NEEDS_KEYS_REASON };
-    const linkKind: LinkKind = chip.linkKind === "image" ? "image_url" : chip.link.includes("reddit.com") ? "reddit_post" : "x_post";
-    return { kind: "run", source: "live", input: async () => linkInput(linkKind, chip.link) };
+    if (!chipRunnable(chip, live)) return { kind: "unavailable", reason: NOT_LIVE_REASON };
+    return {
+      kind: "run",
+      source: "live",
+      inputLabel: chip.note,
+      input: async () =>
+        chip.postedAt && chip.linkKind === "image_url"
+          ? { kind: "image_url", url: chip.link, posted_at: chip.postedAt }
+          : linkInput(chip.linkKind, chip.link),
+    };
   }
   if (!live) return { kind: "unavailable", reason: SAMPLE_ONLY_REASON };
   if (request.kind === "link") return { kind: "run", source: "live", input: async () => linkInput(request.linkKind, request.url) };
