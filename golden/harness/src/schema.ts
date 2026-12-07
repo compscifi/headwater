@@ -3,6 +3,12 @@ import { z } from "zod";
 /** Platforms Headwater searches (via Desearch SN22 and Data Universe SN13). */
 export const COVERED_PLATFORMS = ["x", "reddit", "web"] as const;
 
+/**
+ * The first day each searched platform could hold a post (X launched 2006-03-21, Reddit 2005-06-23, the web 1991-08-06).
+ * A scored target on one of them cannot be earlier: no copy could be dated then, so the case could never be hit.
+ */
+export const PLATFORM_EPOCH: Record<"x" | "reddit" | "web", string> = { x: "2006-03-21", reddit: "2005-06-23", web: "1991-08-06" };
+
 export const Platform = z.enum([
   "x",
   "reddit",
@@ -206,6 +212,15 @@ export const GoldenSet = z
         ctx.addIssue({ code: "custom", path: ["cases", i, "id"], message: `duplicate id ${c.id}` });
       }
       seen.add(c.id);
+      const { kind, target_platform, target_date } = c.scoring;
+      const epoch = target_platform === "x" || target_platform === "reddit" || target_platform === "web" ? PLATFORM_EPOCH[target_platform] : null;
+      if (epoch && ["exact", "upper_bound", "event_date"].includes(kind) && target_date.slice(0, 10) < epoch) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["cases", i, "scoring", "target_date"],
+          message: `${c.id}: a ${kind} target on ${target_platform} cannot be before ${epoch}, when ${target_platform} could first hold a post; a copy dated at ${target_date} cannot exist, so the case could never be hit. Use upper_bound with the earliest dated copy, or origin_unknown`,
+        });
+      }
       const rejected = new Set(c.scoring.rejected_copies ?? []);
       for (const u of c.scoring.confirmed_older_copies) {
         if (rejected.has(u)) {
