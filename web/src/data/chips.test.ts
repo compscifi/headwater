@@ -22,23 +22,25 @@ describe("golden chips", () => {
       expect(json).not.toContain(g.link);
       expect(json).not.toContain(g.source.url);
     }
-    for (const c of publicChips(true)) expect(Object.keys(c).sort()).toEqual(["id", "label", "note", "runnable", "source"]);
+    for (const c of publicChips(true)) expect(Object.keys(c).sort()).toEqual(["id", "label", "locked", "note", "runnable", "source"]);
   });
 
   it("makes live chips runnable only with keys, and never while provisional", () => {
     const off = publicChips(false);
-    expect(off.filter((c) => c.source === "live").every((c) => !c.runnable)).toBe(true);
-    expect(off.filter((c) => c.source === "sample").every((c) => c.runnable)).toBe(true);
+    expect(off.filter((c) => c.source === "live").every((c) => !c.runnable && c.locked === "needs_keys")).toBe(true);
+    expect(off.filter((c) => c.source === "sample").every((c) => c.runnable && c.locked === null)).toBe(true);
     const on = publicChips(true);
-    for (const g of golden.chips) expect(on.find((c) => c.id === g.id)?.runnable).toBe(!g.provisional);
+    for (const g of golden.chips) {
+      const chip = on.find((c) => c.id === g.id);
+      expect(chip?.runnable).toBe(!g.provisional);
+      expect(chip?.locked).toBe(g.provisional ? "unconfirmed" : null);
+    }
     expect(on.filter((c) => c.source === "sample").every((c) => c.runnable)).toBe(true);
   });
 
-  it("keeps provisional and posted_at on the server side only", () => {
-    const withTime = golden.chips.find((g) => "posted_at" in g);
-    expect(withTime).toBeDefined();
-    expect(chipById(withTime!.id)).toMatchObject({ postedAt: (withTime as { posted_at: string }).posted_at });
+  it("does not expose provisional or posted_at to the browser", () => {
     expect(JSON.stringify(publicChips(true))).not.toContain("provisional");
+    expect(JSON.stringify(publicChips(true))).not.toContain("posted_at");
   });
 });
 
@@ -56,6 +58,11 @@ describe("buildChips", () => {
       chips: [{ ...entry, link: "https://twitter.com/a/status/1?s=20", provisional: false, posted_at: "2026-12-06T23:46:15Z" }],
     });
     expect(chip).toMatchObject({ linkKind: "x_post", link: "https://x.com/a/status/1", provisional: false, postedAt: "2026-12-06T23:46:15Z" });
+  });
+
+  it("keeps posted_at on the server chip only", () => {
+    const [, chip] = buildChips(sample, { chips: [{ ...entry, posted_at: "2026-12-06T23:46:15Z" }] });
+    expect(chip).toMatchObject({ postedAt: "2026-12-06T23:46:15Z" });
   });
 
   it("rejects a malformed golden file", () => {

@@ -14,7 +14,7 @@ export type SubnetRef = {
 export type TraceSource = "sample" | "live";
 
 export type TraceEvent =
-  | { type: "receipt_started"; receiptId: string; source: TraceSource }
+  | { type: "receipt_started"; receiptId: string; source: TraceSource; /** A chip-started run: the chip\u2019s display label, shown where the input link would be. */ inputLabel?: string }
   | { type: "row_started"; rowId: string; label: string; subnet?: SubnetRef }
   | { type: "row_result"; rowId: string; summary: string; data?: unknown; callIds?: string[] }
   | {

@@ -60,14 +60,11 @@ function redactViralRow(data: unknown): unknown {
 }
 
 /**
- * A chip's link can carry a private account's handle, so a chip-started receipt shows the chip's label where the
- * input link would be, and a viral row that no subnet returned shows no link. What the subnets returned, and the
- * raw calls, are served as they are.
+ * A viral row that no subnet returned shows no link. The receipt itself is core's, unchanged: a chip's link is
+ * sent to the subnets, so it stays in the receipt's call records and raw calls.
  */
-export function redactChipReceipt(receipt: Receipt, label: string): Receipt {
-  const input = receipt.input.kind === "image_upload" || receipt.input.kind === "text" ? receipt.input : { ...receipt.input, url: label };
-  const viral = receipt.viral_post.state === "result" ? receipt.viral_post : { ...receipt.viral_post, url: null };
-  return { ...receipt, input, viral_post: viral } as Receipt;
+export function nullUnreturnedViralUrl(receipt: Receipt): Receipt {
+  return receipt.viral_post.state === "result" ? receipt : { ...receipt, viral_post: { ...receipt.viral_post, url: null } };
 }
 
 function summarize(event: Extract<CoreEvent, { type: "row_result" }>): string {
@@ -128,7 +125,7 @@ export async function* produceTrace(
   const onEvent = (event: CoreEvent) => {
     switch (event.type) {
       case "receipt_started":
-        out.push({ type: "receipt_started", receiptId: event.receipt_id, source: plan.source });
+        out.push({ type: "receipt_started", receiptId: event.receipt_id, source: plan.source, ...(plan.inputLabel ? { inputLabel: plan.inputLabel } : {}) });
         break;
       case "row_started":
         out.push({ type: "row_started", rowId: event.row, label: event.label, subnet: rowSubnet(event.row) });
@@ -154,7 +151,7 @@ export async function* produceTrace(
         break;
       }
       case "done":
-        out.push({ type: "done", receipt: plan.inputLabel ? redactChipReceipt(event.receipt, plan.inputLabel) : event.receipt });
+        out.push({ type: "done", receipt: plan.inputLabel ? nullUnreturnedViralUrl(event.receipt) : event.receipt });
         break;
       case "note":
         break;

@@ -88,6 +88,12 @@ export function chipRunnable(chip: ServerChip, liveKeys: boolean): boolean {
   return chip.source === "sample" || (liveKeys && !chip.provisional);
 }
 
+/** Why a chip cannot run: no live keys, or no live run has confirmed it yet. Null when it can run. */
+export function chipLock(chip: ServerChip, liveKeys: boolean): PublicChip["locked"] {
+  if (chipRunnable(chip, liveKeys)) return null;
+  return liveKeys ? "unconfirmed" : "needs_keys";
+}
+
 /** The list the browser gets: no links. Sample chips always run; live chips need subnet keys and a confirming live run. */
 export function publicChips(liveKeys: boolean): PublicChip[] {
   return chips.map((chip) => ({
@@ -96,5 +102,6 @@ export function publicChips(liveKeys: boolean): PublicChip[] {
     note: chip.note,
     source: chip.source,
     runnable: chipRunnable(chip, liveKeys),
+    locked: chipLock(chip, liveKeys),
   }));
 }

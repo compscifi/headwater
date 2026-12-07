@@ -6,4 +6,6 @@ export type PublicChip = {
   /** `sample`: replays sample subnet data. `live`: a real post that needs live subnet keys. */
   source: "sample" | "live";
   runnable: boolean;
+  /** Why it cannot run: `needs_keys` (no live subnet keys), `unconfirmed` (keys set, no live run has confirmed it), else null. */
+  locked: "needs_keys" | "unconfirmed" | null;
 };

@@ -28,6 +28,8 @@ export type ReceiptView = {
   outcome: Outcome;
   /** Whether the subnet answers are replayed samples or live. Known once the trace starts. */
   source?: TraceSource;
+  /** For a trace started from an example: its label, shown where the input link would be. */
+  inputLabel?: string;
   /** The finished receipt, from the `done` event. */
   receipt?: Receipt;
   /** Stored raw documents carried in the stream, by call id. */
@@ -44,12 +46,14 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
   const raws: Record<string, unknown> = {};
   let outcome: Outcome = { kind: "running" };
   let source: TraceSource | undefined;
+  let inputLabel: string | undefined;
   let receipt: Receipt | undefined;
 
   for (const event of events) {
     switch (event.type) {
       case "receipt_started":
         source = event.source;
+        inputLabel = event.inputLabel;
         break;
       case "row_started":
         rows.set(event.rowId, {
@@ -97,6 +101,7 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
     })),
     outcome,
     source,
+    inputLabel,
     receipt,
     raws,
   };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import golden from "../../../golden/chips.json";
-import { buildChips, chipById, type ServerChip } from "@/data/chips";
+import { buildChips, type ServerChip } from "@/data/chips";
 import { hasLiveKeys, planTrace, SAMPLE_ONLY_REASON } from "./plan";
 
 const KEYS = { DESEARCH_API_KEY: "a", MACROCOSMOS_API_KEY: "b", CHUTES_API_KEY: "c" };
@@ -13,6 +13,7 @@ function confirmed(): ServerChip[] {
     chips: [
       { id: "c1", label: "C1", display_label: "X post, Mar 2023", link: "https://x.com/someone/status/1", provisional: false },
       { id: "c2", label: "C2", display_label: "Photo, Dec 2026", link: "https://example.com/a.jpg", provisional: false, posted_at: "2026-12-06T23:46:15Z" },
+      { id: "c3", label: "C3", display_label: "X post, Apr 2023", link: "https://x.com/other/status/3", provisional: true },
     ],
   });
 }
@@ -63,10 +64,10 @@ describe("planTrace with keys (live)", () => {
   });
 
   it("does not run a provisional chip even with keys", () => {
-    const provisional = golden.chips.find((g) => g.provisional);
-    if (!provisional) throw new Error("golden/chips.json has no provisional chip to test with");
-    expect(planTrace({ kind: "chip", id: provisional.id }, KEYS)).toMatchObject({ kind: "unavailable", reason: expect.stringContaining("live run") });
-    expect(planTrace({ kind: "chip", id: provisional.id }, {})).toMatchObject({ kind: "unavailable" });
+    const chips = confirmed();
+    const lookup = lookupIn(chips);
+    expect(planTrace({ kind: "chip", id: "c3" }, KEYS, lookup)).toMatchObject({ kind: "unavailable", reason: expect.stringContaining("live run") });
+    expect(planTrace({ kind: "chip", id: "c3" }, {}, lookup)).toMatchObject({ kind: "unavailable" });
   });
 
   it("runs a confirmed chip from its stored link, showing the chip's label in place of it", async () => {
@@ -78,12 +79,10 @@ describe("planTrace with keys (live)", () => {
   });
 
   it("passes the upload time of a photo to core, so a later mirror is not the earliest copy", async () => {
-    const withTime = golden.chips.find((g) => "posted_at" in g) as (typeof golden.chips)[number] & { posted_at: string };
-    expect(chipById(withTime.id)).toBeDefined();
-    const chip = { ...chipById(withTime.id)!, provisional: false } as ServerChip;
-    const plan = planTrace({ kind: "chip", id: chip.id }, KEYS, lookupIn([chip]));
+    const [, photo] = confirmed();
+    const plan = planTrace({ kind: "chip", id: "c2" }, KEYS, lookupIn([photo]));
     if (plan.kind !== "run") throw new Error("expected run");
-    expect(await plan.input()).toEqual({ kind: "image_url", url: chip.source === "live" ? chip.link : "", posted_at: withTime.posted_at });
+    expect(await plan.input()).toEqual({ kind: "image_url", url: "https://example.com/a.jpg", posted_at: "2026-12-06T23:46:15Z" });
   });
 
   it("keeps the sample examples as samples even when keys are set", () => {
