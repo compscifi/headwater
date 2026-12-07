@@ -6,7 +6,7 @@ Public, already-debunked cases with a known earliest copy, used to measure how o
 
 | File | What it is |
 | --- | --- |
-| `golden-set.json` | 16 fact-checked cases and 2 negative proxies |
+| `golden-set.json` | 33 fact-checked cases and 8 negative proxies |
 | `schema.json` | JSON Schema for the set, generated from `harness/src/schema.ts` (`npm run emit-schema`) |
 | `chips.json` | 4 demo chips, all from the tuning split, all provisional until they hit in a live run. The web app must read this file and keep no list of its own; wiring it is a separate PR, and today `web/` still holds its own placeholder chips. "Chip links are server-only" below is the requirement for that PR. |
 | `harness/` | The runner, scoring, source re-verification and tests |
@@ -26,11 +26,11 @@ No media is stored in the repo. Cases link to the posts and archives that hold t
 
 | Category | What it tests | Cases |
 | --- | --- | --- |
-| `ai_label_lost` | The first poster or tool marked it as AI or parody (caption, subreddit, watermark, page name) and the label fell off on reshares | pope-puffer-2023, trump-arrest-higgins-2023, trump-1300-check-2024, tel-aviv-missiles-ai-2025, malibu-1965-ai-2026 |
+| `ai_label_lost` | The first poster or tool marked it as AI or parody (caption, subreddit, watermark, page name) and the label fell off on reshares | pope-puffer-2023, trump-arrest-higgins-2023, trump-1300-check-2024, tel-aviv-missiles-ai-2025, malibu-1965-ai-2026, epstein-tel-aviv-reddit-ai-2026, mamdani-epstein-meme-ai-2026, thomas-clark-smile-ai-frame-2026, trump-jfk-gandhi-jesus-satire-2026, disney-world-milton-satire-ai-2024, giant-centipede-runway-video-2024, harris-rally-crowd-parody-ai-2024, turkey-protest-pikachu-batman-ai-2025 |
 | `ai_presented_as_real` | AI image with no known labelled origin; tests how close the trace gets | pentagon-explosion-2023, helene-girl-puppy-2024, hollywood-sign-grok-2025, gaza-flooded-tents-ai-2026 |
-| `recycled_old_photo` | A real (or older) image from an earlier event posted as new, including rotations and crops | milton-space-maysak-2024, super-bowl-middle-fingers-2025, utk-rally-crowd-2026, iran-retribution-photo-2026 |
-| `caption_drift` | The same media with a changed claim. The receipt's drift row is recorded for review; drift is not scored yet. | salvador-prison-cecot-2025, atomic-shadow-nagasaki-2025, hegseth-oval-office-ai-2026 |
-| `negative_proxy` | A fresh public photo; the right answer is "no earlier copy found in the searched window" | negative-commons-taitung-scale-2026, negative-commons-clipper-card-2026 |
+| `recycled_old_photo` | A real (or older) image from an earlier event posted as new, including rotations and crops | milton-space-maysak-2024, super-bowl-middle-fingers-2025, utk-rally-crowd-2026, iran-retribution-photo-2026, kuwait-oil-fires-1991-nasa-2026, myanmar-cracked-road-2011-2025, elfath-messi-photo-2022-2026, colorized-1944-school-prayer-iwm-2026, edinburgh-castle-argentine-flags-2026, netanyahu-idf-handshake-2018-2026 |
+| `caption_drift` | The same media with a changed claim. The receipt's drift row is recorded for review; drift is not scored yet. | salvador-prison-cecot-2025, atomic-shadow-nagasaki-2025, hegseth-oval-office-ai-2026, wwi-horse-head-formation-loc-2024, sea-monster-promachoteuthis-2007-2025, kid-rock-pentagon-miscaptioned-2026 |
+| `negative_proxy` | A fresh public photo; the right answer is "no earlier copy found in the searched window" | negative-commons-taitung-scale-2026, negative-commons-clipper-card-2026, negative-commons-mongoose-pup-2026, negative-commons-nio-et5-2026, negative-commons-optus-stadium-2026, negative-commons-tofinho-beach-2026, negative-commons-perth-aed-2026, negative-commons-okazaki-ginkgo-2026 |
 
 Four cases have their known origin on a platform Headwater does not search: Facebook for tel-aviv, malibu and utk, and YouTube for hegseth. For each, the harness checks that the receipt's `searched.not_covered` names that platform and reports the result per case. This check is reported separately and does not change the hit rate. Three have a Reddit copy as the earliest covered copy: pope-puffer-2023, trump-1300-check-2024 and hegseth-oval-office-ai-2026.
 
@@ -56,6 +56,33 @@ Four cases have their known origin on a platform Headwater does not search: Face
 | gaza-flooded-tents-ai-2026 | ai_presented_as_real | Snopes | Unknown (X copy 2026-11-06) | Recorded, not scored |
 | negative-commons-taitung-scale-2026 | negative_proxy | — | Commons upload 2026-12-06 | Nothing earlier |
 | negative-commons-clipper-card-2026 | negative_proxy | — | Commons upload 2026-12-06 | Nothing earlier |
+| epstein-tel-aviv-reddit-ai-2026 | ai_label_lost | PolitiFact, AAP FactCheck | Reddit, 2026-02-01 | Reddit, exact |
+| mamdani-epstein-meme-ai-2026 | ai_label_lost | Snopes | X, 2026-01-31T15:50:35Z | X, exact |
+| thomas-clark-smile-ai-frame-2026 | ai_label_lost | Lead Stories | X, 2026-06-25T15:06:21Z | X, exact |
+| trump-jfk-gandhi-jesus-satire-2026 | ai_label_lost | Lead Stories | X, 2026-07-27T15:03:23Z | X, exact |
+| disney-world-milton-satire-ai-2024 | ai_label_lost | Lead Stories | Web, 2024-10-10 | Web, exact |
+| giant-centipede-runway-video-2024 | ai_label_lost | Snopes | X, 2024-06-20T12:13:14Z | X, exact |
+| kuwait-oil-fires-1991-nasa-2026 | recycled_old_photo | Lead Stories | Web, 1991-04 | Web, event date |
+| myanmar-cracked-road-2011-2025 | recycled_old_photo | EBU Spotlight | Web, 2011-03-25 | Web, exact |
+| elfath-messi-photo-2022-2026 | recycled_old_photo | Lead Stories | Web, 2022-12-18 | Web, exact |
+| colorized-1944-school-prayer-iwm-2026 | recycled_old_photo | Lead Stories | Web, 1944-12-31 | Web, event date |
+| edinburgh-castle-argentine-flags-2026 | recycled_old_photo | Lead Stories | Reddit, 2024-01-23 | Reddit, exact |
+| wwi-horse-head-formation-loc-2024 | caption_drift | Snopes | Web, 1919-12-31 | Web, event date |
+| sea-monster-promachoteuthis-2007-2025 | caption_drift | Snopes | Web, 2007-12-31 | Web, upper bound |
+| kid-rock-pentagon-miscaptioned-2026 | caption_drift | Snopes | X, 2026-04-28T01:14:04Z | X, exact |
+| harris-rally-crowd-parody-ai-2024 | ai_label_lost | Lead Stories | X, 2024-08-10T17:05:36Z | X, exact |
+| netanyahu-idf-handshake-2018-2026 | recycled_old_photo | Lead Stories | X, 2018-10-17T12:57:30Z | X, exact |
+| turkey-protest-pikachu-batman-ai-2025 | ai_label_lost | Lead Stories | X, 2025-03-27T12:44:00Z | X, exact |
+| negative-commons-mongoose-pup-2026 | negative_proxy | — | Commons upload 2026-12-07 | Nothing earlier |
+| negative-commons-nio-et5-2026 | negative_proxy | — | Commons upload 2026-12-07 | Nothing earlier |
+| negative-commons-optus-stadium-2026 | negative_proxy | — | Commons upload 2026-12-07 | Nothing earlier |
+| negative-commons-tofinho-beach-2026 | negative_proxy | — | Commons upload 2026-12-07 | Nothing earlier |
+| negative-commons-perth-aed-2026 | negative_proxy | — | Commons upload 2026-12-07 | Nothing earlier |
+| negative-commons-okazaki-ginkgo-2026 | negative_proxy | — | Commons upload 2026-12-07 | Nothing earlier |
+
+## Added 7 Dec 2026: cases chosen for subnet coverage
+
+The newest cases were picked so the viral copy is a live X post and the earliest copy sits on X, Reddit or the open web, where Desearch or Data Universe could hold it. Each X and Reddit URL carries a `liveness` check (X: the official oEmbed endpoint, where 200 is public and 404 or 403 is gone or protected; Reddit blocks plain requests, so those read `unknown`). Candidates whose viral post was already gone were left out, because the harness cannot ingest a deleted input. Six more fresh Commons photos serve as negative proxies, two of them commonly photographed subjects (a car model, a stadium) and two everyday scenes, to probe false positives. The set's `version` stays 1 because the schema pins it.
 
 ## The negative case
 
@@ -178,5 +205,5 @@ Private individuals in this set (the accounts that posted copies, and two Facebo
 - Deleted posts (`url_status: "cited_deleted"`) and archive-only links may fail to ingest. Two cases (salvador-prison-cecot-2025, iran-retribution-photo-2026) use text input because no live public post with the image is cited.
 - Fact checks establish the earliest copy they found, not necessarily the true first upload. Several scoring targets are upper bounds for that reason.
 - Text-input cases should switch to an image input once a public copy is confirmed; until then they are recorded, not scored.
-- The set is 16 cases. The plan's ~60-artifact set, including our own transformed copies (crops, borders, screenshots), is still to build.
-- TODO: add a fixed-camera case. We need a fact-checked image where frames from the same fixed camera (a webcam, a traffic or weather camera, a CCTV still), taken hours or days apart, are the point of the check. The keypoint matcher may confirm two different frames from the same camera as the same image, because the static background dominates. No such case is in the set yet, so this failure mode is not measured.
+- The set is 33 fact-checked cases and 8 negative proxies. The plan's ~60-artifact set, including our own transformed copies (crops, borders, screenshots), is still to build.
+- TODO: add a fixed-camera case. We need a fact-checked image where frames from the same fixed camera (a webcam, a traffic or weather camera, a CCTV still), taken hours or days apart, are the point of the check. The keypoint matcher may confirm two different frames from the same camera as the same image, because the static background dominates. No such case is in the set yet, so this failure mode is not measured. Searches of Snopes, Lead Stories, Full Fact, AAP, PolitiFact, EBU and others (webcam, traffic camera, CCTV, volcano and weather camera, 2022-2026) found only a Facebook-origin FAA weather-camera case (Lead Stories, July 2024), which is on a platform we do not search.
