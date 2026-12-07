@@ -22,6 +22,8 @@ export interface CandidateSelection {
   toCompare: (SocialPost & { posted_at: string })[];
   /** Comparable candidates beyond the limit. All are later than every candidate in `toCompare`. */
   overLimit: number;
+  /** Earlier candidates with nothing to compare: no image for an image input, no text for a text input. */
+  uncomparable: { count: number; missing: "image" | "text" };
 }
 
 export function selectCandidates(candidates: readonly SocialPost[], reference: Date, hasImage: boolean, maxVerify: number): CandidateSelection {
@@ -31,7 +33,13 @@ export function selectCandidates(candidates: readonly SocialPost[], reference: D
     .sort(compareByTime);
   const comparable = earlier.filter((p) => (hasImage ? p.media.length > 0 : p.text.trim().length > 0));
   const toCompare = comparable.slice(0, maxVerify);
-  return { earlier, comparable, toCompare, overLimit: comparable.length - toCompare.length };
+  return {
+    earlier,
+    comparable,
+    toCompare,
+    overLimit: comparable.length - toCompare.length,
+    uncomparable: { count: earlier.length - comparable.length, missing: hasImage ? "image" : "text" },
+  };
 }
 
 /** Why a candidate got no verdict. Only the matcher returning `verified: false` means "not a copy". */

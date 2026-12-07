@@ -148,7 +148,7 @@ The schema lives in `src/schema.ts` (`Receipt`, version `headwater.receipt.v1`).
 **`copies[]`** holds every earlier candidate handed to the matcher, ordered by time: compared ones (confirmed or rejected) as `result`, ones that got no verdict as `not_checked` with the reason. A post found by several calls (for example by SN22 and SN13) is one copy whose `related_call_ids` list the other calls.
 
 **`headwater`** is the earliest confirmed copy (see "Confirmed match"). Ties are broken by platform (X, Reddit, web), then by URL. When there is none:
-- `none_found`, "No earlier copy found in the searched window (start to end)", **only** when every window had at least one source answer and every comparable candidate got a verdict. Platforms missing from some windows are named ("Reddit was not searched in the 365-day window.").
+- `none_found`, "No earlier copy found in the searched window (start to end).", **only** when every window had at least one source answer and every comparable candidate got a verdict. Platforms missing from some windows are named ("Reddit was not searched in the 365-day window."), and so are earlier posts that had nothing to compare ("2 earlier posts had no image and could not be compared.").
 - otherwise `not_checked`, with exactly what was missing, e.g. "6 earlier candidates were not compared: image matcher unavailable", "6 earlier candidates were not compared: verify deadline reached after 0 of 6", "The 365-day window failed on every source", "The trace was cancelled before it finished".
 
 When a headwater is named but earlier candidates could not be compared, or a window failed, a note says an earlier copy may exist.

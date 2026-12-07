@@ -122,10 +122,10 @@ export function composeHeadwater(
   const { desearch, dataUniverse } = run.adapters;
   const searchedWindow = `${h.windows[h.windows.length - 1]!.start.slice(0, 10)} to ${h.windows[0]!.end.slice(0, 10)}`;
   const gaps = platformGaps(h.windows, h.search.windowCounts, Boolean(desearch) || Boolean(dataUniverse), Boolean(dataUniverse));
-  return {
-    earliest: null,
-    headwater: { ...empty, state: "none_found", reason: `No earlier copy found in the searched window (${searchedWindow})${gaps ? `. ${gaps}` : ""}` },
-  };
+  const { count, missing } = h.selection.uncomparable;
+  const lacking = count > 0 ? `${plural(count, "earlier post")} had no ${missing} and could not be compared.` : null;
+  const reason = [`No earlier copy found in the searched window (${searchedWindow}).`, gaps, lacking].filter((t) => t !== null).join(" ");
+  return { earliest: null, headwater: { ...empty, state: "none_found", reason } };
 }
 
 const sumCost = (list: readonly CallRecord[]) => Math.round(list.reduce((sum, c) => sum + (c.cost_usd ?? 0), 0) * 1e6) / 1e6;

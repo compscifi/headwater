@@ -169,7 +169,7 @@ describe("honest negatives and fallbacks", () => {
     expect(receipt.input.kind).toBe("image_upload");
     expect(receipt.viral_post.subnet).toBe("local");
     expect(receipt.headwater.state).toBe("none_found");
-    expect(receipt.headwater.reason).toMatch(/^No earlier copy found in the searched window \(2025-12-06 to 2026-12-06\)$/);
+    expect(receipt.headwater.reason).toBe("No earlier copy found in the searched window (2025-12-06 to 2026-12-06).");
     expect(receipt.copies).toEqual([]);
     expect(receipt.drift.state).toBe("not_applicable");
     expect(receipt.amplifiers).toMatchObject({
@@ -400,6 +400,35 @@ describe("the honest negative only when everything was searched and compared", (
     expect(receipt.headwater.state).toBe("not_checked");
     expect(receipt.copies.every((c) => c.match.method === "not_compared")).toBe(true);
     expect(receipt.headwater.reason).toBe("6 earlier candidates were not compared: 6 matcher errors");
+  });
+
+  it("says how many earlier posts had no image and could not be compared", async () => {
+    class TextOnlyDesearch extends DesearchAdapter {
+      override async searchX(ctx: CallContext, p: Parameters<DesearchAdapter["searchX"]>[1]) {
+        const out = await super.searchX(ctx, p);
+        const textOnly = {
+          platform: "x" as const,
+          id: "1980000000000000009",
+          url: "https://x.com/example_text_only/status/1980000000000000009",
+          author: "example_text_only",
+          author_followers: 5,
+          posted_at: "2026-06-01T00:00:00.000Z",
+          text: "Fog over the reservoir trail this morning",
+          media: [],
+          subnet: "desearch" as const,
+          call_id: out.result.call.call_id,
+          raw_response_url: out.result.call.raw_response_url ?? "",
+        };
+        return { ...out, posts: [...out.posts, textOnly] };
+      }
+    }
+    const adapters = { ...scenarioAdapters(FRESH), desearch: new TextOnlyDesearch({ mode: "fixture", scenario: "fresh-photo" }) };
+    const { receipt } = await run(freshUpload, adapters, "fresh-photo");
+    expect(receipt.headwater.state).toBe("none_found");
+    expect(receipt.headwater.reason).toBe(
+      "No earlier copy found in the searched window (2025-12-06 to 2026-12-06). 1 earlier post had no image and could not be compared.",
+    );
+    expect(receipt.copies).toEqual([]);
   });
 
   it("names a platform that was never searched in an otherwise honest negative", async () => {
