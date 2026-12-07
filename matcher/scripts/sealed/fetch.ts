@@ -5,7 +5,9 @@
  * public domain or CC0. Needs ffmpeg on PATH. Run: npm run sealed:fetch
  */
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { SEALED_DIR, SEALED_PHOTOS, SEALED_VIDEOS } from "./corpus.ts";
@@ -84,15 +86,25 @@ async function main(): Promise<void> {
     const lic = licence(info, v.title);
     const derivative = (key: string) => info.derivatives?.find((d) => d.transcodekey === key)?.src;
     const src = derivative("1080p.vp9.webm") ?? derivative("720p.vp9.webm") ?? info.url.split("?")[0]!;
-    for (const t of v.times) {
-      const file = `${SEALED_DIR}${v.slug}-${t}.jpg`;
-      const { stdout } = await run(
-        "ffmpeg",
-        ["-v", "error", "-user_agent", USER_AGENT, "-ss", String(t), "-i", src, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"],
-        { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 },
-      );
-      await writeFile(file, await sharp(stdout).jpeg({ quality: 92 }).toBuffer());
-      console.log(`${v.slug}-${t}.jpg  ${lic}  ${info.descriptionurl} at ${t} s`);
+    // Seeking inside a network stream fails on some ffmpeg builds (9.1 exits 69
+    // on the VP9 seek), so the transcode is downloaded once and cut locally.
+    const dir = await mkdtemp(join(tmpdir(), "sealed-"));
+    try {
+      const video = join(dir, "video.webm");
+      const res = await fetch(src, { headers: { "user-agent": USER_AGENT } });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${src}`);
+      await writeFile(video, Buffer.from(await res.arrayBuffer()));
+      for (const t of v.times) {
+        const { stdout } = await run(
+          "ffmpeg",
+          ["-v", "error", "-ss", String(t), "-i", video, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"],
+          { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 },
+        );
+        await writeFile(`${SEALED_DIR}${v.slug}-${t}.jpg`, await sharp(stdout).jpeg({ quality: 92 }).toBuffer());
+        console.log(`${v.slug}-${t}.jpg  ${lic}  ${info.descriptionurl} at ${t} s`);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   }
 }
