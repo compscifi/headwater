@@ -1,0 +1,194 @@
+import { MATCH_CONFIG } from "./config.ts";
+import type { GrayImage } from "./image.ts";
+import { loadOpenCv, type CvMat } from "./opencv.ts";
+import { photometricAgreement, type Agreement } from "./photometric.ts";
+
+export interface KeypointResult {
+  keypointsViral: number;
+  keypointsCandidate: number;
+  /** Matches surviving the ratio test. */
+  goodMatches: number;
+  inliers: number;
+  /** inliers / goodMatches, 0 when there are no good matches. */
+  inlierRatio: number;
+  /** Bounding-box area of the inliers as a fraction of each image. */
+  spreadViral: number;
+  spreadCandidate: number;
+  /** Row-major 3x3 homography mapping viral to candidate, or null. */
+  homography: number[] | null;
+  /** Why the homography is not plausible, or null when it is. */
+  geometryProblem: string | null;
+  /** Pixel agreement over the aligned overlap (zeros when there is no homography). */
+  photometric: Agreement;
+  ms: number;
+}
+
+/**
+ * ORB keypoints on both images, Lowe ratio test on Hamming kNN matches, then
+ * a RANSAC homography. OpenCV's RANSAC draws from its own fixed-seed RNG; the
+ * global seed is set too so any other random draw is pinned as well.
+ */
+export async function matchKeypoints(
+  viral: GrayImage,
+  candidate: GrayImage,
+  seed: number = MATCH_CONFIG.ransac.seed,
+): Promise<KeypointResult> {
+  const cv = await loadOpenCv();
+  const { orb: o, ransac: r } = MATCH_CONFIG;
+  const start = performance.now();
+  const owned: { delete(): void }[] = [];
+  const own = <T extends { delete(): void }>(x: T): T => {
+    owned.push(x);
+    return x;
+  };
+  const toMat = (img: GrayImage): CvMat => {
+    const m = own(new cv.Mat(img.height, img.width, cv.CV_8UC1));
+    m.data.set(img.data);
+    return m;
+  };
+
+  try {
+    cv.setRNGSeed(seed);
+    const orb = own(
+      new cv.ORB(o.nFeatures, o.scaleFactor, o.nLevels, o.edgeThreshold, 0, 2, cv.ORB_HARRIS_SCORE, o.patchSize, o.fastThreshold),
+    );
+    const noMask = own(new cv.Mat());
+    const kpA = own(new cv.KeyPointVector());
+    const kpB = own(new cv.KeyPointVector());
+    const desA = own(new cv.Mat());
+    const desB = own(new cv.Mat());
+    orb.detectAndCompute(toMat(viral), noMask, kpA, desA);
+    orb.detectAndCompute(toMat(candidate), noMask, kpB, desB);
+
+    const base = {
+      keypointsViral: kpA.size(),
+      keypointsCandidate: kpB.size(),
+      goodMatches: 0,
+      inliers: 0,
+      inlierRatio: 0,
+      spreadViral: 0,
+      spreadCandidate: 0,
+      homography: null,
+      geometryProblem: "too few keypoints",
+      photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0 },
+    };
+    if (desA.rows < 2 || desB.rows < 2) return { ...base, ms: performance.now() - start };
+
+    const matcher = own(new cv.BFMatcher(cv.NORM_HAMMING, false));
+    const knn = own(new cv.DMatchVectorVector());
+    matcher.knnMatch(desA, desB, knn, 2);
+
+    const src: number[] = [];
+    const dst: number[] = [];
+    for (let i = 0; i < knn.size(); i++) {
+      const pair = knn.get(i);
+      if (pair.size() >= 2) {
+        const best = pair.get(0);
+        if (best.distance < o.ratioTest * pair.get(1).distance) {
+          const p = kpA.get(best.queryIdx).pt;
+          const q = kpB.get(best.trainIdx).pt;
+          src.push(p.x, p.y);
+          dst.push(q.x, q.y);
+        }
+      }
+      pair.delete();
+    }
+    const goodMatches = src.length / 2;
+    if (goodMatches < 4) {
+      return { ...base, goodMatches, geometryProblem: "fewer than 4 matches", ms: performance.now() - start };
+    }
+
+    const srcMat = own(cv.matFromArray(goodMatches, 1, cv.CV_32FC2, src));
+    const dstMat = own(cv.matFromArray(goodMatches, 1, cv.CV_32FC2, dst));
+    const mask = own(new cv.Mat());
+    const h = own(cv.findHomography(srcMat, dstMat, cv.RANSAC, r.reprojThresholdPx, mask, r.maxIters, r.confidence));
+    if (h.rows !== 3 || h.cols !== 3) {
+      return { ...base, goodMatches, geometryProblem: "no homography found", ms: performance.now() - start };
+    }
+    const homography = Array.from(h.data64F);
+
+    const inA: number[] = [];
+    const inB: number[] = [];
+    for (let i = 0; i < goodMatches; i++) {
+      if (mask.data[i]) {
+        inA.push(src[2 * i]!, src[2 * i + 1]!);
+        inB.push(dst[2 * i]!, dst[2 * i + 1]!);
+      }
+    }
+    const inliers = inA.length / 2;
+    const geometryProblem = homographyProblem(homography, viral);
+    return {
+      ...base,
+      goodMatches,
+      inliers,
+      inlierRatio: inliers / goodMatches,
+      spreadViral: bboxFraction(inA, viral),
+      spreadCandidate: bboxFraction(inB, candidate),
+      homography,
+      geometryProblem,
+      photometric: geometryProblem ? base.photometric : photometricAgreement(viral, candidate, homography),
+      ms: performance.now() - start,
+    };
+  } finally {
+    for (const x of owned.reverse()) x.delete();
+  }
+}
+
+function bboxFraction(xy: number[], img: GrayImage): number {
+  if (xy.length < 4) return 0;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < xy.length; i += 2) {
+    minX = Math.min(minX, xy[i]!);
+    maxX = Math.max(maxX, xy[i]!);
+    minY = Math.min(minY, xy[i + 1]!);
+    maxY = Math.max(maxY, xy[i + 1]!);
+  }
+  return ((maxX - minX) * (maxY - minY)) / (img.width * img.height);
+}
+
+/**
+ * A copy of an image maps onto it by a similarity-like transform: no mirror,
+ * bounded scale, little shear, mild perspective and a convex outline.
+ */
+export function homographyProblem(h: number[], viral: GrayImage): string | null {
+  const d = MATCH_CONFIG.decision;
+  if (h.length !== 9 || h.some((v) => !Number.isFinite(v))) return "non-finite homography";
+  const [a, b, , c, e, , g, k] = h as [number, number, number, number, number, number, number, number, number];
+  const det = a * e - b * c;
+  if (det <= 0) return "homography mirrors or collapses the image";
+  const scale = Math.sqrt(det);
+  if (scale < d.minScale || scale > d.maxScale) return `scale ${scale.toFixed(2)} out of bounds`;
+
+  // Singular values of the 2x2 affine part.
+  const s1 = a * a + b * b + c * c + e * e;
+  const root = Math.sqrt(Math.max(0, s1 * s1 - 4 * det * det));
+  const sMax = Math.sqrt((s1 + root) / 2);
+  const sMin = Math.sqrt(Math.max(0, (s1 - root) / 2));
+  if (sMin === 0 || sMax / sMin > d.maxAnisotropy) return "homography shears or stretches too much";
+
+  const corners: [number, number][] = [
+    [0, 0],
+    [viral.width, 0],
+    [viral.width, viral.height],
+    [0, viral.height],
+  ];
+  const projected: [number, number][] = [];
+  for (const [x, y] of corners) {
+    const w = g * x + k * y + 1;
+    if (w < d.minPerspectiveW || w > d.maxPerspectiveW) return "perspective too strong";
+    projected.push([(h[0]! * x + h[1]! * y + h[2]!) / w, (h[3]! * x + h[4]! * y + h[5]!) / w]);
+  }
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const [x0, y0] = projected[i]!;
+    const [x1, y1] = projected[(i + 1) % 4]!;
+    const [x2, y2] = projected[(i + 2) % 4]!;
+    const cross = Math.sign((x1 - x0) * (y2 - y1) - (y1 - y0) * (x2 - x1));
+    if (cross === 0 || (sign !== 0 && cross !== sign)) return "projected outline is not convex";
+    sign = cross;
+  }
+  return null;
+}
