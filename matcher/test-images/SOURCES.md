@@ -2,7 +2,7 @@
 
 Every file in `originals/` is a public-domain or CC0 photo from Wikimedia Commons. Each was downloaded as Commons' 1280 px rendition and re-encoded with sharp at a long side of at most 1024 px (JPEG, mozjpeg, under 300 KB). `scripts/fetch-sources.ts` re-creates them; the list it uses is `scripts/corpus.ts`.
 
-`generated/` is not committed. `npm run transforms` (also run by `npm test` and `npm run eval`) rebuilds it from the originals.
+`generated/` is not committed. `npm run transforms` (also run by `npm test` and `npm run eval`) rebuilds it from the originals, including the identical-chrome screenshots (`generated/chrome/`) and the composites, stickers and meme text (`generated/composites/`).
 
 | File | Commons page | Licence on Commons | Author | Role |
 | --- | --- | --- | --- | --- |
@@ -20,4 +20,4 @@ Every file in `originals/` is a public-domain or CC0 photo from Wikimedia Common
 
 Licences were read from each file's Commons metadata (`LicenseShortName`, `License`) on Dec 6, 2026.
 
-The caption and screenshot transforms draw text with whatever of DejaVu Sans, Liberation Sans, Arial or Helvetica fontconfig finds. The names in the fake screenshots and text post ("Daily Viral Clips", "@dailyviralclips", "r/OldSchoolCool", "u/throwaway_8812", "Harbor City Desk", "@harborcitydesk") and their captions were made up for the test. The sealed held-out transforms (`scripts/sealed/eval.ts`) do the same ("Storm Watch Live", "@stormwatchlive", "The Daily Ledger", "Network 24"). Any real account with one of those names has nothing to do with it.
+The caption and screenshot transforms draw text with whatever of DejaVu Sans, Liberation Sans, Arial or Helvetica fontconfig finds. The names in the fake screenshots and text post ("Daily Viral Clips", "@dailyviralclips", "r/OldSchoolCool", "u/throwaway_8812", "Harbor City Desk", "@harborcitydesk") and their captions were made up for the test. The sealed held-out transforms (`scripts/sealed/eval.ts`) do the same ("Storm Watch Live", "@stormwatchlive", "The Daily Ledger", "Network 24"), and so do the identical-chrome screenshots (`scripts/chrome.ts`: "Riverside Alerts", "@riversidealerts", "harbourwatch", "r/CityWeather", "u/stormchaser_ed", "u/northside_rain"). Any real account with one of those names has nothing to do with it.

@@ -3,27 +3,36 @@
 Decides whether a candidate image is a copy of the viral image. Models propose candidates; this package checks them with deterministic local code. The same two files always produce the same evidence, whichever order they are passed in.
 
 ```ts
-import { verifyMatch } from "@headwater/matcher";
+import { createMatcherPool } from "@headwater/matcher";
 
-const evidence = await verifyMatch(viralBytesOrUrl, candidateBytesOrUrl);
+const pool = createMatcherPool(); // 2 worker threads, 10 s deadline per comparison
+const evidence = await pool.verifyMatch(viralBytesOrUrl, candidateBytesOrUrl);
 // A phone screenshot of a post against the original photo:
 // {
 //   method: "orb_ransac",
-//   phash_distance: 22, dhash_distance: 18,
-//   inliers: 297, inlier_ratio: 0.9519,
+//   phash_distance: 22, dhash_distance: 20,
+//   inliers: 298, inlier_ratio: 0.9551,
 //   verified: true,
-//   reason: "same image, or a frame shot moments apart from the same spot: keypoint match, 297 RANSAC inliers of 312 matches (95%), consistent homography, aligned pixels agree in 32/32 cells"
+//   reason: "the same image, possibly edited, cropped or re-encoded, or a frame shot moments apart from the same spot: keypoint match, 298 RANSAC inliers of 312 matches (96%), consistent homography, aligned pixels agree in 60/61 cells"
 // }
-// The same text-post template around two different thumbnails (hashes 2/64 and 4/64 apart):
+// The same text-post template around two different thumbnails (hashes 0/64 and 2/64 apart):
 // {
 //   method: "none", verified: false,
-//   reason: "not confirmed as the same image: pHash 2/64, dHash 4/64; 2385 RANSAC inliers of 2395 matches (100%); hashes are close but aligned pixels differ in 8/136 fine cells (largest region 8 cells); ..."
+//   reason: "not confirmed as a copy: pHash 0/64, dHash 2/64; 2357 RANSAC inliers of 2367 matches (100%); hashes are close but aligned pixels differ in 8/123 fine cells (largest region 8 cells); ..."
+// }
+// A crop of the original pasted over 42% of another photo:
+// {
+//   method: "none", verified: false,
+//   reason: "not confirmed as a copy: pHash 24/64, dHash 34/64; 739 RANSAC inliers of 745 matches (99%); the matched region spans 38% and 40% of the two photos, need 45% of one (a crop pasted into another photo looks like this)"
 // }
 ```
 
 ## What "verified" means
 
-`verified: true` means: **the same image, or a frame shot moments apart from the same spot.** It never means "the same file". The evidence cannot tell a re-upload from a second frame taken by the same camera a few seconds later, or a zoomed shot of a distant scene a minute later from the same standpoint (see "Limits"). Every verified `reason` starts with that sentence (`VERIFIED_MEANING`), so the receipt can show it as is.
+`verified: true` means: **the same image, possibly edited, cropped or re-encoded, or a frame shot moments apart from the same spot.** It never means "the same file", and it does not mean "unedited". Every verified `reason` starts with that sentence (`VERIFIED_MEANING`), so the receipt can show it as is.
+
+- **Edited copies verify.** A composite verifies against its background photo when most of the background is still there, an original with a photo element pasted over part of it verifies against the original, and a text post with one line changed verifies on hashes. Finding the unedited earlier version is the useful result for provenance, but the receipt must not call the two identical. Show both images side by side.
+- **Frames from the same spot verify.** The evidence cannot tell a re-upload from a second frame taken by the same camera a few seconds later, or a zoomed shot of a distant scene from the same standpoint. A fixed camera (traffic cam, webcam, CCTV) can produce frames hours apart that look this alike (see "Limits").
 
 `verified: false` means "not confirmed", not "different". A low-texture photo that was cropped or screenshotted is often a miss. That is the safe direction: a false "earlier copy" is the worst failure the product can have.
 
@@ -31,21 +40,24 @@ const evidence = await verifyMatch(viralBytesOrUrl, candidateBytesOrUrl);
 
 | Export | What it does |
 | --- | --- |
-| `verifyMatch(viral, candidate, opts?) => Promise<MatchEvidence>` | The pipeline contract. Inputs are `Buffer`, `Uint8Array`, a URL string or a `URL`. |
+| `createMatcherPool({ size?, deadlineMs? }) => MatcherPool` | **What a server must use.** Worker threads (default 2), each loading OpenCV.js once. `pool.verifyMatch(viral, candidate, opts?)` and `pool.verifyMatchDetailed(...)` have the same contract as the functions below; `opts` adds `deadlineMs` and an `AbortSignal`. `pool.close()` stops the workers. |
+| `MatchTimeoutError` | A comparison passed its deadline (default 10 s, timed on the calling thread) or was aborted. The worker is terminated and replaced. It extends `ImageInputError`: report "could not check". |
+| `verifyMatch(viral, candidate, opts?) => Promise<MatchEvidence>` | The same decision in the calling thread, for tests and scripts. Inputs are `Buffer`, `Uint8Array`, a URL string or a `URL`. A runaway OpenCV.js call here blocks the event loop, so a timer in the caller cannot stop it. |
 | `verifyMatchDetailed(...) => Promise<MatchDetails>` | The same decision plus hashes (hex), keypoint evidence in both directions, the fine pixel checks, timings and `config_version`. |
-| `prepareImage(bytes)` and `comparePrepared(viral, candidate)` | Decode the viral image once and compare it with many candidates. ORB features are computed once per prepared image. |
+| `prepareImage(bytes)` and `comparePrepared(viral, candidate)` | Decode the viral image once and compare it with many candidates, in the calling thread. The pool does the same per worker: it keeps the last 8 decoded images, keyed by content. |
 | `MATCH_CONFIG` | Every threshold, in one object (`src/config.ts`). |
 | `VERIFIED_MEANING` | The sentence above. |
-| `ImageInputError` | Thrown for every input that could not be checked: invalid URL, refused host, DNS, connect, TLS or HTTP failure, timeout, oversize, undecodable bytes. The original error is in `cause`. Treat it as "could not check", never as "not a copy". |
+| `ImageInputError` | Thrown for every input that could not be checked: invalid URL, refused host, DNS, connect, TLS or HTTP failure, timeout, oversize, undecodable bytes, a worker that failed or timed out. The original error is in `cause` where there is one. Treat it as "could not check", never as "not a copy". |
 
 `MatchEvidence` is `{ method, phash_distance, dhash_distance, inliers, inlier_ratio, verified, reason }`. `method` is `perceptual_hash` or `orb_ransac` when verified and `none` when not. `inliers` and `inlier_ratio` come from the weaker of the two directions.
 
 ### URL inputs
 
-- `http` and `https` only; at most 3 redirects; one 8 s timeout covering every hop and the body; a 10 MB cap (the declared length first, then the streamed byte count).
+- `http` and `https` only; at most 3 redirects; one 8 s timeout covering DNS, every hop and the body; a 10 MB cap (the declared length first, then the streamed byte count). A lookup that never answers fails at the timeout, but the system `getaddrinfo` call cannot be cancelled and keeps one libuv thread (shared with sharp) until it returns.
 - Each hop resolves its hostname once and is refused if **any** resolved address is not public unicast. IPv6 is allowlisted to global unicast `2000::/3` minus `2001::/23`, `2001:db8::/32`, `2002::/16` and `3fff::/20`. That refuses `::`, `::1`, IPv4-mapped `::ffff:0:0/96`, NAT64 `64:ff9b::/96`, ULA, link-local and multicast. Refused IPv4 ranges: `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `192.0.0/24`, `192.0.2/24`, `192.88.99/24`, `192.168/16`, `198.18/15`, `198.51.100/24`, `203.0.113/24`, `224/4` and `240/4`. Decimal and hex IPv4 forms are normalised by the URL parser first.
 - The connection goes to the address that was checked (a pinned `lookup` on `node:http`/`node:https`; TLS still verifies the hostname), so a second DNS answer cannot swap in a private address. Redirect targets go through the same check.
-- `opts` overrides `maxBytes` and `timeoutMs`. `resolve` replaces the system resolver, and `allowAddresses` exempts exact addresses; both exist for tests.
+- `opts` overrides `maxBytes` and `timeoutMs`. The stub resolver and the address exemption the tests use sit behind a symbol the package does not export, so a route that forwards request fields cannot reach them.
+- With the pool, URLs are fetched on the calling thread and only the bytes go to a worker.
 
 ## Algorithm
 
@@ -53,38 +65,52 @@ const evidence = await verifyMatch(viralBytesOrUrl, candidateBytesOrUrl);
 2. **Perceptual hashes** (`src/hash.ts`): pHash (32×32 grey, 2-D DCT-II, the low 8×8 block against the median of its 63 AC coefficients, DC bit always 0) and dHash (9×8 grey, "right neighbour is brighter"), compared by Hamming distance. **Hashes are only a prefilter.**
 3. **Keypoints** (OpenCV.js 5.0, WASM) on a grey copy with a long side of at most 800 px, computed once per image: ORB detects up to 8000 keypoints, and the strongest 2500 are kept with an equal share per cell of an 8×8 grid, so bold text in a screenshot cannot take the whole budget. Matching is brute-force Hamming 2-NN with Lowe's ratio test at 0.75.
 4. **RANSAC homography** (`cv.findHomography`, 5 px reprojection, 2000 iterations, 0.995 confidence). It must look like a copy: no mirroring, isotropic scale between 0.1 and 10, anisotropy ≤ 3, mild perspective, and a convex projected outline.
-5. **Coarse photometric check**: both images area-averaged to 160 px, the candidate warped onto the viral image, an 8×8 grid scored by normalised cross-correlation (a cell agrees at NCC ≥ 0.6). Flat cells, cells mostly outside the overlap and cells mostly rendered UI are skipped. This step tells "same photo in two apps' chrome" (a copy) apart from "same chrome around two photos" (not a copy).
+5. **Photometric check over photo cells only.** Each image is cut into 16 px blocks; a block is photo when it is not flat (rendered UI and text backgrounds sit within one grey level) **and neither are its eight neighbours**, so blocks that straddle a photo's frame, and the image's outer ring, never count. Cells are square tiles of whole blocks, sized so the region that is photo on both sides holds about 64 of them. A cell is scored only when every block in it is photo in the viral image and every sample, warped through the homography, lands on photo blocks of the candidate. Both images are area-averaged to the same density (about 12 samples across a cell, never finer than the coarser image) and each cell is scored by normalised cross-correlation (agrees at NCC ≥ 0.6). This tells "same photo in two apps' chrome" (a copy) apart from "same chrome around two photos" (not a copy): the chrome and the frame edge never vote.
 6. **Fine pixel check** (`fineAgreement`): both images brought to the same pixel density (never finer than the coarser image, viral long side at most 320 px) and lightly blurred. The candidate is warped onto the viral image and scored in 16 px cells, **text and UI included**. A cell disagrees at NCC < 0.5, or when it is textured on one side and flat on the other. The result is the disagreeing count and the largest connected group of disagreeing cells.
 7. **Decision**, made in each direction:
    - **Near duplicate** (`perceptual_hash`): pHash ≤ 10 and dHash ≤ 10, **and** the fine check passes under the better of two alignments (corner-to-corner scaling, or the RANSAC homography): no disagreeing group larger than 2 cells and at most 3% of cells disagreeing. A shared template around a different photo fails here and falls through to the keypoint rules.
    - **Keypoint match** (`orb_ransac`): inliers ≥ 25, ratio ≥ 0.4, the inliers' bounding box covers ≥ 5% of both images, a sane homography, ≥ 6 coarse photo cells compared and ≥ 55% of them agreeing.
    - **Low-texture keypoint match** (`orb_ransac`), for smoke, sky and night shots where inliers sit on the little texture there is: inliers ≥ 50, ratio ≥ 0.8, a sane homography, spread ≥ 1%, and the fine check over the overlap with ≥ 10 cells, ≤ 5% disagreeing and no disagreeing group larger than 2 cells.
 8. **Symmetry**: the pair is judged with each image as the viral one, and it is verified only when **both** directions pass. Swapping the arguments gives the same verdict, method, distances, inliers and inlier ratio, and the two directions' keypoint evidence trade places (tested on every in-sample pair). The `reason` text may describe the other direction.
+9. **Composite rule**: when both directions pass on the keypoint rule, the inliers' bounding box must also cover at least 45% of one image's photo region (the bounding box of its photo blocks). A crop of one photo pasted into another agrees wherever the two overlap, but the overlap is a minority of both photos; a copy, a crop, a screenshot, a sticker or an inset is most of at least one of them.
 
-Every number above lives in `src/config.ts` with the measurement behind it. If you change one, bump `MATCH_CONFIG.version` (now `matcher/v2`), re-run `npm run eval`, and report the held-out sets again without tuning on them.
+Every number above lives in `src/config.ts` with the measurement behind it. If you change one, bump `MATCH_CONFIG.version` (now `matcher/v3`), re-run `npm run eval`, and report the held-out sets again without tuning on them.
 
 ## Measured results
 
-Three corpora, reported separately. Only the first was used to pick thresholds; the critic's set was used to diagnose; the sealed set was fixed (commit `258f45e`) before any v2 change and run once, after the thresholds were frozen. A "directed pair" is one argument order. Since v2 is symmetric, both orders of a pair always agree.
+Measured on macOS arm64 (Node 24.5.0, sharp 0.35.6, libvips 8.18.8, OpenCV.js 5.0.0-release.1); `npm run eval` and `npm run sealed:eval` print the platform with every table. Results move by a pair or two across decoders and CPUs (see the sealed set below), so the numbers for the deployed function should be re-taken on Linux x64.
 
-| Corpus | Directed pairs | TP | FN | TN | FP | Precision | Recall | FP rate | FP outside the same-standpoint class |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| In-sample (tuning) | 327 | 167 | 0 | 160 | 0 | 100% | 100% | 0% | 0 of 160 |
-| Critic held-out (diagnosis) | 244 | 110 | 19 | 105 | 10 | 91.7% | 85.3% | 8.7% | 0 of 100 |
-| Sealed held-out (never tuned on) | 337 | 182 | 16 | 130 | 9 | 95.3% | 91.9% | 6.5% | 0 of 123 |
+Thresholds are picked on the in-sample corpora only. The critic's held-out set is used to diagnose; the sealed set and the critic's chrome sweep are only ever run to report a number. Pairs are unordered for the critic's set and directed (each argument order once) elsewhere; v3 is symmetric, so both orders always agree.
 
-For comparison, v1 scored TP 112, FN 17, TN 101, FP 14 on the critic set and TP 184, FN 14, TN 124, FP 15 on the sealed set. v2 removes the 3 template false positives and one handheld direction on the critic set, and the 3 quote-card template pairs and 3 creek-frame pairs on the sealed set. It loses 2 recall pairs on each held-out set.
+| Corpus | Pairs | TP | FN | TN | FP | FP outside the same-standpoint class |
+| --- | --- | --- | --- | --- | --- | --- |
+| In-sample (tuning) | 327 directed | 167 | 0 | 160 | 0 | 0 |
+| In-sample identical chrome (tuning) | 1080 directed | 216 | 0 | 864 | 0 | 0 |
+| In-sample composites, stickers, meme text (tuning) | 48 directed | 28 | 0 | 20 | 0 | 0 |
+| Critic r2 held-out set (diagnosis) | 232 unordered | 72 | 9 | 139 | 1 | 0 |
+| Critic r2 identical-chrome sweep (held out) | 540 unordered | . | . | 540 | 0 | 0 |
+| Sealed held-out set (never tuned on) | 337 directed | 192 | 6 | 132 | 7 | 0 |
 
-**Every remaining false positive on both held-out sets is the same-standpoint class**: fixed-camera frames seconds apart (8 on the critic set, 7 on the sealed set) and a zoomed or panned re-shot of a distant scene from the same spot a minute or less later (2 and 2). That is what the verified wording discloses. Outside that class there are no false positives on any corpus.
+The same corpora under v2 (same machine): identical chrome TP 190, FN 26, TN 672, **FP 192**; critic r2 set TP 76, FN 5, TN 137, FP 3; critic chrome sweep **75 of 540 FP**; sealed TP 184, FN 14, TN 130, FP 9.
+
+What changed and why, in order:
+
+1. **Photo-only cells.** v2 confirmed two different posts in identical app chrome (13.9% of the critic's sweep) because coarse cells straddling the photo frame were scored as photo and the shared border made them agree. v3 scores only cells with no UI, text, frame edge or image border in them on either side.
+2. **Composite rule.** With finer, photo-only cells, a crop of one photo pasted into another agreed wherever the two overlapped. This showed up on the critic's set (2 of 6 composites against the source of the pasted crop verified, after v2 had rejected all 6). The 45% rule and its threshold were set on new in-sample composites (`scripts/composites.ts`, a different design from the critic's) and then frozen; the critic's set was re-run once after that.
+3. The critic's chrome sweep was run once when the photo-only cells were frozen (0 of 540) and once more after the composite rule, which can only reject more (0 of 540). The sealed set was run at the same two points: TP 192, FN 6, TN 130, FP 9 before the composite rule, and the numbers in the table after it.
+
+**Remaining false positives are all the same-standpoint class**: on the sealed set, the 7 waterfall tripod frames 0.5 to 10 s apart (hash route); on the critic's set, two handheld frames from nearly the same spot (CSD Berlin 03 and 04). The two stadium shots from one balcony that v2 confirmed are now rejected by the composite rule. None of this means the matcher has no other false positives; it means none were found on these sets.
+
+**What v3 loses.** On the critic's set 8 of the 9 misses are the tea cup on a white background (v2 missed 3 of them); the ninth is the tornado-damage photo in the critic's phone screenshot. The two low-contrast aerial tornado pairs v2 missed now verify. The white backdrop counts toward the cup photo's region, so after a crop the matched cup spans only 12 to 29% of it and the composite rule refuses. That is 4 recall pairs fewer than v2 on that set. Using the bounding box of the photo's keypoints instead of its photo blocks would recover the cup (checked on the critic's set, so it is a diagnosis, not a measurement), but it also raised the critic's 25%-scaled composite to 0.46 and verified it, so it was not adopted. A product-shot case in the in-sample set is the way to revisit this.
 
 ### In-sample corpus (`npm run eval`)
 
-Each of 13 transforms is applied to 6 base photos and compared in both directions with its original. Added to those: cross-app screenshot pairs, three real copies found on Commons, a text-only post re-uploaded, same-scene hard negatives, every unrelated pair of originals, each transform against a different photo, and the adversarial pairs: two different photos in identical app chrome, under an identical caption, or as the thumbnail of an identical text post. The text-post template pairs reach pHash 0 to 6 and dHash 0 to 4; v1 would have confirmed all six on hashes alone. Corpus and licences: `test-images/SOURCES.md`.
+Each of 13 transforms is applied to 6 base photos and compared in both directions with its original. Added to those: cross-app screenshot pairs, three real copies found on Commons, a text-only post re-uploaded, same-scene hard negatives, every unrelated pair of originals, each transform against a different photo, and the adversarial pairs: two different photos in identical app chrome, under an identical caption, or as the thumbnail of an identical text post. Corpus and licences: `test-images/SOURCES.md`.
 
 ```
 category                                n  TP  FN  TN  FP  decided by
 + recompress-q20 (both directions)     12  12   0   0   0  perceptual_hash
-+ resize-50                            12  12   0   0   0  perceptual_hash
++ resize-50                            12  12   0   0   0  perceptual_hash, orb_ransac
 + webp-q50                             12  12   0   0   0  perceptual_hash
 + exif-orientation                     12  12   0   0   0  perceptual_hash
 + crop-60                              12  12   0   0   0  orb_ransac
@@ -102,50 +128,85 @@ category                                n  TP  FN  TN  FP  decided by
 - same scene, different photo           3   0   0   3   0  -
 - unrelated photos                     49   0   0  49   0  -
 - transform vs other photo             78   0   0  78   0  -
-- shared text-post template, other thumbnail  6  0  0  6  0  -
+- shared text-post template, other thumbnail  6  0  0  6   0  -
 - shared UI chrome                     12   0   0  12   0  -
 - shared caption text                  12   0   0  12   0  -
 
-327 pairs, 0 wrong.
+327 pairs, 0 wrong. Weakest positive (weaker direction): 0.786 of photo cells agree; strongest negative 0.071.
 ```
 
-### Critic held-out set (not in the repo)
+### Identical-chrome corpus (`scripts/chrome.ts`, in `npm run eval`)
 
-22 public-domain Commons files and 4 frames from a public-domain NPS tripod video, with 11 transforms the critic designed (`/tmp/hw-critic/` on the build box). The critic's totals exclude expected misses (mirror, a 35% centre crop, and a small photo inside a text post or on a black square) and count the 12% darkening stress case as a miss.
+One made-up account's posts, screenshotted in the same app: a microblog thread, a full-bleed photo feed and a forum card, each in a light and a dark theme, with photo heights from 260 to 880 px in a 750×1334 screenshot and the photo's top edge moved by one to three lines of text. Half the configurations give every post the same text. Each configuration pairs every two of 9 photos (including the 3 same-scene pairs) as negatives, and each screenshot against its original as a positive.
 
 ```
-category                                   n  TP FN TN FP
-+ crop-42-offcentre                        14  12  2  .  .
-+ crop-9x16-story                          14  12  2  .  .
-+ jpeg-q8-480                              14  12  2  .  .
-+ screenshot-light-rounded (+ watermark)   14  10  4  .  .
-+ meme-overlay-oswald                      14  12  2  .  .
-+ chain-2-reuploads                        14  12  2  .  .
-+ colour-filter-warm                       14  14  0  .  .
-+ blurfill-square                          14  12  2  .  .
-+ rotate-7                                 14  14  0  .  .
-+ darkened to 12% (stress)                  3   0  3  .  .
-- transform vs other photo                 77   .  . 77  0
-- same landmark, other photographer         6   .  .  6  0
-- same photographer, 1 min apart (handheld) 6   .  .  4  2
-- same photographer, 14 s / minutes / same minute  8 . . 8 0
-- tripod video frames 0.2 s / 1 s / 5 s     6   .  .  0  6
-- burst frame re-uploaded                   3   .  .  1  2
-- same text-post template, other thumbnail  3   .  .  3  0
-- two photos darkened / tiny on black       6   .  .  6  0
-TOTAL                                     244 110 19 105 10
+category                                     n  TP  FN  TN  FP
++ thread light/dark screenshot vs original  90  90   0   .   .
++ photo-feed light/dark                     72  72   0   .   .
++ forum light/dark                          54  54   0   .   .
+- identical thread chrome, other photo     330   .   . 330   0
+- identical thread chrome, same scene       30   .   .  30   0
+- identical photo-feed chrome, other photo 264   .   . 264   0
+- identical photo-feed chrome, same scene   24   .   .  24   0
+- identical forum chrome, other photo      198   .   . 198   0
+- identical forum chrome, same scene        18   .   .  18   0
+
+1080 pairs, 0 wrong. Weakest positive 0.667 of photo cells agree; strongest negative 0.143.
 ```
 
-10 of the 19 misses are the Hughes Fire whirl (smoke and sky); 3 are the darkening stress case.
+### Composites, stickers and meme text (`scripts/composites.ts`, in `npm run eval`)
+
+A crop of one photo (12, 25 or 40% of it) pasted over 15 to 42% of another, plain or as a bordered picture-in-picture; the whole photo inset at 30% of another; a flat sticker with text over 8, 20 or 30% of a photo; and meme lettering over a photo.
+
+```
+category                                         n  TP  FN  TN  FP
+- composite vs the source of its pasted crop    20   .   .  20   0
++ whole photo inset in another photo             4   4   0   .   .
++ sticker over 8 / 20 / 30% of the photo        18  18   0   .   .
++ meme text over the photo                       6   6   0   .   .
+  composite vs its background photo (edited copy, not counted): verified 8 of 24
+
+Photo-region spread: composites stopped by the rule 0.403 at most; weakest copy 0.731 (0.467 in the chrome corpus, 0.644 in the main corpus).
+```
+
+### Critic r2 held-out set (not in the repo)
+
+16 public-domain and CC0 Commons files (bison, a protest crowd, a tornado traffic-cam still and an aerial view, tornado damage, 4 frames of a Berlin crowd sequence, a ranger photo, a tea cup on white and Commons' own crop of it, a mug, a sneaker), 8 transforms and 47 adversarial images the critic designed, in `/tmp/hw-r2/` on the build Mac. Run with the critic's own script.
+
+```
+category                                                 n  TP FN TN FP
++ crop70 (centre 70%, q70)                              10   9  1  .  .
++ phone-light (critic's chrome, photo inside)           10   8  2  .  .
++ lowres-400-q35                                        10  10  0  .  .
++ meme-bar (white caption bar above)                    10   9  1  .  .
++ crop-ar-bright (16:9 or 9:16 crop, +12%)              10   9  1  .  .
++ rotate4 (borders cropped)                             10   9  1  .  .
++ chain-dark-crop-q50                                   10   9  1  .  .
++ grade-vignette-grain                                  10   9  1  .  .
++ real crop on Commons (tea cup)                         1   0  1  .  .
+- transform vs other photo                              80   .  . 80  0
+- different photos, same subject                         4   .  .  4  0
+- handheld sequence, CSD Berlin 02-05                    6   .  .  5  1
+ADV1 meme templates, other photo + other text            8   .  .  8  0
+ADV2 product shots on identical white canvas            28   .  . 28  0
+ADV3 identical app chrome, other photo + other text      6   .  .  6  0
+ADV3 identical app chrome, text-only, other text         2   .  .  2  0
+ADV4 composite vs source of the pasted element           6   .  .  6  0
+TOTAL                                                  232  72  9 139  1
+```
+
+Not counted: a composite verifies against its background photo in 5 of 6 cases, an original with a foreign element pasted over 12 to 30% of it in 3 of 3, the same photo in the same meme bar with other text in 1 of 1, and the text post with its last line edited in 1 of 1. The critic's identical-chrome sweep (one account's chrome, 10 photos, light and dark, photo heights 300, 420 and 560 px, same and different text): **0 of 540** verified.
 
 ### Sealed held-out set (`npm run sealed:fetch`, `npm run sealed:eval`)
 
-13 public-domain and CC0 Commons photos (lava at night, a dust storm, earthquake rubble, fireworks, a flooded street, a stadium crowd, snow, an underwater shark) and frames from two NPS tripod videos (a waterfall, a creek pour-off). The images are fetched by script into `test-images/sealed/` and are not committed; the list is `scripts/sealed/corpus.ts`. Transforms differ from both other sets: a dark-theme post screenshot, a 9:16 story with a sticker over the photo, a 320 px q60 thumbnail, greyscale WebP q30, a left-half crop, a 4:5 crop, sharpen plus contrast, a news lower-third and logo over the photo, a 5% shear, a three-step re-upload chain, and a branded news frame. Negatives add same-event photos, fixed-camera frames 0.5 to 10 s apart, and quote cards, branded frames and screenshot chrome around other photos. Two "stress" transforms are reported but not counted: the photo as one tile of a 2×2 collage, and as a 240 px inset on a quote card.
+13 public-domain and CC0 Commons photos (lava at night, a dust storm, earthquake rubble, fireworks, a flooded street, a stadium crowd, snow, an underwater shark) and frames from two NPS tripod videos (a waterfall, a creek pour-off). The images are fetched by script into `test-images/sealed/` and are not committed; the list is `scripts/sealed/corpus.ts`. Transforms differ from the other sets: a dark-theme post screenshot, a 9:16 story with a sticker over the photo, a 320 px q60 thumbnail, greyscale WebP q30, a left-half crop, a 4:5 crop, sharpen plus contrast, a news lower-third and logo over the photo, a 5% shear, a three-step re-upload chain, and a branded news frame. Negatives add same-event photos, fixed-camera frames 0.5 to 10 s apart, and quote cards, branded frames and screenshot chrome around other photos. Two "stress" transforms are reported but not counted: the photo as one tile of a 2×2 collage, and as a 240 px inset on a quote card.
+
+The photos re-download byte for byte. The video frames here are the build box's; frames cut on this Mac with Homebrew ffmpeg 9.1 match them at pHash 0 to 2 with a mean difference of about one grey level, and the evaluated files were kept as they were.
 
 ```
 category                                 n  TP  FN  TN  FP  verified by
-+ dark-screenshot                       18  16   2   .   .  orb_ransac
-+ story-sticker                         18  12   6   .   .  orb_ransac
++ dark-screenshot                       18  18   0   .   .  orb_ransac
++ story-sticker                         18  16   2   .   .  orb_ransac
 + thumb-320-q60                         18  18   0   .   .  orb_ransac
 + grey-webp-q30                         18  18   0   .   .  perceptual_hash
 + crop-left-half                        18  16   2   .   .  orb_ransac
@@ -153,12 +214,12 @@ category                                 n  TP  FN  TN  FP  verified by
 + sharpen-contrast                      18  18   0   .   .  perceptual_hash,orb_ransac
 + news-lower-third                      18  16   2   .   .  orb_ransac
 + shear-5                               18  18   0   .   .  perceptual_hash,orb_ransac
-+ chain-3-reuploads                     18  16   2   .   .  orb_ransac
-+ collage-2x2 (stress)                  18  12   6   .   .  orb_ransac
++ chain-3-reuploads                     18  18   0   .   .  orb_ransac
++ branded-frame                         18  18   0   .   .  orb_ransac
++ collage-2x2 (stress)                  18  10   8   .   .  orb_ransac
 + quote-card (stress)                   18   0  18   .   .
-+ branded-frame                         18  16   2   .   .  orb_ransac
 - transform vs other photo             108   .   . 108   0
-- same event, other photo                8   .   .   6   2  orb_ransac
+- same event, other photo                8   .   .   8   0
 - fixed camera, 0.5 s apart              4   .   .   2   2  perceptual_hash
 - fixed camera, 1 s apart                2   .   .   2   0
 - fixed camera, 2 s apart                4   .   .   2   2  perceptual_hash
@@ -168,52 +229,72 @@ category                                 n  TP  FN  TN  FP  verified by
 - same branded-frame, other photo        3   .   .   3   0
 - same dark-screenshot, other photo      3   .   .   3   0
 
-TOTAL (core) TP 182 FN 16 TN 130 FP 9
+TOTAL (core) TP 192 FN 6 TN 132 FP 7
 ```
 
-12 of the 16 misses are the dust-storm photo. The 2 "same event" false positives are two stadium shots taken from the same balcony moments apart with a slight pan; the waterfall frames account for the 7 fixed-camera ones, while the creek frames were all rejected.
+All 6 misses are the dust-storm photo. The collage stress case fell from 16 to 10 of 18 with the composite rule. There the photo is cropped to a square and fills a quarter of the collage, so the match is a minority of the collage and, when the photo's texture is uneven, its inliers span under 45% of the photo as well.
 
 ### Determinism and symmetry
 
-`npm test` runs the whole in-sample corpus three times: once, again to require identical evidence (every field except timings), and with the arguments swapped to require the same verdict, method, inliers and inlier ratio, with the forward keypoint evidence equal to the reverse evidence of the swapped run. It also runs keypoint matching with `cv.setRNGSeed` at 1, 0x5eed and 987654321 and requires identical results; OpenCV's RANSAC builds its own RNG from a constant seed. ORB, brute-force matching, the hashes and the pixel checks have no randomness, keypoint ties are broken by position, and nothing is parallelised.
+`npm test` runs the whole in-sample corpus three times: once, again to require identical evidence (every field except timings), and with the arguments swapped to require the same verdict, method, inliers and inlier ratio, with the forward keypoint evidence equal to the reverse evidence of the swapped run. It also runs keypoint matching with `cv.setRNGSeed` at 1, 0x5eed and 987654321 and requires identical results; OpenCV's RANSAC builds its own RNG from a constant seed. ORB, brute-force matching, the hashes and the pixel checks have no randomness, keypoint ties are broken by position, and nothing inside one comparison is parallelised. `test/pool.test.ts` checks that a comparison through the worker pool gives the same evidence as the in-process call.
 
-## Running on Vercel
+## Running in the web route (Vercel)
 
-Measured on Linux x64, Node 24.22, on a shared build box (load average 3 to 8):
+**Call the matcher through `createMatcherPool()`, never `verifyMatch` on the request thread.** A rare OpenCV.js call has been seen to run for 13 to 137 s of CPU (4 of 9 full in-sample passes on the Linux build box under v2, a different pair each time, identical evidence when it finished). A synchronous WASM loop blocks the event loop, so a timer in the caller cannot even fire, and on Vercel one such call would outlive the function and lose the whole trace. The pool runs each comparison in a worker thread with a deadline measured on the calling thread; when it passes, the worker is terminated and replaced and the call rejects with `MatchTimeoutError` ("could not check"). `test/pool.test.ts` busy-loops a worker through a test-only hook and checks that the call rejects and the thread has exited within the deadline plus 100 ms, that the next comparisons succeed, and that an abort does the same. No long call was seen on this Mac in four full eval runs (about 5,700 comparisons; the slowest keypoint stage was 1.9 s with 8 workers sharing the CPU).
+
+Create one pool per server instance, at module scope. Keep the trace's total budget under the function's `maxDuration` with a margin: with 2 workers, 20 candidates queue up to 10 deep, so a per-comparison deadline of 10 s is not a per-trace bound; pass `signal` to drop queued work when the trace runs out of time.
+
+Measured on macOS arm64 (M-series, Node 24.5.0), 42 in-sample pairs; not yet re-measured on Linux x64:
 
 | | |
 | --- | --- |
-| Function file set traced with `@vercel/nft` from `dist/index.js` | 19.9 MB (libvips 18.9 MB plus sharp), not counting the Node binary nft also lists. `opencv.js` (13 MB) is loaded through `createRequire` and nft does not follow that, so include it explicitly (below). Total about 33 MB; the limit is 250 MB unzipped. No dependency was added in v2. |
-| Cold start: import, OpenCV.js init, first match | 0.70 to 0.87 s over 5 fresh processes (OpenCV.js init 231 to 356 ms) |
-| One `verifyMatch`, both images decoded, both directions | CPU median 404 ms, p95 502 ms over 40 pairs (v1: 253 and 302 ms, one direction) |
-| Resident memory | about 190 MB after the first match, 333 MB after 40 |
+| First `pool.verifyMatch` (worker start, OpenCV.js load, decode, compare) | 560 ms |
+| `pool.verifyMatch`, one at a time (bytes in; decode and both directions in the worker; the original's decode cached after the first pair of each base) | median 175 ms, p95 207 ms, max 215 ms |
+| 42 comparisons at once through 2 workers | 4.0 s wall, about 95 ms per pair |
+| In-process `comparePrepared` (decode excluded, both directions) | median 198 ms, p95 234 ms |
+| Resident memory of the whole process, pool of 2 | 482 MB after the first call; 570 to 630 MB over 715 comparisons, no upward trend |
 
-**Open issue: rare long OpenCV.js calls.** In 4 of 9 full passes over the in-sample corpus (about 5,900 keypoint matches in all), one match took 13 to 137 s of CPU, on a different pair each time; CPU time equals wall time, so this is computation, not host scheduling. A CPU profile puts it inside one OpenCV.js WASM function called from `matchFeatures`. The evidence was identical to the normal runs, and the same pair matched in about 130 ms when re-run alone. Three v1 passes (981 matches) showed none, which is too few to say whether v2 made it more likely. Until it is fixed, run `verifyMatch` with a deadline in the caller (a worker thread that can be terminated) and report "could not check" when it expires.
+The v2 build-box numbers (Linux x64, load 3 to 8): `verifyMatch` CPU median 404 ms, p95 502 ms; OpenCV.js init 231 to 356 ms; about 190 MB per warm instance. Size the pool to memory: 2 workers at 1024 MB.
 
-OpenCV.js is the single-file build: the WASM is embedded in `opencv.js`, so no `.wasm` file has to be served. sharp ships prebuilt `linux-x64` glibc binaries, which match Vercel's Node runtime. No install scripts are needed (`--ignore-scripts` works).
+### What `web/` must include
 
-In a Next.js app:
+Checked with Next.js 16.5 (Turbopack) and the `web/` app from `main`: `next build` with `output: "standalone"`, then `node .next/standalone/web/server.js` and a route that runs two comparisons through the pool. Not yet checked on a real Vercel deployment.
 
-```js
-// next.config.mjs
-export default {
-  transpilePackages: ["@headwater/matcher"], // the package exports TypeScript source
-  serverExternalPackages: ["sharp", "@techstark/opencv-js"], // keep the 13 MB opencv.js out of the bundle
-  // for example; check the deployed function's file list for opencv.js
-  outputFileTracingIncludes: { "/api/**/*": ["./node_modules/@techstark/opencv-js/dist/opencv.js"] },
-};
-```
+1. Depend on the package by path and import the built JavaScript:
+   - `web/package.json`: `"@headwater/matcher": "file:../matcher"`
+   - in the route: `import { createMatcherPool } from "@headwater/matcher/dist";`
+2. Build the matcher before `next build`, for example a `prebuild` script: `npm ci --prefix ../matcher && npm run build --prefix ../matcher`. The linked package's own `node_modules` (sharp, OpenCV.js) are not installed by `web/`'s `npm ci`.
+3. In `next.config.ts`:
 
-Use the Node.js runtime, not Edge, and give the route at least 1024 MB of memory. A consumer that cannot transpile TypeScript can run `npm run build` and import `@headwater/matcher/dist`.
+   ```ts
+   outputFileTracingRoot: path.join(import.meta.dirname, ".."),
+   outputFileTracingIncludes: {
+     "/api/trace": [
+       "../matcher/package.json",
+       "../matcher/dist/*.js",
+       "../matcher/node_modules/@techstark/opencv-js/dist/opencv.js",
+     ],
+   },
+   ```
+
+   Why each line: Turbopack bundles the linked package into the route (listing it in `serverExternalPackages` changed nothing for a `file:` link) and rewrites the pool's `import.meta.url` to the original `../matcher/dist/pool.js`, which is the file each worker thread loads. The file tracer does not follow that, so `dist/*.js` and `package.json` (for `"type": "module"`) must be listed, and so must `opencv.js`, which is loaded through `createRequire`. sharp and its libvips binary are traced on their own.
+4. Without the includes the deployed route does not crash: each worker fails to start ("Cannot find module .../matcher/dist/pool.js"), the pool gives up after 3 failed starts, and every comparison rejects with `ImageInputError`, so every candidate reads "could not check". Check the function's file list after the first deploy.
+5. Use the Node.js runtime (not Edge) and at least 1024 MB of memory for a pool of 2. The standalone server used 450 to 500 MB in this check.
+
+OpenCV.js is the single-file build: the WASM is embedded in `opencv.js`, so no `.wasm` file has to be served. sharp ships prebuilt `linux-x64` glibc binaries, which match Vercel's Node runtime.
 
 ## Limits
 
-- **Frames shot moments apart from a fixed camera are confirmed.** Tripod and burst frames 0.2 to 10 s apart verified in 6 of 6 directed pairs on the critic set and in the waterfall clip on the sealed set (the creek clip, with more motion, was rejected). Aligned and compared in 16 px cells at 400 px, such frames differ less than genuine re-uploads do (1 to 6 of about 336 cells disagree, against up to 85 for a q8 JPEG copy), so no threshold separates them without losing real copies. Hence the verified wording.
-- **A zoomed or panned re-shot of a distant scene from the same standpoint, a minute or less later, can be confirmed.** Critic set: 2 of 6 directed pairs (the Delicate Arch frames, 43 of 55 cells agreeing). Sealed set: 2 of 2 (stadium crowd from one balcony). A zoom from one standpoint is a true homography, so geometry cannot tell it from a crop. Photos from a different standpoint, or minutes apart, were all rejected (20 of 20 directed pairs on the two held-out sets).
-- **Low-texture images (smoke, sky, dust, aurora, night) often miss** after crops, screenshots, stickers and re-upload chains: the fire whirl misses 10 of 18 positives on the critic set, the dust storm 12 of 22 on the sealed set. The low-texture route recovered 4 critic pairs; the rest stay safe misses.
+- **Edited copies are confirmed, and the wording says so.** On the critic's set a composite verified against its background photo in 5 of 6 cases (with up to 35% of the frame foreign), an original with a foreign element pasted over 12 to 30% of it in 3 of 3, and a text post whose last line changed from "More soon." to "40 missing." on the near-duplicate route, every fine cell agreeing: at 320 px a phone text line is about 7 px tall, so **a one-line text edit in a screenshot is not detected**. In-sample, 8 of 24 composites verified against their background. Edits covering up to about a third of the frame are not detected either.
+- **A crop pasted into another photo** is refused when the match spans less than 45% of both photos' photo regions (20 of 20 in-sample, 6 of 6 on the critic's set). A larger pasted crop is confirmed as an edited copy.
+- **Frames shot moments apart from a fixed camera are confirmed.** Tripod frames 0.5 to 10 s apart verified on the sealed set (the waterfall clip; the creek clip, with more motion, was rejected) and, under v2, 6 of 6 tripod pairs on the critic's earlier set. Such frames differ less than genuine re-uploads do, so no threshold separates them without losing real copies.
+- **Fixed cameras over hours or days.** A traffic cam, webcam or CCTV view can produce frames hours or days apart that are as alike as a re-encode, in similar light and with little in the scene moving. They may be confirmed, which would wrongly call a new image an old one. Not measured yet: the golden set needs such a case, and the receipt should say "same camera view" for a hash-route match with no geometric change.
+- **A zoomed or panned re-shot of a distant scene from the same standpoint, a minute or less later, can be confirmed** (critic r2 set: the CSD Berlin handheld frames 03 and 04). A zoom from one standpoint is a true homography, so geometry cannot tell it from a crop. The two stadium shots from one balcony on the sealed set are now rejected by the composite rule.
+- **Two different crops of one photo** that overlap without either being mostly inside the other can be refused by the composite rule.
+- **Low-texture images** (smoke, sky, dust, night, objects on plain backgrounds) often miss after crops, screenshots, stickers and re-upload chains: the dust storm misses 6 of 22 on the sealed set and the tea cup on white 8 of 8 on the critic's set. These are safe misses.
 - **Mirrored copies** are rejected: a flipped image needs a homography with a negative determinant, which the sanity check refuses. Matching them would mean also matching any symmetric pair.
 - **Small insets and heavy crops** (a photo as a 240 px corner of a quote card, a quarter of a collage, a crop well under a fifth of the image) are usually "not confirmed".
-- **Images that are mostly text** (screenshots of tweets, quote cards) are confirmed only as near duplicates of each other: text cells are excluded from the coarse keypoint check, and the near-duplicate rule needs every region to agree.
+- **Images that are mostly text** (screenshots of tweets, quote cards) are confirmed only as near duplicates of each other: text cells are excluded from the keypoint route's photometric check, and the near-duplicate rule needs every region to agree.
 - **Video**: this package compares still images. Keyframes must be extracted upstream.
 - The synthetic caption and screenshot transforms use whichever system fonts fontconfig finds. Without fonts the bars render without text, which makes the caption tests easier, not harder.
 
@@ -221,12 +302,13 @@ Use the Node.js runtime, not Edge, and give the route at least 1024 MB of memory
 
 ```
 npm ci
-npm test               # 69 tests: hashes, decision rules, URL safety (stubbed resolver, no network), full corpus, determinism, symmetry
-npm run eval           # in-sample confusion table; add -- --pairs for every pair; writes eval-results.json
-npm run sealed:fetch   # download the sealed held-out corpus (needs ffmpeg for the video frames)
+npm test               # 88 tests: hashes, decision rules, URL safety (stubbed resolver, no network), the worker pool and its deadline,
+                       # full corpus, determinism, symmetry, identical chrome, composites
+npm run eval           # in-sample tables on a worker pool; add -- --pairs for every pair; writes eval-results.json
+npm run sealed:fetch   # download the sealed held-out corpus (needs ffmpeg; the videos are downloaded once and cut locally)
 npm run sealed:eval    # sealed confusion table; report it, never tune on it
-npm run transforms     # regenerate test-images/generated
+npm run transforms     # regenerate test-images/generated (transforms, identical chrome, composites)
 npm run typecheck
-npm run build          # optional: emit dist/ JS and .d.ts
+npm run build          # emit dist/ JS and .d.ts (what web/ imports)
 npx tsx scripts/fetch-sources.ts   # re-download the in-sample originals from Commons
 ```
