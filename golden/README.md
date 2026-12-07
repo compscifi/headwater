@@ -8,7 +8,7 @@ Public, already-debunked cases with a known earliest copy, used to measure how o
 | --- | --- |
 | `golden-set.json` | 16 fact-checked cases and 2 negative proxies |
 | `schema.json` | JSON Schema for the set, generated from `harness/src/schema.ts` (`npm run emit-schema`) |
-| `chips.json` | 5 demo chips, all provisional until they hit in a live run. The web app must read this file and keep no list of its own; wiring it is a separate PR, and today `web/` still holds its own placeholder chips. "Chip links are server-only" below is the requirement for that PR. |
+| `chips.json` | 4 demo chips, all from the tuning split, all provisional until they hit in a live run. The web app must read this file and keep no list of its own; wiring it is a separate PR, and today `web/` still holds its own placeholder chips. "Chip links are server-only" below is the requirement for that PR. |
 | `harness/` | The runner, scoring, source re-verification and tests |
 | `results/` | One `<run_id>.json` and `<run_id>.md` per run, each case's result under `<run_id>/cases/` as soon as it finishes, and the raw subnet responses under `<run_id>/raw/` |
 
@@ -99,18 +99,22 @@ For each case the harness passes only `trace_input` (a post URL, image URL or te
 
 ## Tuning, held-out and error rates
 
-No number from this set exists yet. A rate appears only after a live run with real keys, and every rate below is defined here first so nobody can choose its meaning after seeing the data.
+We split the cases in two by a rule nobody controls. We fix the pipeline only while looking at the first half. The second half is run once at the end, every run of it is written down before it starts, and the first run is the number we report, with its error bars.
+
+No number from this set exists yet. A rate appears only after a live run with real keys, and each is defined here first so nobody can pick its meaning after seeing the data.
 
 **Two splits.** Every case is in exactly one of them.
 
-- **Tuning.** The cases we may look at, debug against and tune the pipeline on. `npm run golden` runs only these. Demo cases (a case with `demo: true`, the ones a chip or a reel may use) come from this split only, and the loader rejects `demo` on a held-out case. A demo is picked by hand because it works, so it says nothing about unseen cases.
-- **Held-out.** Cases we do not tune on. They exist to answer one question: does the trace work on cases it was not tuned on. A case added after the first live run (`added_after_first_live_run: true`) is always held out, because by then we have seen how the pipeline behaves.
+- **Tuning.** The cases we may look at, debug against and tune the pipeline on. `npm run golden` runs only these. The demo chips in `chips.json` come from this split only, and `checkChips` refuses a chip whose case is held out, because a chip is picked by hand for working and says nothing about unseen cases.
+- **Held-out.** Cases we do not tune on. They answer one question: does the trace work on cases it was not tuned on.
 
-**The split is a hash, not a choice.** A case is held out when the first byte of `sha256("headwater-split-v1:" + id)` is below 128, and in tuning otherwise. The salt is a constant in `harness/src/split.ts`. It is never stored on a case, so nobody can move a case by editing the set; the only way to change a case's split is to rename it (which changes its id in the open) or to change the salt (which moves all of them). `npm run dry-run` prints each case's split and the count per split and category.
+**The split is a hash, not a choice.** A case is held out when the first byte of `sha256("headwater-split-v1:" + id)` is below 128, and in tuning otherwise. The salt is a constant in `harness/src/split.ts`. A split is never stored on a case. What could still move a case: renaming its id, deleting it, changing the salt, or setting `added_after_first_live_run: true` (which can only move a case into held-out). The pre-registration below closes the first three. Choosing ids to land in a wanted split is possible in principle and is what the pre-registration below makes visible, because every id at that time is on record.
 
-**Pre-registration.** `npm run fingerprint` prints the salt, the sha256 of `golden-set.json`, and the sorted held-out ids with their own sha256. Run it, commit or send the output before the first live run, and anyone can later check that the held-out list was fixed first. It is deterministic.
+**Pre-registration.** Before the first live run, `npm run preregister` writes `preregistration.json`: the salt, the sha256 of `golden-set.json`, every case id, and the sorted held-out ids with their sha256. It is written once and committed. A held-out run will not start without it, and refuses to start if the salt changed or any pre-registered held-out id is gone from the set (removed or renamed). A tuning run does not need the file. Once it exists, a case id it never listed is held out automatically in every run, so cases added later are held out with no flag to remember. `npm run fingerprint` prints the same values without writing anything. The ledger, not this file, records which run was the first live one (`first_live_run_id`).
 
-**Running held-out cases.** It takes `npm run golden -- --split heldout --heldout-final`; neither flag alone is enough. Before the first case starts, the harness appends an entry to `results/heldout-ledger.json`: run id, start time, git commit, sha256 of `golden-set.json`, the case ids, and whether the run was live or a rehearsal. A run stopped part-way is still in the ledger, and a rehearsal is logged too, marked as one. Entries are never deleted, and the harness refuses to write if it cannot read the ledger. Every report states how many held-out runs the ledger holds. The first live held-out run is the one that counts; read any later one as a repeat.
+**Running held-out cases.** It takes `npm run golden -- --split heldout --heldout-final`; neither flag alone is enough. The harness also refuses if the tree has uncommitted changes outside `results/`, so the commit it records describes the code that ran. Before the first case starts, it appends an entry to `results/heldout-ledger.json`: run id, start time, git commit, sha256 of `golden-set.json`, the case ids, tolerance, timeout, `--only`, and whether the run was live or a rehearsal. A run stopped part-way is still in the ledger, and a rehearsal is logged too, marked as one. The harness never deletes an entry. The ledger file is tracked in git, so a deletion would show in history, and a missing ledger is an error, never recreated. Commit the ledger with every held-out run. Every report says at the top whether it is the counted run (the first live held-out run) or "Repeat #k", and how many held-out runs the ledger holds. Read a repeat as a repeat, not as a second measurement.
+
+**Reviewing, and `npm run rescore -- <run_id>`.** A hit means the matcher verified a copy dated in the window. It does not mean a person looked at it. So a hit counts toward precision only once its URL is in `confirmed_older_copies` or `rejected_copies`, and until every hit is reviewed the report prints "precision: not computed, N hits unreviewed" and lists them. Rescoring re-applies the current review lists to the receipts stored for a run. It makes no subnet call and costs nothing, appends a `rescore` entry to the ledger (a held-out rescore also needs a clean tree, so the review lists are committed), and writes a new report next to the original. The original stays as it was.
 
 **What the outcomes mean.**
 
@@ -126,13 +130,13 @@ No number from this set exists yet. A rate appears only after a live run with re
 
 **What is reported.** Per split, and per category within it:
 
-- **Recall**: TP / (TP + FN + false matches). A wrong match means the true earliest copy was not found, so it counts against recall.
-- **Precision on verified headwaters**: TP / (TP + false matches).
+- **Recall**: TP / (TP + FN + false matches), with the number of unreviewed hits beside it. A wrong match means the true earliest copy was not found, so it counts against recall.
+- **Precision on verified headwaters**: TP / (TP + false matches), printed only when every hit is reviewed.
 - **Negative pass rate**: TN / (TN + FP + inconclusive + errors).
 
-Each is printed as `k/n = rate (95% CI low to high)`. The interval is the Wilson score interval, which stays sensible at small n and at 0 or n out of n; for example 8 of 10 is 80.0% with an interval of 49.0% to 94.3%. With the set this size, intervals will be wide, and that width is part of the result. A proportion with n = 0 is printed as "not defined", never 0%. The report also lists every FN, FP, false match, inconclusive and errored negative by case id with its reason. Rehearsals (any receipt replayed or not live) compute none of this, as in "Live only" above.
+Each is printed as `k/n = rate (95% CI low to high)`. The interval is the Wilson score interval, a standard range for a proportion that stays sensible at small n and at 0 or n out of n; for example 8 of 10 is 80.0% with an interval of 49.0% to 94.3%. At this set size the intervals are wide, and that width is part of the result. A proportion with n = 0 is printed as "not defined", never 0%. The report also lists every FN, FP, false match, inconclusive and errored negative by case id with its reason. A rehearsal (any receipt replayed or not live) prints none of these rates and no latency, and lists its outcomes as pipeline checks, not failures, as in "Live only" below.
 
-**Not covered by this protocol.** Recall is bounded by what the subnets indexed, so a miss may be a coverage gap and not a trace failure. A fact-checker's earliest copy is not always the true first upload. And the held-out split is small: a rate with n under about 20 says little, whatever its point value.
+**Not covered by this protocol.** Recall is bounded by what the subnets indexed, so a miss may be a coverage gap and not a trace failure. A fact-checker's earliest copy is not always the true first upload. The held-out split is small, and a share of it is text-input cases and negatives that are not scored as hits, so a rate with n under about 20 says little, whatever its point value.
 
 **Liveness.** A post can carry `liveness: {checked_at_pt, method, status}` with `status` of `live`, `gone` or `unknown` and `method` of `x_oembed`, `reddit_json` or `http_get`. It records whether the origin could still be opened when someone last looked, because a deleted origin may be missing from the subnets for that reason. `npm run dry-run` counts origins on covered platforms by status.
 
@@ -144,6 +148,8 @@ npm ci
 npm test                 # schema, chips, publication limits, scoring rules, a fixture rehearsal through real core
 npm run dry-run          # validate and print the plan, each case's split and hit deadline; calls nothing
 npm run fingerprint      # salt, golden-set hash, sorted held-out ids and their hash
+npm run preregister      # write preregistration.json once, before the first live run; commit it
+npm run rescore -- <run_id>   # offline: re-apply the current review lists to a stored run
 npm run verify-sources   # re-fetch every fact check: quotes still verbatim, cited post IDs still on the page
 npm run golden -- [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]   # tuning split only
 npm run golden -- --split heldout --heldout-final                              # held-out split, logged first
