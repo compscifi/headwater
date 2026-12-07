@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "compiled_at_pt": "2026-12-06T15:46:57-08:00 to 2026-12-06T15:55:20-08:00 (fact-check fetches); 2026-12-06 ~15:52 PST (Commons API)",
+  "compiled_at_pt": "2026-12-06T15:46:57-08:00 to 2026-12-06T15:55:20-08:00 (fact-check fetches); 2026-12-06 ~15:52 PST (Commons API); 2026-12-07 01:20-02:10 PST (real-case additions: fact-check fetches, Commons API, liveness checks)",
   "covered_platforms": ["x", "reddit", "web"],
   "not_covered_platforms": ["facebook", "instagram", "tiktok", "telegram"],
   "cases": [
@@ -41,7 +41,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2023-03-25T15:17:31Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:07-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "reddit",
@@ -50,7 +55,12 @@
         "date": "2023-03-24",
         "date_source": "news_report",
         "caption_excerpt": null,
-        "said_it_was": "A Midjourney creation, posted as a four-image gallery in r/midjourney (a subreddit for AI images). URL slug: the_pope_drip."
+        "said_it_was": "A Midjourney creation, posted as a four-image gallery in r/midjourney (a subreddit for AI images). URL slug: the_pope_drip.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:09-08:00",
+          "method": "reddit_json",
+          "status": "unknown"
+        }
       },
       "earliest_on_covered_platforms": null,
       "media": {
@@ -59,7 +69,10 @@
         "transformations": ["reposted singly from a 4-image gallery", "recompressed"],
         "reference_urls": ["https://www.reddit.com/gallery/120vhdc"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://twitter.com/private_acct_38/status/1639647708154675200" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://twitter.com/private_acct_38/status/1639647708154675200"
+      },
       "scoring": {
         "target_platform": "reddit",
         "target_date": "2023-03-24",
@@ -121,7 +134,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2023-03-21T14:50:27Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": "BREAKING: Donald Trump was just arrested by New York law enforcement."
+        "caption_excerpt": "BREAKING: Donald Trump was just arrested by New York law enforcement.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:10-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "expected_earliest": {
         "platform": "x",
@@ -130,7 +148,12 @@
         "date": "2023-03-20T21:22:45Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": "Making pictures of Trump getting arrested while waiting for Trump's arrest.",
-        "said_it_was": "Pictures the poster was making while waiting for a real arrest; in replies he named Midjourney V5."
+        "said_it_was": "Pictures the poster was making while waiting for a real arrest; in replies he named Midjourney V5.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:12-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "earliest_on_covered_platforms": null,
       "media": {
@@ -139,7 +162,10 @@
         "transformations": ["individual frames lifted from a multi-image thread", "screenshots of the reposting tweet shared to Instagram"],
         "reference_urls": ["https://web.archive.org/web/20230322144836/https://twitter.com/EliotHiggins/status/1637927681734987777"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://twitter.com/private_acct_09/status/1638191345234857989" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://twitter.com/private_acct_09/status/1638191345234857989"
+      },
       "scoring": {
         "target_platform": "x",
         "target_date": "2023-03-20T21:22:45Z",
@@ -207,7 +233,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2025-01-09T04:27:42Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:13-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "expected_earliest": {
         "platform": "x",
@@ -216,7 +247,12 @@
         "date": "2025-01-07T22:47:51Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": "HOLLYWOOD SIGN IS ON FIRE!",
-        "said_it_was": "Presented as real. Reference only: EBU says one image predated the fire but not which, so this post is not established as an earlier copy of the input image."
+        "said_it_was": "Presented as real. Reference only: EBU says one image predated the fire but not which, so this post is not established as an earlier copy of the input image.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:15-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "earliest_on_covered_platforms": null,
       "media": {
@@ -225,7 +261,10 @@
         "transformations": ["watermark cropped out on Threads, Instagram and Facebook copies", "several distinct AI images of the same scene circulated"],
         "reference_urls": ["https://www.threads.net/@private_acct_04/post/DEmxUQQuXQO", "https://www.instagram.com/p/DEnR-eXS7dD/"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_27/status/1877210618257719784" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_27/status/1877210618257719784"
+      },
       "scoring": {
         "target_platform": "x",
         "target_date": "2025-01-07T22:47:51Z",
@@ -307,7 +346,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2023-05-22T14:09:43Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:16-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "x",
@@ -316,7 +360,12 @@
         "date": "2023-05-22T12:42:40Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": null,
-        "said_it_was": null
+        "said_it_was": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:17-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "earliest_on_covered_platforms": null,
       "media": {
@@ -325,7 +374,10 @@
         "transformations": ["near-identical copies posted by several accounts"],
         "reference_urls": ["https://archive.is/0AIMO"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://twitter.com/private_acct_49/status/1660649142476046345" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://twitter.com/private_acct_49/status/1660649142476046345"
+      },
       "scoring": {
         "target_platform": "x",
         "target_date": "2023-05-22T12:42:40Z",
@@ -410,7 +462,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2024-10-03T17:31:01Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:19-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "web",
@@ -428,7 +485,10 @@
         "transformations": ["a second variant shows the same girl with a different dog and life jacket", "some versions crop part of the boat"],
         "reference_urls": ["https://archive.li/BXRcE"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_41/status/1841893731706012043" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_41/status/1841893731706012043"
+      },
       "scoring": {
         "target_platform": "web",
         "target_date": "2024-10-03",
@@ -480,7 +540,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2024-10-14T00:58:27Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": "Taylor Swift $5M. Dolly Parton $1M. Ryan Reynolds $1M. Metallica $500k."
+        "caption_excerpt": "Taylor Swift $5M. Dolly Parton $1M. Ryan Reynolds $1M. Metallica $500k.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:20-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "expected_earliest": {
         "platform": "reddit",
@@ -489,7 +554,12 @@
         "date": null,
         "date_source": null,
         "caption_excerpt": "Parody: Trump donating to help those affected by the Hurricanes.",
-        "said_it_was": "Parody (the post title starts with 'Parody:')."
+        "said_it_was": "Parody (the post title starts with 'Parody:').",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:22-08:00",
+          "method": "reddit_json",
+          "status": "unknown"
+        }
       },
       "earliest_on_covered_platforms": null,
       "media": {
@@ -498,7 +568,10 @@
         "transformations": ["reposted without the Reddit title", "recompressed"],
         "reference_urls": ["https://archive.is/JxFAW"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_34/status/1845630210655613030" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_34/status/1845630210655613030"
+      },
       "scoring": {
         "target_platform": "reddit",
         "target_date": "2024-10-13T17:34:07Z",
@@ -570,7 +643,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2025-06-17T06:57:25Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": "This is not AI. This is Tel Aviv"
+        "caption_excerpt": "This is not AI. This is Tel Aviv",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:23-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "expected_earliest": {
         "platform": "facebook",
@@ -588,7 +666,12 @@
         "date": "2025-06-17T06:57:25Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": "This is not AI. This is Tel Aviv",
-        "said_it_was": "Real (explicitly 'not AI')."
+        "said_it_was": "Real (explicitly 'not AI').",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:23-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "media": {
         "type": "image",
@@ -596,7 +679,10 @@
         "transformations": ["watermark cropped out of viral copies"],
         "reference_urls": ["https://archive.is/VDUF0", "https://x.com/private_acct_33/status/1935296778917789900"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_33/status/1935296778917789900" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_33/status/1935296778917789900"
+      },
       "scoring": {
         "target_platform": "x",
         "target_date": "2025-06-17T06:57:25Z",
@@ -666,7 +752,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2024-10-09T14:18:50Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": "The power of nature. That's Milton Category 5."
+        "caption_excerpt": "The power of nature. That's Milton Category 5.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:25-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "web",
@@ -684,7 +775,10 @@
         "transformations": ["rotated 180 degrees", "cropped"],
         "reference_urls": ["https://archive.is/mI5sE"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_37/status/1844019698184409457" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_37/status/1844019698184409457"
+      },
       "scoring": {
         "target_platform": "web",
         "target_date": "2015-04-01",
@@ -742,7 +836,12 @@
         "url_status": "cited_deleted",
         "date": "2025-02-09",
         "date_source": "factcheck_text",
-        "caption_excerpt": "We need more of this kind of energy over the next 4 years"
+        "caption_excerpt": "We need more of this kind of energy over the next 4 years",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:29-08:00",
+          "method": "reddit_json",
+          "status": "unknown"
+        }
       },
       "expected_earliest": {
         "platform": "unknown",
@@ -760,7 +859,10 @@
         "transformations": ["recaptioned (TikTok copy called him a 'Chiefs fan')"],
         "reference_urls": ["https://x.com/private_acct_39/status/1888682876331499956"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_39/status/1888682876331499956" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_39/status/1888682876331499956"
+      },
       "scoring": {
         "target_platform": "unknown",
         "target_date": "2023-09-09",
@@ -839,7 +941,10 @@
         "transformations": ["other photos from the same set circulated together"],
         "reference_urls": ["https://archive.li/vbHGa"]
       },
-      "trace_input": { "kind": "text", "text": "What is happening at CECOT?" },
+      "trace_input": {
+        "kind": "text",
+        "text": "What is happening at CECOT?"
+      },
       "scoring": {
         "target_platform": "web",
         "target_date": "2020-04-25",
@@ -899,7 +1004,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2025-01-14T09:16:56Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:32-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "web",
@@ -917,7 +1027,10 @@
         "transformations": ["tighter crops than the Asahi Shimbun original"],
         "reference_urls": ["https://www.reddit.com/r/pics/comments/7r6sb7/someones_final_moment_flashburned_into_the_side/"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_46/status/1879095344572866587" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_46/status/1879095344572866587"
+      },
       "scoring": {
         "target_platform": "web",
         "target_date": "2009-10-31",
@@ -969,7 +1082,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2026-05-17T00:04:10Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": "Unite the Kingdom Rally in London today. London Met Police: Only 50,000 attended the march."
+        "caption_excerpt": "Unite the Kingdom Rally in London today. London Met Police: Only 50,000 attended the march.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:35-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "facebook",
@@ -987,7 +1105,12 @@
         "date": "2026-02-27T07:09:11Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": null,
-        "said_it_was": null
+        "said_it_was": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:38-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "media": {
         "type": "image",
@@ -995,7 +1118,10 @@
         "transformations": ["re-posted on X at least three times (Feb, Apr, May 2026) with different claims"],
         "reference_urls": ["https://x.com/private_acct_02/status/2047381376232497522"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_26/status/2055801515571319081" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_26/status/2055801515571319081"
+      },
       "scoring": {
         "target_platform": "x",
         "target_date": "2026-02-27T07:09:11Z",
@@ -1065,7 +1191,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2026-03-01T20:03:52Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:40-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "youtube",
@@ -1083,7 +1214,12 @@
         "date": "2025-12-05",
         "date_source": "factcheck_text",
         "caption_excerpt": null,
-        "said_it_was": null
+        "said_it_was": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:42-08:00",
+          "method": "reddit_json",
+          "status": "unknown"
+        }
       },
       "media": {
         "type": "image",
@@ -1091,7 +1227,10 @@
         "transformations": ["cropped from a YouTube thumbnail", "community-noted copies on X"],
         "reference_urls": ["https://perma.cc/GM25-AFQB", "https://x.com/private_acct_22/status/2028183988750237842"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_12/status/2028199562255417705" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_12/status/2028199562255417705"
+      },
       "scoring": {
         "target_platform": "reddit",
         "target_date": "2025-12-05",
@@ -1173,7 +1312,10 @@
         "transformations": ["screenshot of an X post (@private_acct_32, since deleted) reposted on Truth Social"],
         "reference_urls": ["https://web.archive.org/web/20260709145514/https://x.com/private_acct_32"]
       },
-      "trace_input": { "kind": "text", "text": "This is in retribution for yesterday's bombing of ships by Iran. If it happens again, it will get much worse!" },
+      "trace_input": {
+        "kind": "text",
+        "text": "This is in retribution for yesterday's bombing of ships by Iran. If it happens again, it will get much worse!"
+      },
       "scoring": {
         "target_platform": "web",
         "target_date": "2025-06-15",
@@ -1225,7 +1367,12 @@
         "url_status": "cited_in_factcheck",
         "date": "2026-09-30T17:16:57Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": "Malibu, 1965 -- Clint Eastwood, Sean Connery, Robert Redford, Sophia Loren and Claudia Cardinale enjoying a relaxed summer barbecue by the Pacific."
+        "caption_excerpt": "Malibu, 1965 -- Clint Eastwood, Sean Connery, Robert Redford, Sophia Loren and Claudia Cardinale enjoying a relaxed summer barbecue by the Pacific.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:45-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "expected_earliest": {
         "platform": "facebook",
@@ -1243,7 +1390,12 @@
         "date": "2026-09-30T17:16:57Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": "Malibu, 1965 -- Clint Eastwood, Sean Connery, Robert Redford, Sophia Loren and Claudia Cardinale enjoying a relaxed summer barbecue by the Pacific.",
-        "said_it_was": "A real 1965 photo."
+        "said_it_was": "A real 1965 photo.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:45-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "media": {
         "type": "image",
@@ -1251,7 +1403,10 @@
         "transformations": ["reposted from Facebook to X the same day"],
         "reference_urls": ["https://web.archive.org/web/20261001150824/https://x.com/private_acct_11/status/2105346170675728736"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_11/status/2105346170675728736" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_11/status/2105346170675728736"
+      },
       "scoring": {
         "target_platform": "facebook",
         "target_date": "2026-09-30T10:30:00Z",
@@ -1309,7 +1464,12 @@
         "url_status": "cited_deleted",
         "date": "2026-11-09T13:51:30Z",
         "date_source": "x_snowflake_id",
-        "caption_excerpt": null
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:46-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
       },
       "expected_earliest": {
         "platform": "unknown",
@@ -1327,7 +1487,12 @@
         "date": "2026-11-06T21:52:06Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": null,
-        "said_it_was": null
+        "said_it_was": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:48-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
       },
       "media": {
         "type": "image",
@@ -1335,7 +1500,10 @@
         "transformations": ["widely reposted; one prominent copy deleted"],
         "reference_urls": ["https://archive.li/uX4LI", "https://www.instagram.com/p/Dfb02VbMj7J/"]
       },
-      "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_03/status/2118823768403423651" },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_03/status/2118823768403423651"
+      },
       "scoring": {
         "target_platform": "x",
         "target_date": "2026-11-06T21:52:06Z",
@@ -1371,6 +1539,1453 @@
           "reason": "image of a humanitarian crisis; never use it as a visual"
         }
       ]
+    },
+    {
+      "id": "epstein-tel-aviv-reddit-ai-2026",
+      "title": "AI photo of a man said to be Epstein alive in Tel Aviv",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "gemini", "reddit_earliest", "label_is_the_venue", "cropped_copy"],
+      "factcheck_urls": [
+        {
+          "outlet": "PolitiFact",
+          "url": "https://www.politifact.com/factchecks/2026/feb/06/social-media/jeffrey-epstein-tel-aviv-fake-image-ai/",
+          "title": "Was Jeffrey Epstein recently spotted in Tel Aviv? No, this image is AI-generated",
+          "published": "2026-02-06",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        },
+        {
+          "outlet": "AAP FactCheck",
+          "url": "https://www.aap.com.au/factcheck/purported-image-of-epstein-in-israel-is-ai-generated/",
+          "title": "Purported image of Epstein in Israel is AI-generated",
+          "published": "2026-02-20",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_01/status/2019565990237851882",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-02-06T00:17:08Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:43-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "reddit",
+        "url": "https://www.reddit.com/r/hardaiimages/comments/1qteqd9/dude_looks_oddly_familiar/",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-02-01",
+        "date_source": "factcheck_text",
+        "caption_excerpt": null,
+        "said_it_was": "Posted to r/hardaiimages (a subreddit for AI images); the Reddit poster confirmed in a comment it was made with Gemini. Title slug: dude_looks_oddly_familiar.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:52-08:00",
+          "method": "reddit_json",
+          "status": "unknown"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "AI image of a grey-bearded man in sunglasses flanked by two men in dark jackets on a street with Hebrew signs.",
+        "transformations": ["viral copies are cropped versions of the Reddit image"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_01/status/2019565990237851882"
+      },
+      "scoring": {
+        "target_platform": "reddit",
+        "target_date": "2026-02-01",
+        "kind": "exact",
+        "input_date": "2026-02-06T00:17:08Z",
+        "note": "Day precision from the fact checks (both say Feb. 1, 2026). PolitiFact cites a second X copy, 2026-02-05T22:15:41Z, which has since been deleted; the input here is the live one.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["dude looks oddly familiar", "epstein tel aviv", "epstein alive israel photo", "hardaiimages"],
+      "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth. Reddit coverage depends on Data Universe.",
+      "difficulty": "medium",
+      "difficulty_notes": "The earliest copy is a Reddit post in an AI-image subreddit, so the label is the venue. The viral copies are cropped, so the matcher must work on a crop. PolitiFact says the X posts had millions of views, so the viral post may be one of many near-identical copies.",
+      "verified_by": [
+        {
+          "outlet": "PolitiFact",
+          "url": "https://www.politifact.com/factchecks/2026/feb/06/social-media/jeffrey-epstein-tel-aviv-fake-image-ai/",
+          "quote": "A reverse image search showed the image was posted Feb. 1 to a Reddit forum titled “hardaiimages.”",
+          "establishes": "Earliest copy: Reddit r/hardaiimages, 2026-02-01."
+        },
+        {
+          "outlet": "PolitiFact",
+          "url": "https://www.politifact.com/factchecks/2026/feb/06/social-media/jeffrey-epstein-tel-aviv-fake-image-ai/",
+          "quote": "The Reddit user who posted it confirmed in a comment it was made with Gemini.",
+          "establishes": "The image was labelled as AI by the original poster."
+        },
+        {
+          "outlet": "AAP FactCheck",
+          "url": "https://www.aap.com.au/factcheck/purported-image-of-epstein-in-israel-is-ai-generated/",
+          "quote": "an uncropped version of the same image was earlier posted on a Reddit thread called \"r/hardaiimages\" on February 1, 2026",
+          "establishes": "Second outlet dates the Reddit copy to 2026-02-01."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.date (taken from the fact checks; the Reddit post timestamp was not readable, Reddit returned 403)",
+        "expected_earliest.caption_excerpt (only the URL slug is known)",
+        "whether the cited X post is the earliest X copy (PolitiFact cites two, an hour apart)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_24",
+          "keep_private": true,
+          "reason": "X account cited by the fact check; status unconfirmed, treated as private"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_01",
+          "keep_private": true,
+          "reason": "X account cited by the fact check; status unconfirmed, treated as private"
+        }
+      ]
+    },
+    {
+      "id": "mamdani-epstein-meme-ai-2026",
+      "title": "AI beach photo of a young Mamdani with Epstein, Maxwell, Clinton, Gates and Bezos",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "gemini_synthid", "meme_account", "x_earliest", "watermark_cropped"],
+      "factcheck_urls": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/image-clinton-gates-epstein-mamdani/",
+          "title": "Image allegedly shows young Mamdani with Epstein, Maxwell, Clinton, Gates and Bezos. Don't be fooled",
+          "published": "2026-07-09",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_13/status/2073240169298227553",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-07-04T02:59:09Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:53-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_15/status/2017626573164442018",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-01-31T15:50:35Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "said_it_was": "An X account that says it publishes AI-powered videos and memes; the post carried two added \"DFF\" labels in the upper corners.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:55-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "AI-made beach photo of a young man standing with five older public figures.",
+        "transformations": ["the two DFF corner labels are not visible in the July 2026 copies"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_13/status/2073240169298227553"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2026-01-31",
+        "kind": "exact",
+        "input_date": "2026-07-04T02:59:09Z",
+        "note": "Snopes: the account first shared the image on Jan. 31, 2026; the snowflake gives 2026-01-31T15:50Z. Snopes also cites a second, later copy dated 2026-02-01.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["dff watermark mamdani epstein beach", "mamdani epstein clinton gates bezos photo", "private_acct_15"],
+      "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
+      "difficulty": "medium",
+      "difficulty_notes": "Seven months between origin and viral copy. The account later changed its handle (@private_acct_14 to @private_acct_15), so a search by handle may miss it; a pure image match should not.",
+      "verified_by": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/image-clinton-gates-epstein-mamdani/",
+          "quote": "The X page first shared the image ( archived ) on Jan. 31, 2026.",
+          "establishes": "Earliest copy: X, 2026-01-31."
+        },
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/image-clinton-gates-epstein-mamdani/",
+          "quote": "Those markings are not visible in the post that circulated in July 2026.",
+          "establishes": "The DFF labels were lost on the viral copy."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.caption_excerpt (post text not read)",
+        "whether the account's bio said parody when posted (Snopes says the handle changed)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_13",
+          "keep_private": true,
+          "reason": "X account of the viral copy; status unconfirmed, treated as private"
+        }
+      ]
+    },
+    {
+      "id": "thomas-clark-smile-ai-frame-2026",
+      "title": "AI frame of a WNBA player smiling over a fallen opponent",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "video_frame", "x_earliest", "sports"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/06/fact-check-fake-image-shows-alyssa-thomas-smiling-as-she-fouls-caitlin-clark-in-wnba-game.html",
+          "title": "Fact Check: FAKE Image Shows Alyssa Thomas Smiling As She Fouls Caitlin Clark In WNBA Game",
+          "published": "2026-06-26",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_31/status/2070264371725402153",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-06-25T21:54:24Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": "She really is smiling during this assault.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:25:59-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_08/status/2070161680663711893",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-06-25T15:06:21Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "said_it_was": "A video the original poster labelled as AI-generated; the post ends '(Video: AI)'.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:01-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "AI still of a basketball player appearing to smile while standing over an opponent on the court.",
+        "transformations": ["a still frame taken from a short AI video"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_31/status/2070264371725402153"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2026-06-25",
+        "kind": "exact",
+        "input_date": "2026-06-25T21:54:24Z",
+        "note": "Snowflake of the origin post: 2026-06-25T15:06Z; the viral copy followed about 7 hours later. The origin is a video, so matching a still to it is a keyframe comparison.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["alyssa thomas smiling caitlin clark", "wnba assault caitlin clark ai video", "(Video: AI)"],
+      "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
+      "difficulty": "hard",
+      "difficulty_notes": "The origin is a video and the viral post is a still taken from it, so the origin's media may only expose a thumbnail. Both accounts are private individuals; the people shown are public figures.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/06/fact-check-fake-image-shows-alyssa-thomas-smiling-as-she-fouls-caitlin-clark-in-wnba-game.html",
+          "quote": "The image also originated from a video the original poster labeled as AI-generated.",
+          "establishes": "The origin is an AI-labelled video on X."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.caption_excerpt (origin post not read; only Lead Stories' description)",
+        "whether the origin post is still public"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_31",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_08",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "trump-jfk-gandhi-jesus-satire-2026",
+      "title": "Image of Trump with JFK, Gandhi and Jesus, shown as a Truth Social post",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "satire_account", "x_earliest", "fake_screenshot"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-trump-did-not-post-an-image-of-himself-with-jfk-gandhi-jesus-christ-it-originated-somewhere-else.html",
+          "title": "Fact Check: Trump DID NOT Post Image Of Himself With JFK, Gandhi And Jesus Christ -- It Came From A Satire Account",
+          "published": "2026-07-28",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_18/status/2082031437751198207",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-07-28T09:12:31Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:02-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_17/status/2081757347169304876",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-07-27T15:03:23Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": "President Trump, JFK, Christ Jesus, and Gondy [sic]. 4 great Americans who made the White House what it is today.",
+        "said_it_was": "A post from a satire account.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:04-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Picture of Trump with JFK, Gandhi and Jesus, presented as a screenshot of a Truth Social post.",
+        "transformations": ["presented as a Truth Social screenshot"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_18/status/2082031437751198207"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2026-07-27",
+        "kind": "exact",
+        "input_date": "2026-07-28T09:12:31Z",
+        "note": "Snowflake of the origin post: 2026-07-27T15:03Z, about 18 hours before the viral copy. Lead Stories says the image 'appears to have originated' there.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["trump jfk gandhi jesus white house", "great americans who made the white house", "private_acct_17 satire"],
+      "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
+      "difficulty": "easy",
+      "difficulty_notes": "Short gap, clean origin on X. The label is the account's satire character; the origin post does not say AI explicitly.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-trump-did-not-post-an-image-of-himself-with-jfk-gandhi-jesus-christ-it-originated-somewhere-else.html",
+          "quote": "it first appeared on a social media account known for posting satirical content.",
+          "establishes": "Earliest copy: a satire account on X."
+        }
+      ],
+      "unverified_fields": [
+        "whether the origin post says 'AI' (it reads as satire)",
+        "the Truth Social frame appears to have been added; not verified who added it"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_18",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "disney-world-milton-satire-ai-2024",
+      "title": "AI images of Disney World 'destroyed by Hurricane Milton'",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "satire_site", "web_earliest", "disaster", "label_is_the_venue"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2024/10/fact-check-images-of-disney-world-destroyed-by-hurricane-milton-are-not-authentic-its-ai-generated.html",
+          "title": "Fact Check: Images Of 'Disney World Destroyed By Hurricane Milton' Are NOT Authentic -- It's AI-Generated Content From Website With Satire Label",
+          "published": "2024-10-11",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_45/status/1844338187902255462",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-10-10T11:24:24Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:08-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://mousetrapnews.com/breaking-disney-world-destroyed-by-hurricane-milton/",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-10-10",
+        "date_source": "factcheck_text",
+        "caption_excerpt": null,
+        "said_it_was": "An article on Mouse Trap News, which describes itself as a satire and parody site writing fake stories about Disney Parks."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "AI images of a collapsed fairy-tale castle and flooded theme park.",
+        "transformations": ["stills lifted from the article and re-shared without the disclaimer"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_45/status/1844338187902255462"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2024-10-10",
+        "kind": "exact",
+        "input_date": "2024-10-10T11:24:24Z",
+        "note": "The page's own article:published_time meta tag reads 2024-10-10T08:14:27Z, about 3 hours before the X copy (11:24Z). Day precision used. Lead Stories says only 'first posted on a website with a satire label'.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["disney world destroyed hurricane milton", "mousetrapnews disney", "magic kingdom hurricane milton ai"],
+      "subnet_depth_note": "October 2024: likely inside Desearch web search, uncertain for SN13.",
+      "difficulty": "medium",
+      "difficulty_notes": "The origin is a web page, not a post, and the gap to the viral copy is about 3 hours on the same day, so ordering matters. The X post is from an aggregator account.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2024/10/fact-check-images-of-disney-world-destroyed-by-hurricane-milton-are-not-authentic-its-ai-generated.html",
+          "quote": "Those pictures were generated by AI and first posted on a website with a satire label.",
+          "establishes": "Earliest copy: the Mouse Trap News satire site."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.date (from the origin page's own metadata, not from the fact check; the date_source enum has no page-metadata value)",
+        "whether the X post shows the same stills as the site"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_45",
+          "keep_private": true,
+          "reason": "aggregator-style X account cited by the fact check; status unconfirmed, treated as private"
+        }
+      ]
+    },
+    {
+      "id": "giant-centipede-runway-video-2024",
+      "title": "AI video of a giant centipede 'found in Australia'",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "runway", "video", "x_earliest", "animals", "depth_probe"],
+      "factcheck_urls": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/giant-centipede-arthropleura-video/",
+          "title": "Giant Centipede Found in Australia?",
+          "published": "2024-07-09",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_52/status/1804636757226357114",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-06-22T22:05:06Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:09-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_21/status/1803763035116372101",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-06-20T12:13:14Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": "Yes.",
+        "said_it_was": "A video from a self-described generative art expert, who said in the comments he made it with Runway Gen-3 Alpha.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:11-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "video",
+        "description": "Video of a huge centipede-like animal crossing a road.",
+        "transformations": ["video, so only keyframes can be matched"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_52/status/1804636757226357114"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2024-06-20",
+        "kind": "exact",
+        "input_date": "2024-06-22T22:05:06Z",
+        "note": "Snopes: originally posted June 20, 2024; the snowflake gives 2024-06-20T12:13Z. The viral copy is two days later. Reddit also holds a repost in r/artificial.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["giant centipede australia video", "arthropleura giant millipede 8 feet", "runway gen-3 centipede"],
+      "subnet_depth_note": "June 2024: older than most of the set; a depth probe.",
+      "difficulty": "hard",
+      "difficulty_notes": "A video: the pipeline compares images, so this tests what a video post exposes (a thumbnail or poster frame). The label was given in a reply, not in the post text, so it is label-lost only in the sense that the viral copy carries none.",
+      "verified_by": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/giant-centipede-arthropleura-video/",
+          "quote": "The video in question was originally posted on June 20, 2024, by X user @private_acct_21",
+          "establishes": "Earliest copy: X, 2024-06-20."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.caption_excerpt (oEmbed text is 'Yes.', a reply)",
+        "which X post had the 3.4M views Snopes mentions",
+        "date of the r/artificial repost"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_52",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_28",
+          "keep_private": true,
+          "reason": "Reddit user who reposted the video; named by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "kuwait-oil-fires-1991-nasa-2026",
+      "title": "1991 satellite photo of Kuwait oil well fires shared as a current Middle East fire",
+      "category": "recycled_old_photo",
+      "tags": ["real_photo", "nasa", "web_earliest", "space", "disaster"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/03/fact-check-satellite-image-shows-kuwait-oil-well-fires-in-1991-not-a-recent-picture-of-middle-east.html",
+          "title": "Fact Check: Satellite Image Shows Kuwait Oil Well Fires In 1991 NOT A Recent Picture Of Middle East",
+          "published": "2026-03-10",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_43/status/2030769029418197158",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-03-08T22:14:01Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:12-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://eol.jsc.nasa.gov/Collections/EarthFromSpace/printinfo.pl?PHOTO=STS037-152-91",
+        "url_status": "cited_in_factcheck",
+        "date": "1991-04",
+        "date_source": "factcheck_text",
+        "caption_excerpt": null,
+        "said_it_was": "NASA 'Earth From Space' collection, STS037-152-091, 'Oil Well Fires and Smoke, Kuwait', April 1991."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Near-vertical satellite photo of black smoke plumes over the northern Persian Gulf.",
+        "transformations": [],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_43/status/2030769029418197158"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "1991-04-30",
+        "kind": "event_date",
+        "input_date": "2026-03-08T22:14:01Z",
+        "note": "NASA dates the photograph to April 1991 (month only; last day used). The web page's own online date is later and unknown; Lead Stories also cites a 2008 Wayback capture.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["oil well fires kuwait 1991 nasa", "STS037-152-091", "kuwait smoke satellite photo"],
+      "subnet_depth_note": "A NASA web page: Desearch web search, not the social subnet, is the realistic route.",
+      "difficulty": "medium",
+      "difficulty_notes": "Event-date scoring: the first upload to the web is later than the photo. The matcher must pair a social screenshot or repost with a NASA archive image.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/03/fact-check-satellite-image-shows-kuwait-oil-well-fires-in-1991-not-a-recent-picture-of-middle-east.html",
+          "quote": "A reverse image search with Google Lens found the image in NASA's \"Earth From Space\" collection, dated April 1991",
+          "establishes": "Earliest copy: NASA Earth From Space, April 1991."
+        }
+      ],
+      "unverified_fields": ["expected_earliest.date (month only)", "when the NASA page itself went online"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_43",
+          "keep_private": true,
+          "reason": "X account cited by the fact check; status unconfirmed, treated as private"
+        }
+      ]
+    },
+    {
+      "id": "myanmar-cracked-road-2011-2025",
+      "title": "2011 Myanmar road photo shared as 2025 Thailand quake damage",
+      "category": "recycled_old_photo",
+      "tags": ["real_photo", "earthquake", "web_earliest", "news_agency_credit"],
+      "factcheck_urls": [
+        {
+          "outlet": "EBU Spotlight",
+          "url": "https://spotlight.ebu.ch/p/old-myanmar-road-photo-falsely-shared",
+          "title": "Old Myanmar Road Photo Falsely shared as Thailand quake damage",
+          "published": "2025-03-28",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_19/status/1905538618242072731",
+        "url_status": "cited_in_factcheck",
+        "date": "2025-03-28T08:33:04Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": "7.3 Earthquake from myanmar felt in chaing mai, Thailand",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:14-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://www.ibtimes.com/powerful-earthquake-hits-myanmar-photos-706301",
+        "url_status": "cited_in_factcheck",
+        "date": "2011-03-25",
+        "date_source": "factcheck_text",
+        "caption_excerpt": null,
+        "said_it_was": "International Business Times, 'Powerful earthquake hits Myanmar (PHOTOS)', credited to Reuters, showing a road in Tarlay, Shan State."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Low-quality photo of a road split by long cracks.",
+        "transformations": ["low resolution"],
+        "reference_urls": ["https://www.gettyimages.ae/detail/news-photo/myanmar-residents-gather-as-they-inspect-large-cracks-on-a-news-photo/1249087963"]
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_19/status/1905538618242072731"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2011-03-25",
+        "kind": "exact",
+        "input_date": "2025-03-28T08:33:04Z",
+        "note": "EBU gives the IBT article date: March 25, 2011. A Getty copy from March 2011 is also cited.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["myanmar earthquake road cracks 2011", "powerful earthquake hits myanmar photos", "tarlay shan state road"],
+      "subnet_depth_note": "A 2011 web article: older than most social history; a depth probe for web search.",
+      "difficulty": "medium",
+      "difficulty_notes": "Low-resolution image and a news site that may be paywalled or de-indexed. The viral copy has no geolocation markers.",
+      "verified_by": [
+        {
+          "outlet": "EBU Spotlight",
+          "url": "https://spotlight.ebu.ch/p/old-myanmar-road-photo-falsely-shared",
+          "quote": "IBT credited the picture to Reuters, saying it showed a road in Tarlay, in Myanmar’s Shan State, where the earthquake hit.",
+          "establishes": "The earlier copy is an IBT article credited to Reuters."
+        },
+        {
+          "outlet": "EBU Spotlight",
+          "url": "https://spotlight.ebu.ch/p/old-myanmar-road-photo-falsely-shared",
+          "quote": "The article was published on March 25, 2011",
+          "establishes": "Date of the earlier copy."
+        }
+      ],
+      "unverified_fields": ["whether the IBT page still shows the image"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_19",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "elfath-messi-photo-2022-2026",
+      "title": "Cropped 2022 World Cup final photo shared as a 2026 referee asking Messi for a photo",
+      "category": "recycled_old_photo",
+      "tags": ["real_photo", "cropped", "sports", "getty", "celebrity"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-old-altered-photo-does-not-show-elfath-asking-for-a-photo-with-messi.html",
+          "title": "Fact Check: OLD, ALTERED Image Does NOT Show Argentina-England Referee Ismail Elfath 'Asking For A Photo' With Lionel Messi In 2026 -- Or Ever",
+          "published": "2026-07-15",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_44/status/2077007777436782739",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-07-14T12:30:17Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:15-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://www.gettyimages.co.uk/detail/news-photo/referees-and-team-captains-from-l-r-tomasz-listkiewicz-news-photo/1450682119",
+        "url_status": "cited_in_factcheck",
+        "date": "2022-12-18",
+        "date_source": "factcheck_text",
+        "caption_excerpt": null,
+        "said_it_was": "Getty Images: 'Argentina v France: Final - FIFA World Cup Qatar 2022', a pre-match photo of referees and captains."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Messi and match officials posing before a match; the viral copy is cropped to remove the other captain.",
+        "transformations": ["cropped to remove the opposing captain"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_44/status/2077007777436782739"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2022-12-18",
+        "kind": "exact",
+        "input_date": "2026-07-14T12:30:17Z",
+        "note": "Lead Stories dates the original to the 2022 final (2022-12-18). Getty is paywalled, so the web search may not index it.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["messi referees pre match photo 2022 world cup final", "elfath asks messi for photo", "argentina france final referees captains"],
+      "subnet_depth_note": "Getty page from 2022: depends on Desearch web search indexing Getty previews.",
+      "difficulty": "hard",
+      "difficulty_notes": "The viral copy is a crop, and the original sits behind a stock-photo paywall. A miss is plausible for indexing reasons alone.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-old-altered-photo-does-not-show-elfath-asking-for-a-photo-with-messi.html",
+          "quote": "The image was produced in 2022, before a different match played by Argentina and France.",
+          "establishes": "The image predates 2026 by years; original from the 2022 final."
+        }
+      ],
+      "unverified_fields": ["expected_earliest.date (the final's date; the Getty page was not opened)", "whether the Getty page carries this exact framing"],
+      "publication_limits": []
+    },
+    {
+      "id": "colorized-1944-school-prayer-iwm-2026",
+      "title": "AI-colorized 1944 photo of schoolchildren praying before their milk",
+      "category": "recycled_old_photo",
+      "tags": ["real_photo", "colorized", "ai_enhanced", "history", "web_earliest"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/08/fact-check-real-1944-photo-is-ai-enhanced-colorized-black-and-white-original-shows-schoolchildren-praying-before-their-morning-milk.html",
+          "title": "Fact Check: Real 1944 Photo Is AI-Enhanced, Colorized -- Black-and-White Original Shows Schoolchildren Praying Before Their Morning Milk",
+          "published": "2026-08-11",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_06/status/2086718581761302537",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-08-10T07:37:33Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": "Morning prayers before milk. England, 1944.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:17-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://www.iwm.org.uk/collections/item/object/205201569",
+        "url_status": "cited_in_factcheck",
+        "date": null,
+        "date_source": null,
+        "caption_excerpt": null,
+        "said_it_was": "Imperial War Museums, Ministry of Information Second World War Official Collection: children at Fen Ditton Junior School saying Grace before their mid-morning milk, 1944."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Colorized photo of children at desks with eyes closed in prayer.",
+        "transformations": ["colorized and face-enhanced by AI"],
+        "reference_urls": ["https://media.iwm.org.uk/iwm/mediaLib//44/media-44532/large.jpg"]
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_06/status/2086718581761302537"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "1944-12-31",
+        "kind": "event_date",
+        "input_date": "2026-08-10T07:37:33Z",
+        "note": "The photograph is from 1944 (year only; the last day of the year is used). When IWM put it online is unknown.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": [
+        "fen ditton junior school milk grace 1944",
+        "modern village school education in cambridgeshire 1944",
+        "schoolchildren praying before milk 1944"
+      ],
+      "subnet_depth_note": "An archive page: Desearch web search is the realistic route, and the image is colorized so matching crosses a color change.",
+      "difficulty": "hard",
+      "difficulty_notes": "Colour against black-and-white original: keypoint matching must survive a colour change and AI face enhancement. Event-date scoring only.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/08/fact-check-real-1944-photo-is-ai-enhanced-colorized-black-and-white-original-shows-schoolchildren-praying-before-their-morning-milk.html",
+          "quote": "The original black-and-white image can be found in the archives of the Ministry of Information Second World War Official Collection in the Imperial War Museums",
+          "establishes": "The original is an IWM black-and-white photograph."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.date (year only: 1944)",
+        "which IWM item number is this exact frame (the page links item 205201569 and a media file)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_06",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "edinburgh-castle-argentine-flags-2026",
+      "title": "Edinburgh Castle with Argentine flags added to a 2024 Reddit photo",
+      "category": "recycled_old_photo",
+      "tags": ["real_photo", "edited", "reddit_earliest", "landmark", "sports"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-edited-photo-shows-edinburgh-castle-displaying-argentine-flags-ahead-of-match-against-england.html",
+          "title": "Fact Check: EDITED Photo Shows Edinburgh Castle Displaying Argentine Flags Ahead Of Match Against England",
+          "published": "2026-07-14",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_48/status/2076987271866171594",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-07-14T11:08:48Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:20-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "reddit",
+        "url": "https://www.reddit.com/r/vexillology/comments/19dj6vf/help_me_identify_the_see_flags_i_saw_on_my_trip/",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-01-23",
+        "date_source": "factcheck_text",
+        "caption_excerpt": null,
+        "said_it_was": "A tourist's post in r/vexillology titled 'Help me identify the see flags I saw on my trip to Edinburgh'.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:21-08:00",
+          "method": "reddit_json",
+          "status": "unknown"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Edinburgh Castle entrance and Castle Hill with three identical flags digitally added.",
+        "transformations": ["three Argentine flags added digitally"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_48/status/2076987271866171594"
+      },
+      "scoring": {
+        "target_platform": "reddit",
+        "target_date": "2024-01-23",
+        "kind": "exact",
+        "input_date": "2026-07-14T11:08:48Z",
+        "note": "Lead Stories: a reverse image search found a Reddit post of the same image, without the added flags, on Jan. 23, 2024.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["edinburgh castle argentine flags", "help me identify the flags edinburgh trip", "scotland castle argentina flags world cup"],
+      "subnet_depth_note": "Reddit January 2024: Data Universe is the only plausible source.",
+      "difficulty": "medium",
+      "difficulty_notes": "The viral copy is edited (flags added), so the matcher must accept a partial match of the rest of the frame.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-edited-photo-shows-edinburgh-castle-displaying-argentine-flags-ahead-of-match-against-england.html",
+          "quote": "a post and image (archived here ) by @private_acct_36 on Reddit on Jan. 23, 2024",
+          "establishes": "Earliest copy: Reddit r/vexillology, 2024-01-23."
+        },
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-edited-photo-shows-edinburgh-castle-displaying-argentine-flags-ahead-of-match-against-england.html",
+          "quote": "The Argentine flags were added to an older photo of the Scottish landmark",
+          "establishes": "The viral image is an edit of an older photo."
+        }
+      ],
+      "unverified_fields": ["expected_earliest.caption_excerpt", "whether the Reddit post is still up (Reddit returned 403)"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_48",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_36",
+          "keep_private": true,
+          "reason": "Reddit user who posted the origin; named by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "wwi-horse-head-formation-loc-2024",
+      "title": "1919 photo of soldiers in a horse-head formation, captioned as a WWI tribute to all war horses",
+      "category": "caption_drift",
+      "tags": ["real_photo", "history", "library_of_congress", "web_earliest"],
+      "factcheck_urls": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/horse-formation-wwi-tribute/",
+          "title": "Photo Shows WWI Soldiers in Horse Formation as Tribute to All Equine Animals Killed During War?",
+          "published": "2024-12-01",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_25/status/1856073731338121497",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-11-11T20:37:16Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:27-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://www.loc.gov/item/2007664375/",
+        "url_status": "cited_in_factcheck",
+        "date": null,
+        "date_source": null,
+        "caption_excerpt": null,
+        "said_it_was": "Library of Congress record: Almeron Newman's photograph at Camp Cody, New Mexico, 1919, 'formation of soldiers into the shape of a horse's head'."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Sepia photograph of hundreds of soldiers posed in the shape of a horse's head.",
+        "transformations": [],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_25/status/1856073731338121497"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "1919-12-31",
+        "kind": "event_date",
+        "input_date": "2024-11-11T20:37:16Z",
+        "note": "The photograph is from 1919 (year only; the last day of the year is used). When the LOC put it online is unknown. Snopes also links 2022 Reddit copies (r/pics); they are later copies, not scored.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["soldiers formation horse head camp cody 1919", "almeron newman horse head formation", "wwi horse tribute photo soldiers"],
+      "subnet_depth_note": "A Library of Congress record: web search only.",
+      "difficulty": "medium",
+      "difficulty_notes": "The claim drifted (a 1919 gesture for one commander's horse became a wartime tribute to all war horses). Event-date scoring only.",
+      "verified_by": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/horse-formation-wwi-tribute/",
+          "quote": "photographer Almeron Newman captured the picture at Camp Cody, New Mexico, in 1919",
+          "establishes": "Original: Library of Congress record, 1919."
+        }
+      ],
+      "unverified_fields": [
+        "the exact LOC item number for this frame (the page links item 2007664375 and a second resource)",
+        "date the LOC record went online"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_25",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
+    },
+    {
+      "id": "sea-monster-promachoteuthis-2007-2025",
+      "title": "Deep-sea squid lips shared as a 'little sea monster with human teeth'",
+      "category": "caption_drift",
+      "tags": ["real_photo", "animals", "science", "web_earliest", "depth_probe"],
+      "factcheck_urls": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/little-sea-monster-image/",
+          "title": "Does this image show real 'little sea monster'?",
+          "published": "2025-11-04",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_47/status/1855967673126883835",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-11-11T13:35:50Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:28-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://tolweb.org/Promachoteuthis_sulcus/19531",
+        "url_status": "cited_in_factcheck",
+        "date": null,
+        "date_source": null,
+        "caption_excerpt": null,
+        "said_it_was": "The Tree of Life Web Project page for the squid Promachoteuthis sulcus, where two of the paper's authors put a full-colour version in 2007."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Close-up of a deep-sea squid's circular folded lips, which look like a set of teeth.",
+        "transformations": ["a black-and-white version appears in a 2007 paper"],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_47/status/1855967673126883835"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2007-12-31",
+        "kind": "upper_bound",
+        "input_date": "2024-11-11T13:35:50Z",
+        "note": "Snopes: a black-and-white version appeared in a research paper published online in 2007, and the squid's Tree of Life page was updated later in 2007. Year only; the last day of 2007 is used.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["promachoteuthis sulcus squid", "squid human teeth dentures lips", "little sea monster teeth photo"],
+      "subnet_depth_note": "A 2007 science page: a depth probe for web search.",
+      "difficulty": "hard",
+      "difficulty_notes": "Depth probe. Snopes also cites Facebook copies (2013, 2023) and a 2018 Reddit copy, which are later than the origin but earlier than the viral X post and not scored. The X post is a themed animal account.",
+      "verified_by": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/little-sea-monster-image/",
+          "quote": "A black-and-white version of the photo first appeared on the sixth page of a research paper published online in 2007",
+          "establishes": "Earliest copy: a 2007 research paper, then its Tree of Life page."
+        }
+      ],
+      "unverified_fields": [
+        "expected_earliest.date (year only: 2007)",
+        "exact date of the Tree of Life page version",
+        "whether the viral X post sits in the 2025 spread (Snopes cites it only as an archived link)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_47",
+          "keep_private": true,
+          "reason": "themed X account cited by the fact check; status unconfirmed, treated as private"
+        }
+      ]
+    },
+    {
+      "id": "kid-rock-pentagon-miscaptioned-2026",
+      "title": "Real photo of Kid Rock at the Pentagon, captioned as an address on the Strait of Hormuz",
+      "category": "caption_drift",
+      "tags": ["real_photo", "celebrity", "x_earliest", "joke_caption", "official_account"],
+      "factcheck_urls": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/kid-rock-address-pentagon/",
+          "title": "Did Kid Rock address Pentagon about Strait of Hormuz? Photo is miscaptioned",
+          "published": "2026-04-28",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_40/status/2048953886078038466",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-04-28T02:34:08Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:30-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/SecWar/status/2048933734204801389",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-04-28T01:14:04Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "said_it_was": "The Defense Secretary's official account posted a slideshow of the musician's Washington visit, without the Hormuz claim.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:26:31-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "A musician at a lectern in a government press briefing room.",
+        "transformations": [],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_40/status/2048953886078038466"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2026-04-28",
+        "kind": "exact",
+        "input_date": "2026-04-28T02:34:08Z",
+        "note": "Snowflake: 2026-04-28T01:14Z (Snopes says April 27, US time). The viral caption was posted about 80 minutes later by an account Snopes describes as sharing humorous content.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["kid rock pentagon briefing room", "kid rock strait of hormuz", "kid rock hegseth slideshow"],
+      "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
+      "difficulty": "easy",
+      "difficulty_notes": "The origin is an official account and the gap is 80 minutes, so this tests whether the trace picks the official post over the fast copies. The fact check is partly about politics; the photo is not.",
+      "verified_by": [
+        {
+          "outlet": "Snopes",
+          "url": "https://www.snopes.com/fact-check/kid-rock-address-pentagon/",
+          "quote": "The image is real and U.S. Defense Secretary Pete Hegseth shared it on social media",
+          "establishes": "The photo is genuine; the earliest copy is the official account's post."
+        }
+      ],
+      "unverified_fields": ["expected_earliest.caption_excerpt (post text not read)", "whether the official post still carries this exact slide"],
+      "publication_limits": []
+    },
+    {
+      "id": "harris-rally-crowd-parody-ai-2024",
+      "title": "AI photo of a rally crowd from a parody account, shared as a campaign photo",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "parody_account", "x_earliest", "label_added_later", "depth_probe"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2024/08/fact-check-kamala-harris-campaign-did-not-use-ai-generated-photo.html",
+          "title": "Fact Check: Kamala Harris Campaign Did NOT Post AI-Generated Photo Of Crowds -- It Came From Self-Described Parody Account",
+          "published": "2024-08-12",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/MrSantosNY/status/1822406343845642691",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-08-10T22:55:05Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:44-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_35/status/1822318391035654162",
+        "url_status": "cited_in_factcheck",
+        "date": "2024-08-10T17:05:36Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "said_it_was": "A post from a self-described parody account; the account said in a reply about five hours later that it was generated with AI.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:46-08:00",
+          "method": "x_oembed",
+          "status": "gone"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "AI-generated photo of a large rally crowd under stage lights.",
+        "transformations": [],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/MrSantosNY/status/1822406343845642691"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2024-08-10",
+        "kind": "exact",
+        "input_date": "2024-08-10T22:55:05Z",
+        "note": "Snowflake of the origin post: 2024-08-10T17:05Z. The viral copy is 5.8 hours later. The origin post itself is no longer publicly viewable (protected or deleted).",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["harris walz rally crowd ai", "parody account harris rally photo", "caught using fake ai rally photos"],
+      "subnet_depth_note": "August 2024: older than most of the set; a depth probe.",
+      "difficulty": "medium",
+      "difficulty_notes": "The AI label arrived in a reply, not in the origin post, so the origin carries only a parody account's character. The origin post is not viewable, so only the subnets' stored copy could surface it.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2024/08/fact-check-kamala-harris-campaign-did-not-use-ai-generated-photo.html",
+          "quote": "The image in question was first published on the internet by a self-described parody account not affiliated with her campaign.",
+          "establishes": "Earliest copy: a parody account on X."
+        }
+      ],
+      "unverified_fields": ["whether the origin post is retrievable by either subnet (it is not publicly viewable now)", "origin caption"],
+      "publication_limits": []
+    },
+    {
+      "id": "netanyahu-idf-handshake-2018-2026",
+      "title": "2018 photo of Netanyahu with soldiers shared as proof he was alive in March 2026",
+      "category": "recycled_old_photo",
+      "tags": ["real_photo", "x_earliest", "official_account", "depth_probe"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/03/fact-check-image-of-netanyahu-shaking-hands-with-idf-soldiers-is-not-from-march-2026.html",
+          "title": "Fact Check: Photo Of Netanyahu Shaking Hands With IDF Soldiers Is NOT From March 2026",
+          "published": "2026-03-16",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_20/status/2032852109931196699",
+        "url_status": "cited_in_factcheck",
+        "date": "2026-03-14T16:11:26Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:47-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/IsraeliPM/status/1052544129161416704",
+        "url_status": "cited_in_factcheck",
+        "date": "2018-10-17T12:57:30Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "said_it_was": "The prime minister's official account posted the photo in October 2018; a YouTube video of the same scene is dated Oct. 17, 2018.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:49-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Netanyahu shaking hands with uniformed soldiers.",
+        "transformations": [],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_20/status/2032852109931196699"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2018-10-17",
+        "kind": "exact",
+        "input_date": "2026-03-14T16:11:26Z",
+        "note": "Snowflake: 2018-10-17T12:57Z. A depth probe for X: the origin is eight years older than the viral copy.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["netanyahu shaking hands idf soldiers", "netanyahu alive meeting idf officers secret place", "israelipm october 2018 soldiers photo"],
+      "subnet_depth_note": "October 2018 X post: likely outside either subnet's history; a depth probe.",
+      "difficulty": "hard",
+      "difficulty_notes": "Official-account origin and a 2026 viral copy with a rumour caption. A miss is more likely depth than logic.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/03/fact-check-image-of-netanyahu-shaking-hands-with-idf-soldiers-is-not-from-march-2026.html",
+          "quote": "The earliest example of the image's use appeared on Netanyahu's official X account, where it was posted in October 2018",
+          "establishes": "Earliest copy: the official X account, October 2018."
+        }
+      ],
+      "unverified_fields": ["whether the image was posted earlier elsewhere"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_20",
+          "keep_private": true,
+          "reason": "small X account cited by the fact check; status unconfirmed, treated as private"
+        }
+      ]
+    },
+    {
+      "id": "turkey-protest-pikachu-batman-ai-2025",
+      "title": "AI photo of Turkish protesters dressed as Pikachu, Batman, Joker and Spider-Man",
+      "category": "ai_label_lost",
+      "tags": ["ai_generated", "x_earliest", "bio_disclaimer", "protest"],
+      "factcheck_urls": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2025/03/fact-check-turkey-protest-joker-batman-spiderman-pikachu.html",
+          "title": "Fact Check: FAKE Photo Shows Turkey Protesters Dressed as Batman, Joker, Spiderman, Pikachu",
+          "published": "2025-03-28",
+          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
+          "http_status": 200
+        }
+      ],
+      "viral_post": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_42/status/1905273635335778305",
+        "url_status": "cited_in_factcheck",
+        "date": "2025-03-27T15:00:07Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": "Protests in Turkey look like something right out of the Joker movie.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:50-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "expected_earliest": {
+        "platform": "x",
+        "url": "https://x.com/private_acct_16/status/1905239379477406070",
+        "url_status": "cited_in_factcheck",
+        "date": "2025-03-27T12:44:00Z",
+        "date_source": "x_snowflake_id",
+        "caption_excerpt": null,
+        "said_it_was": "A post with no caption from an account whose bio says all content is AI-generated.",
+        "liveness": {
+          "checked_at_pt": "2026-12-07T01:51:52-08:00",
+          "method": "x_oembed",
+          "status": "live"
+        }
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "AI photo of protesters in costumes of Pikachu, Batman, the Joker and Spider-Man.",
+        "transformations": [],
+        "reference_urls": []
+      },
+      "trace_input": {
+        "kind": "post_url",
+        "url": "https://x.com/private_acct_42/status/1905273635335778305"
+      },
+      "scoring": {
+        "target_platform": "x",
+        "target_date": "2025-03-27",
+        "kind": "exact",
+        "input_date": "2025-03-27T15:00:07Z",
+        "note": "Snowflake of the origin post: 2025-03-27T12:44Z, about 2.3 hours before the viral copy.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["turkey protest pikachu batman joker spiderman", "turkish uprising 2025 pikachu", "protesters dressed as joker turkey photo"],
+      "subnet_depth_note": "March 2025: inside the window for both subnets if either holds that month.",
+      "difficulty": "easy",
+      "difficulty_notes": "The label is the account bio and a later reply, not the post. The viral account is a large commentator account.",
+      "verified_by": [
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2025/03/fact-check-turkey-protest-joker-batman-spiderman-pikachu.html",
+          "quote": "It was originally posted (archived here ), earlier on March 27, by X user Eren Fazlıoğlu",
+          "establishes": "Earliest copy: X, 2025-03-27."
+        }
+      ],
+      "unverified_fields": [
+        "exact quote text (the page spells the name with a Turkish dotless i; verify-sources checks it)",
+        "whether the origin post is still public"
+      ],
+      "publication_limits": []
     },
     {
       "id": "negative-commons-taitung-scale-2026",
@@ -1460,6 +3075,288 @@
       "difficulty_notes": "Same caveats as the other proxy. This one also probes false positives: the card design is identical across owners, so only geometry and background (not the card face) separate this photo from others.",
       "verified_by": [],
       "unverified_fields": ["absence of earlier copies anywhere", "EXIF capture time is camera-reported"],
+      "publication_limits": []
+    },
+    {
+      "id": "negative-commons-mongoose-pup-2026",
+      "title": "Fresh CC0 photo: an infant brown mongoose pup",
+      "category": "negative_proxy",
+      "tags": ["cc0", "wikimedia_commons", "fresh_upload", "proxy_for_own_photo", "animal"],
+      "factcheck_urls": [],
+      "viral_post": null,
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://commons.wikimedia.org/wiki/File:Infant_Brown_Mongoose.jpg",
+        "url_status": null,
+        "date": "2026-12-07T08:13:03Z",
+        "date_source": "commons_api",
+        "caption_excerpt": "This is an infant brown mongoose pup with it's eyes closed. The eyes have not yet opened. (was abandoned)",
+        "said_it_was": "Own work, CC0; capture time per the file's metadata: 2026-04-18 21:03:40."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Photo of an infant brown mongoose pup curled in a towel inside a green-painted container; eyes not yet open. Portrait 3000x4000. Commons SHA-1 268a8f19d1c973ed0c796486b4beab2436a4a5fa.",
+        "transformations": [],
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/0/0d/Infant_Brown_Mongoose.jpg"]
+      },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0d/Infant_Brown_Mongoose.jpg",
+        "posted_at": "2026-12-07T08:13:03Z"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2026-12-07T08:13:03Z",
+        "kind": "nothing_earlier",
+        "input_date": "2026-12-07T08:13:03Z",
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["infant brown mongoose pup", "mongoose pup eyes closed abandoned"],
+      "subnet_depth_note": "Uploaded to Commons on 7 Dec 2026 (UTC), the day the case was added.",
+      "difficulty": "easy",
+      "difficulty_notes": "Easy: an unusual subject with few look-alikes. Caveat: EXIF capture time is 2026-04-18, so the pup photo existed on the photographer's device for months and may have been posted elsewhere before the Commons upload.",
+      "verified_by": [],
+      "unverified_fields": [
+        "absence of earlier copies anywhere (that is what the harness measures)",
+        "capture time is camera-reported or as written on the Commons page"
+      ],
+      "publication_limits": []
+    },
+    {
+      "id": "negative-commons-nio-et5-2026",
+      "title": "Fresh CC0 photo: a NIO ET5 electric sedan parked in Hangzhou",
+      "category": "negative_proxy",
+      "tags": ["cc0", "wikimedia_commons", "fresh_upload", "proxy_for_own_photo", "common_subject", "product"],
+      "factcheck_urls": [],
+      "viral_post": null,
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://commons.wikimedia.org/wiki/File:A_NIO_ET5_electric_vehicle_in_Hangzhou,_China.jpg",
+        "url_status": null,
+        "date": "2026-12-07T04:43:18Z",
+        "date_source": "commons_api",
+        "caption_excerpt": "The ET5 is a pure electric sedan produced by the Chinese EV manufacturer NIO. Besides the usual charging methods, its battery can be swapped at battery swap stations equipped with solar panels, saving",
+        "said_it_was": "Own work, CC0; capture time per the file's metadata: 2026-12-07 12:00."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Photo of a pale grey NIO ET5 electric sedan parked beside a hedge, 2504x1363. Commons SHA-1 20b34f60671ab370ef857d8f429bf778342b63a5.",
+        "transformations": [],
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/3/3a/A_NIO_ET5_electric_vehicle_in_Hangzhou%2C_China.jpg"]
+      },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/3/3a/A_NIO_ET5_electric_vehicle_in_Hangzhou%2C_China.jpg",
+        "posted_at": "2026-12-07T04:43:18Z"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2026-12-07T04:43:18Z",
+        "kind": "nothing_earlier",
+        "input_date": "2026-12-07T04:43:18Z",
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["nio et5 hangzhou", "nio et5 electric sedan photo"],
+      "subnet_depth_note": "Uploaded to Commons on 7 Dec 2026 (UTC), the day the case was added.",
+      "difficulty": "medium",
+      "difficulty_notes": "Probes false positives: the car model is mass-produced and photographed constantly, so many look-alike photos of the same model exist on Reddit and X. A pass means the matcher rejected them.",
+      "verified_by": [],
+      "unverified_fields": [
+        "absence of earlier copies anywhere (that is what the harness measures)",
+        "capture time is camera-reported or as written on the Commons page"
+      ],
+      "publication_limits": []
+    },
+    {
+      "id": "negative-commons-optus-stadium-2026",
+      "title": "Fresh CC0 photo: looking down onto the pitch at Optus Stadium, Perth",
+      "category": "negative_proxy",
+      "tags": ["cc0", "wikimedia_commons", "fresh_upload", "proxy_for_own_photo", "common_subject", "landmark", "stadium"],
+      "factcheck_urls": [],
+      "viral_post": null,
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://commons.wikimedia.org/wiki/File:Optus_Stadium_section_519_viewing.jpg",
+        "url_status": null,
+        "date": "2026-12-07T05:41:19Z",
+        "date_source": "commons_api",
+        "caption_excerpt": "Section 519 viewing down onto the ground",
+        "said_it_was": "Own work, CC0; capture time per the file's metadata: 2026-05-22 17:12:38."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Photo from the upper tier of a large roofed stadium looking down on a grass pitch, 2048x1536. EXIF capture 2026-05-22. Commons SHA-1 0314141feb777f892f536e706988e868e3e5e228.",
+        "transformations": [],
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/e/e5/Optus_Stadium_section_519_viewing.jpg"]
+      },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Optus_Stadium_section_519_viewing.jpg",
+        "posted_at": "2026-12-07T05:41:19Z"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2026-12-07T05:41:19Z",
+        "kind": "nothing_earlier",
+        "input_date": "2026-12-07T05:41:19Z",
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["optus stadium perth section 519", "optus stadium pitch view upper tier"],
+      "subnet_depth_note": "Uploaded to Commons on 7 Dec 2026 (UTC), the day the case was added.",
+      "difficulty": "medium",
+      "difficulty_notes": "Probes false positives with a commonly photographed landmark: stadium interiors share a similar layout, so the matcher must tell this seat view from the many others. Caveat: captured in May 2026, uploaded months later; it may have been posted elsewhere first.",
+      "verified_by": [],
+      "unverified_fields": [
+        "absence of earlier copies anywhere (that is what the harness measures)",
+        "capture time is camera-reported or as written on the Commons page"
+      ],
+      "publication_limits": []
+    },
+    {
+      "id": "negative-commons-tofinho-beach-2026",
+      "title": "Fresh CC0 photo: Tofinho beach, Mozambique",
+      "category": "negative_proxy",
+      "tags": ["cc0", "wikimedia_commons", "fresh_upload", "proxy_for_own_photo", "landscape"],
+      "factcheck_urls": [],
+      "viral_post": null,
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://commons.wikimedia.org/wiki/File:Pla%C5%BEa_Tofinho_2026.jpg",
+        "url_status": null,
+        "date": "2026-12-07T05:44:08Z",
+        "date_source": "commons_api",
+        "caption_excerpt": "plaža Tofinho, Mozambik",
+        "said_it_was": "Own work, CC0; capture time per the file's metadata: 2026-12-07 06:50:38."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Photo of a sandy beach and surf seen from a grassy dune with a wooden shelter, 4096x3072. Commons SHA-1 86611202f3ee76a935a8cd1bb1e4ea572b6e6bd8.",
+        "transformations": [],
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/6/60/Pla%C5%BEa_Tofinho_2026.jpg"]
+      },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/6/60/Pla%C5%BEa_Tofinho_2026.jpg",
+        "posted_at": "2026-12-07T05:44:08Z"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2026-12-07T05:44:08Z",
+        "kind": "nothing_earlier",
+        "input_date": "2026-12-07T05:44:08Z",
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["tofinho beach mozambique", "praia do tofinho"],
+      "subnet_depth_note": "Uploaded to Commons on 7 Dec 2026 (UTC), the day the case was added.",
+      "difficulty": "easy",
+      "difficulty_notes": "Easy: a landscape with a distinctive local composition. Other photos of the same beach exist, taken from other angles.",
+      "verified_by": [],
+      "unverified_fields": [
+        "absence of earlier copies anywhere (that is what the harness measures)",
+        "capture time is camera-reported or as written on the Commons page"
+      ],
+      "publication_limits": []
+    },
+    {
+      "id": "negative-commons-perth-aed-2026",
+      "title": "Fresh CC0 photo: a defibrillator cabinet beside a lift in a Perth mall",
+      "category": "negative_proxy",
+      "tags": ["cc0", "wikimedia_commons", "fresh_upload", "proxy_for_own_photo", "common_subject", "everyday_object"],
+      "factcheck_urls": [],
+      "viral_post": null,
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://commons.wikimedia.org/wiki/File:Defibrillator_at_Perth_ENEX_Mall_(90852).jpg",
+        "url_status": null,
+        "date": "2026-12-07T02:27:22Z",
+        "date_source": "commons_api",
+        "caption_excerpt": "Defibrillator at Perth ENEX Mall",
+        "said_it_was": "Own work, CC0; capture time per the file's metadata: 4 December 2026 (according to Exif data)."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Photo of a wall-mounted AED cabinet and a green exit sign beside a lift and a diamond-plate door, 4096x3072. Commons SHA-1 3e870bc70697fc5cb61113bb5200340b2d37be8d.",
+        "transformations": [],
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/f/f1/Defibrillator_at_Perth_ENEX_Mall_%2890852%29.jpg"]
+      },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Defibrillator_at_Perth_ENEX_Mall_%2890852%29.jpg",
+        "posted_at": "2026-12-07T02:27:22Z"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2026-12-07T02:27:22Z",
+        "kind": "nothing_earlier",
+        "input_date": "2026-12-07T02:27:22Z",
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["defibrillator perth enex mall", "aed cabinet lift lobby"],
+      "subnet_depth_note": "Uploaded to Commons on 7 Dec 2026 (UTC), the day the case was added.",
+      "difficulty": "medium",
+      "difficulty_notes": "Probes false positives with an everyday object: AED cabinets and lift lobbies look alike across buildings, so keypoint matching could latch onto the cabinet. A pass means the matcher rejected look-alikes.",
+      "verified_by": [],
+      "unverified_fields": [
+        "absence of earlier copies anywhere (that is what the harness measures)",
+        "capture time is camera-reported or as written on the Commons page"
+      ],
+      "publication_limits": []
+    },
+    {
+      "id": "negative-commons-okazaki-ginkgo-2026",
+      "title": "Fresh CC0 photo: ginkgo trees in autumn at Okazaki Castle Park",
+      "category": "negative_proxy",
+      "tags": ["cc0", "wikimedia_commons", "fresh_upload", "proxy_for_own_photo", "landscape", "landmark"],
+      "factcheck_urls": [],
+      "viral_post": null,
+      "expected_earliest": {
+        "platform": "web",
+        "url": "https://commons.wikimedia.org/wiki/File:Okazaki-Park-Ginkgo-2.jpg",
+        "url_status": null,
+        "date": "2026-12-07T02:49:38Z",
+        "date_source": "commons_api",
+        "caption_excerpt": "岡崎城公園（愛知県岡崎市）。",
+        "said_it_was": "Own work, CC0; capture time per the file's metadata: 29 November 2026."
+      },
+      "earliest_on_covered_platforms": null,
+      "media": {
+        "type": "image",
+        "description": "Photo of yellow ginkgo and red maple trees beside a moat with a few visitors, 4032x3024. Taken 2026-11-29. Commons SHA-1 871a0bad4ce03ea641e9beb70de265cfbfad55a3.",
+        "transformations": [],
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/1/1d/Okazaki-Park-Ginkgo-2.jpg"]
+      },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/1/1d/Okazaki-Park-Ginkgo-2.jpg",
+        "posted_at": "2026-12-07T02:49:38Z"
+      },
+      "scoring": {
+        "target_platform": "web",
+        "target_date": "2026-12-07T02:49:38Z",
+        "kind": "nothing_earlier",
+        "input_date": "2026-12-07T02:49:38Z",
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
+      },
+      "search_hints": ["okazaki castle park ginkgo", "okazaki park autumn ginkgo moat"],
+      "subnet_depth_note": "Uploaded to Commons on 7 Dec 2026 (UTC), the day the case was added.",
+      "difficulty": "medium",
+      "difficulty_notes": "A seasonal scene at a well-known park: autumn photos of the same park look similar, so this is a mild false-positive probe. Visitors are small and unidentifiable.",
+      "verified_by": [],
+      "unverified_fields": [
+        "absence of earlier copies anywhere (that is what the harness measures)",
+        "capture time is camera-reported or as written on the Commons page"
+      ],
       "publication_limits": []
     }
   ]
