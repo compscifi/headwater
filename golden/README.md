@@ -97,15 +97,56 @@ For each case the harness passes only `trace_input` (a post URL, image URL or te
 - **Timeouts.** The case timeout (`--timeout-ms`) reaches core as `signal`, so calls in flight stop and nothing new is sent. Core returns a partial receipt, which is kept (its calls were paid for and count toward cost), but the case is an error. If no receipt arrives 10 s after the timeout, the harness stops waiting and records that too; that backstop is an ordinary timer, so it keeps the process alive even when a stuck trace has nothing else pending. Each case's result is written to disk as soon as it finishes.
 - **Latency.** Harness wall-clock time per receipt (p50, p95 and max), plus core's `timings.total_ms` and the p95 of each step, so the 45 s p95 target can be traced to a step.
 
+## Tuning, held-out and error rates
+
+No number from this set exists yet. A rate appears only after a live run with real keys, and every rate below is defined here first so nobody can choose its meaning after seeing the data.
+
+**Two splits.** Every case is in exactly one of them.
+
+- **Tuning.** The cases we may look at, debug against and tune the pipeline on. `npm run golden` runs only these. Demo cases (a case with `demo: true`, the ones a chip or a reel may use) come from this split only, and the loader rejects `demo` on a held-out case. A demo is picked by hand because it works, so it says nothing about unseen cases.
+- **Held-out.** Cases we do not tune on. They exist to answer one question: does the trace work on cases it was not tuned on. A case added after the first live run (`added_after_first_live_run: true`) is always held out, because by then we have seen how the pipeline behaves.
+
+**The split is a hash, not a choice.** A case is held out when the first byte of `sha256("headwater-split-v1:" + id)` is below 128, and in tuning otherwise. The salt is a constant in `harness/src/split.ts`. It is never stored on a case, so nobody can move a case by editing the set; the only way to change a case's split is to rename it (which changes its id in the open) or to change the salt (which moves all of them). `npm run dry-run` prints each case's split and the count per split and category.
+
+**Pre-registration.** `npm run fingerprint` prints the salt, the sha256 of `golden-set.json`, and the sorted held-out ids with their own sha256. Run it, commit or send the output before the first live run, and anyone can later check that the held-out list was fixed first. It is deterministic.
+
+**Running held-out cases.** It takes `npm run golden -- --split heldout --heldout-final`; neither flag alone is enough. Before the first case starts, the harness appends an entry to `results/heldout-ledger.json`: run id, start time, git commit, sha256 of `golden-set.json`, the case ids, and whether the run was live or a rehearsal. A run stopped part-way is still in the ledger, and a rehearsal is logged too, marked as one. Entries are never deleted, and the harness refuses to write if it cannot read the ledger. Every report states how many held-out runs the ledger holds. The first live held-out run is the one that counts; read any later one as a repeat.
+
+**What the outcomes mean.**
+
+| Term | Here it means |
+| --- | --- |
+| TP | A positive case scored `hit`: a verified earlier copy within tolerance of the known earliest. |
+| FN | A positive case scored `miss`, including an error or a timeout. |
+| FP, on a negative | A case where the right answer is "no earlier copy found", and the receipt found a confirmed earlier copy, or named an earlier copy the matcher did not confirm (`fail`). |
+| TN | The same kind of case, scored `pass`. |
+| False match, FP on a positive | The receipt's verified headwater is a URL a person reviewed and put in the case's `scoring.rejected_copies`: not the same image, or not an earlier copy. |
+| Inconclusive | A negative that could not be fully checked. Listed separately, and it counts against the negative pass rate. |
+| Pending review | A verified copy older than the known earliest (`review`). It is in no rate until a person moves its URL to `confirmed_older_copies` (it becomes a hit) or `rejected_copies` (a false match). The report lists these by URL. |
+
+**What is reported.** Per split, and per category within it:
+
+- **Recall**: TP / (TP + FN + false matches). A wrong match means the true earliest copy was not found, so it counts against recall.
+- **Precision on verified headwaters**: TP / (TP + false matches).
+- **Negative pass rate**: TN / (TN + FP + inconclusive + errors).
+
+Each is printed as `k/n = rate (95% CI low to high)`. The interval is the Wilson score interval, which stays sensible at small n and at 0 or n out of n; for example 8 of 10 is 80.0% with an interval of 49.0% to 94.3%. With the set this size, intervals will be wide, and that width is part of the result. A proportion with n = 0 is printed as "not defined", never 0%. The report also lists every FN, FP, false match, inconclusive and errored negative by case id with its reason. Rehearsals (any receipt replayed or not live) compute none of this, as in "Live only" above.
+
+**Not covered by this protocol.** Recall is bounded by what the subnets indexed, so a miss may be a coverage gap and not a trace failure. A fact-checker's earliest copy is not always the true first upload. And the held-out split is small: a rate with n under about 20 says little, whatever its point value.
+
+**Liveness.** A post can carry `liveness: {checked_at_pt, method, status}` with `status` of `live`, `gone` or `unknown` and `method` of `x_oembed`, `reddit_json` or `http_get`. It records whether the origin could still be opened when someone last looked, because a deleted origin may be missing from the subnets for that reason. `npm run dry-run` counts origins on covered platforms by status.
+
 ## Running it
 
 ```sh
 cd core && npm ci && cd ../golden/harness   # the harness imports core as a file dependency
 npm ci
 npm test                 # schema, chips, publication limits, scoring rules, a fixture rehearsal through real core
-npm run dry-run          # validate and print the plan with each case's hit deadline; calls nothing
+npm run dry-run          # validate and print the plan, each case's split and hit deadline; calls nothing
+npm run fingerprint      # salt, golden-set hash, sorted held-out ids and their hash
 npm run verify-sources   # re-fetch every fact check: quotes still verbatim, cited post IDs still on the page
-npm run golden -- [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]
+npm run golden -- [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]   # tuning split only
+npm run golden -- --split heldout --heldout-final                              # held-out split, logged first
 ```
 
 `npm run golden` is the counted run. `src/core-shim.ts` builds it from core's `traceReceipt` with:
