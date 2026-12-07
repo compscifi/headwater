@@ -12,7 +12,6 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { httpFetchImage } from "../src/fetchImage.ts";
 import { FsRawStore } from "../src/rawStore.ts";
 import { createAdapters, fixtureVerifyMatch, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
 import { traceReceipt, type TraceInput, type VerifyMatch } from "../src/trace.ts";
@@ -77,7 +76,6 @@ const receipt = await traceReceipt(await parseInput(raw), {
   adapters,
   verifyMatch: await loadMatcher(),
   rawStore: new FsRawStore({ dir: values["raw-dir"] }),
-  fetchImage: mode === "live" ? httpFetchImage : undefined,
   onEvent: values.events ? (e) => process.stderr.write(`${JSON.stringify(e.type === "done" ? { type: "done", at: e.at } : e)}\n`) : undefined,
 });
 process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);

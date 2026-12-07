@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ChutesAdapter } from "../src/adapters/chutes.ts";
 import { DataUniverseAdapter } from "../src/adapters/dataUniverse.ts";
 import { DesearchAdapter } from "../src/adapters/desearch.ts";
@@ -9,7 +9,8 @@ import { Copy, NOT_COVERED, Receipt } from "../src/schema.ts";
 import { AdapterCallError, type CallContext } from "../src/adapter.ts";
 import { createAdapters, fixtureVerifyMatch, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
 import { traceReceipt, type TraceAdapters, type TraceInput, type TraceOptions, type VerifyMatch } from "../src/trace.ts";
-import { FIXED_NOW, hang, scriptedFetch } from "./helpers.ts";
+import { httpFetchImage } from "../src/fetchImage.ts";
+import { FIXED_NOW, hang, json, loopbackServer, scriptedFetch } from "./helpers.ts";
 
 const VIRAL_URL = "https://x.com/example_viral/status/1991000000000000001";
 const VIRAL_CAPTION = "BREAKING: a shark is swimming down the flooded highway right now. Stay off the roads tonight.";
@@ -426,7 +427,7 @@ describe("matcher package contract", () => {
     opts?: { maxBytes?: number; timeoutMs?: number; allowPrivateHosts?: boolean },
   ) => Promise<PackageMatchEvidence>;
 
-  it("wraps the package's verifyMatch: bytes when we have them, otherwise the URL", async () => {
+  it("wraps the package's verifyMatch and hands it bytes only, never a URL", async () => {
     const seen: unknown[][] = [];
     const verifyMatch: PackageVerifyMatch = async (viral, candidate, opts) => {
       seen.push([viral, candidate, opts]);
@@ -434,10 +435,124 @@ describe("matcher package contract", () => {
     };
     const pkg = { verifyMatch } satisfies MatcherModule;
     const wrapped = matcherVerifyMatch(pkg, { timeoutMs: 8000 });
-    const bytes = new Uint8Array([1, 2, 3]);
-    const answer = await wrapped({ bytes, url: "https://example.org/viral.jpg" }, { url: "https://example.org/c.jpg" }, new AbortController().signal);
+    const viral = new Uint8Array([1, 2, 3]);
+    const candidate = new Uint8Array([4, 5, 6]);
+    const answer = await wrapped({ bytes: viral, url: "https://example.org/viral.jpg" }, { bytes: candidate, url: "https://example.org/c.jpg" }, new AbortController().signal);
     expect(answer.verified).toBe(true);
-    expect(seen).toEqual([[bytes, "https://example.org/c.jpg", { timeoutMs: 8000 }]]);
+    expect(seen).toEqual([[viral, candidate, { timeoutMs: 8000 }]]);
+
+    const urlOnly = wrapped({ bytes: viral }, { url: "https://example.org/c.jpg" }, new AbortController().signal);
+    await expect(urlOnly).rejects.toMatchObject({ name: "ImageInputError", message: "core passes image bytes only, and the candidate image was not downloaded" });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("a fixture run with the real package wrapper: URL-only candidates are not compared, never fetched", async () => {
+    const seen: unknown[] = [];
+    const pkg: MatcherModule = {
+      verifyMatch: async (_viral, candidate) => {
+        seen.push(candidate);
+        throw new Error("must not be called");
+      },
+    };
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}), "recycled-photo", { verifyMatch: matcherVerifyMatch(pkg) });
+    expect(seen).toEqual([]);
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.headwater.reason).toBe("6 earlier candidates were not compared: 6 images could not be loaded");
+    for (const c of receipt.copies) {
+      expect(c.state).toBe("not_checked");
+      expect(c.reason).toBe("Not compared: the image could not be loaded (core passes image bytes only, and the viral image was not downloaded)");
+    }
+  });
+});
+
+describe("candidate images reach the matcher only as bytes downloaded through core's guard", () => {
+  let server: Awaited<ReturnType<typeof loopbackServer>>;
+  beforeAll(async () => {
+    server = await loopbackServer();
+  });
+  afterAll(() => server.close());
+
+  const upload: TraceInput = {
+    kind: "image_upload",
+    bytes: new TextEncoder().encode("pretend jpeg bytes for the viral image"),
+    mime: "image/jpeg",
+    caption: "Flooded highway at night, shark spotted near the exit",
+    posted_at: "2026-12-01T00:00:00Z",
+  };
+
+  /** A live Desearch whose X search returns one earlier post per media URL; every other endpoint returns nothing. */
+  function desearchReturning(mediaUrls: string[]) {
+    const tweets = mediaUrls.map((mediaUrl, i) => ({
+      id: `19890000000000000${i}`,
+      text: "flooded highway shark",
+      created_at: `2026-11-30T1${i}:00:00+00:00`,
+      url: `https://x.com/example_poster_${i}/status/19890000000000000${i}`,
+      user: { id: `u_${i}`, username: `example_poster_${i}`, name: "Example poster", followers_count: 10 },
+      media: [{ media_url: mediaUrl, type: "photo" }],
+    }));
+    const fake = scriptedFetch([(url) => (new URL(url).pathname === "/twitter" ? json(200, tweets) : json(200, []))]);
+    return new DesearchAdapter({ mode: "live", apiKey: "dsk_test_key_123456", fetchImpl: fake.impl });
+  }
+
+  /** Stands in for the matcher package, whose own loader would fetch any URL it is handed. */
+  function fetchingMatcher() {
+    const handed: unknown[] = [];
+    const pkg: MatcherModule = {
+      verifyMatch: async (_viral, candidate) => {
+        handed.push(candidate);
+        if (typeof candidate === "string") await fetch(candidate);
+        return { method: "none", phash_distance: 40, dhash_distance: 40, inliers: 0, inlier_ratio: 0, verified: false, reason: "different image" };
+      },
+    };
+    return { pkg, handed };
+  }
+
+  const traceWith = (mediaUrls: string[], extra: Partial<TraceOptions>) => {
+    const { pkg, handed } = fetchingMatcher();
+    const adapters: TraceAdapters = { ...scenarioAdapters({ chutes: "fresh-photo" }), desearch: desearchReturning(mediaUrls), dataUniverse: null };
+    return run(upload, adapters, "fresh-photo", { verifyMatch: matcherVerifyMatch(pkg), ...extra }).then((r) => ({ ...r, handed }));
+  };
+
+  const expectNothingFetched = (receipt: Receipt, handed: unknown[], count: number) => {
+    expect(server.hits).toEqual([]);
+    expect(handed).toEqual([]);
+    expect(receipt.copies).toHaveLength(count);
+    for (const c of receipt.copies) {
+      expect(c.state).toBe("not_checked");
+      expect(c.match.method).toBe("not_compared");
+      expect(c.reason).toMatch(/^Not compared: the image could not be loaded \(refusing to fetch a private address/);
+    }
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.headwater.reason).toBe(`${count} earlier candidates were not compared: ${count} images could not be loaded`);
+  };
+
+  it("loopback media URLs from a subnet response, including a name that resolves to loopback, are never fetched", async () => {
+    const urls = [
+      `http://[::ffff:127.0.0.1]:${server.port}/b`,
+      `http://localhost.:${server.port}/`,
+      `http://127.0.0.1.nip.io:${server.port}/n`,
+    ];
+    const resolver = async () => ["127.0.0.1"];
+    const { receipt, handed } = await traceWith(urls, { fetchImage: (url, signal) => httpFetchImage(url, signal, { lookup: resolver }) });
+    expectNothingFetched(receipt, handed, 3);
+  });
+
+  it("a live run downloads through the guard by default", async () => {
+    const urls = [`http://[::ffff:127.0.0.1]:${server.port}/b`, `http://localhost.:${server.port}/`];
+    const { receipt, handed } = await traceWith(urls, {});
+    expectNothingFetched(receipt, handed, 2);
+  });
+
+  it("a public candidate is downloaded once and handed over as bytes", async () => {
+    const downloaded: string[] = [];
+    const fetchImage = async (url: string) => {
+      downloaded.push(url);
+      return { url, bytes: new Uint8Array([9, 9, 9]), mime: "image/jpeg", sha256: "f".repeat(64) };
+    };
+    const { receipt, handed } = await traceWith(["https://images.example/a.jpg"], { fetchImage });
+    expect(downloaded).toEqual(["https://images.example/a.jpg"]);
+    expect(handed).toEqual([new Uint8Array([9, 9, 9])]);
+    expect(receipt.copies[0]).toMatchObject({ state: "result", media_url: "https://images.example/a.jpg", match: { verified: false } });
   });
 });
 
@@ -451,6 +566,7 @@ describe("deadlines: unsent work is skipped, not faked", () => {
     const { receipt, events } = await run({ kind: "x_url", url: VIRAL_URL }, adapters, "recycled-photo", {
       stepTimeoutsMs: { trace: 150 },
       limits: { dataUniverseConcurrency: 2 },
+      fetchImage: null,
     });
 
     // Two DU requests left and were cut at the trace deadline; they say so.

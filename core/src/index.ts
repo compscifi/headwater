@@ -18,6 +18,7 @@ export { normalizeForQuote, quoteAppearsIn, MIN_QUOTE_LENGTH } from "./quoteChec
 export { keywordQueries, captionKeywords } from "./keywords.ts";
 export { redactBody, redactHeaders, redactUrl, scrubSecrets, scrubSecretsDeep, REDACTED } from "./redact.ts";
 export type { Redaction } from "./redact.ts";
+export { ImageInputError } from "./posts.ts";
 export type { ImageRef, SocialPost, WebResult } from "./posts.ts";
 export {
   createAdapters,

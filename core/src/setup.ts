@@ -5,7 +5,7 @@ import { ChutesAdapter, type ChutesModels } from "./adapters/chutes.ts";
 import { DataUniverseAdapter } from "./adapters/dataUniverse.ts";
 import { DesearchAdapter } from "./adapters/desearch.ts";
 import { ItsAiAdapter } from "./adapters/itsAi.ts";
-import type { ImageRef } from "./posts.ts";
+import { ImageInputError, type ImageRef } from "./posts.ts";
 import { MatcherEvidence } from "./schema.ts";
 import type { MatcherAnswer, TraceAdapters, VerifyMatch } from "./trace.ts";
 
@@ -89,14 +89,15 @@ export interface MatcherModule {
 }
 
 /**
- * Wraps the matcher package as a VerifyMatch: bytes are passed when we have them, else the URL.
- * The matcher throws `ImageInputError` when it cannot load an image; core records that candidate as not compared.
+ * Wraps the matcher package as a VerifyMatch. Core hands it image bytes only, downloaded through its own
+ * guarded `httpFetchImage`, so the matcher never fetches a URL from a subnet response on core's behalf.
+ * A URL-only ImageRef throws `ImageInputError`, and the matcher throws the same when it cannot decode an
+ * image; core records that candidate as not compared.
  */
 export function matcherVerifyMatch(matcher: MatcherModule, opts: { timeoutMs?: number; maxBytes?: number } = {}): VerifyMatch {
-  const input = (ref: ImageRef): Uint8Array | string => {
-    const value = ref.bytes ?? ref.url;
-    if (value === undefined) throw Object.assign(new Error("no image bytes or URL"), { name: "ImageInputError" });
-    return value;
+  const input = (ref: ImageRef, which: string): Uint8Array => {
+    if (!ref.bytes) throw new ImageInputError(`core passes image bytes only, and the ${which} image was not downloaded`);
+    return ref.bytes;
   };
-  return async (viral, candidate) => matcher.verifyMatch(input(viral), input(candidate), opts);
+  return async (viral, candidate) => matcher.verifyMatch(input(viral, "viral"), input(candidate, "candidate"), opts);
 }

@@ -44,7 +44,7 @@ npm run -s trace -- --mode live --input https://x.com/<user>/status/<id> --event
 **Other flags:**
 - `--events` writes the event stream to stderr as NDJSON.
 - `--its-ai` turns on the It's AI adapter.
-- `--matcher <module>` loads the matcher package (or any module exporting its `verifyMatch`). Without it, live mode cannot compare any candidate, so every copy is `not_checked` and the headwater says "N earlier candidates were not compared: image matcher unavailable".
+- `--matcher <module>` loads the matcher package (or any module exporting its `verifyMatch`). It gets image bytes only, so it compares candidates in live mode, where core downloads them; in fixture mode every candidate stays `not_checked`. Without it, live mode cannot compare any candidate, so every copy is `not_checked` and the headwater says "N earlier candidates were not compared: image matcher unavailable".
 
 ### Scenarios
 
@@ -83,7 +83,7 @@ const receipt = await traceReceipt(
     adapters: createAdapters({ mode: "live" }),     // keys from process.env
     verifyMatch,                                     // from the matcher package
     rawStore: new FsRawStore({ dir: "/tmp/raw", urlFor: (r, c) => `/api/raw/${r}/${c}` }),
-    fetchImage: httpFetchImage,                      // optional; without it, image URLs are passed on
+    // fetchImage defaults to httpFetchImage when any adapter is live; pass null to keep images as URLs
     onEvent: (e: TraceEvent) => sse.send(e),
     signal: request.signal,                          // optional; cancels the trace when the client goes away
   },
@@ -103,7 +103,7 @@ const receipt = await traceReceipt(
 
 ```ts
 import * as matcher from "@headwater/matcher";
-const verifyMatch = matcherVerifyMatch(matcher);   // passes bytes when core has them, else the URL
+const verifyMatch = matcherVerifyMatch(matcher);   // hands the matcher image bytes only, never a URL
 
 type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) => Promise<MatcherAnswer>;
 // MatcherAnswer = matcher/src/verify.ts MatchEvidence:
@@ -111,9 +111,11 @@ type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) =
 //     inliers, inlier_ratio, verified, reason }
 ```
 
+**Images reach the matcher as bytes only.** Candidate media URLs come from subnet responses (Data Universe records are supplied by miners), so core downloads the viral image and every candidate itself, through `fetchImage` under the per-candidate limit, and hands the matcher bytes. `fetchImage` defaults to the guarded `httpFetchImage` (see "Image downloads") whenever any adapter is live, so going live stays a config change. `matcherVerifyMatch` throws `ImageInputError` for an `ImageRef` that has only a URL, so the matcher never fetches on core's behalf; a refused or failed download becomes a `not_checked` copy ("the image could not be loaded (refusing to fetch a private address ...)"). Fixture runs have no downloader and pass URLs, which only the fixture matcher reads.
+
 Every answer is validated (`MatcherEvidence` in `src/schema.ts`): `verified` must be true exactly when `method` is `perceptual_hash` or `orb_ransac`. An answer that fails validation is treated as "could not check".
 
-Each call runs under `limits.verifyTimeoutMs` (12 s: two downloads plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
+Each call runs under `limits.verifyTimeoutMs` (12 s: the candidate download plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
 
 ### Confirmed match
 
@@ -216,7 +218,7 @@ None of these numbers is measured yet; they are the documented or expected laten
 | Ingest | Desearch `/twitter/urls` (DU URL mode only if Desearch fails, about 30 s) | about 2 s | 25 s |
 | Describe | one Chutes vision call | 3 to 10 s | 35 s |
 | Trace ∥ Amplifiers | DU: 10 calls at once, miners are scored near 30 s. Desearch: 12 calls, 4 at a time, about 2 s each (about 6 s). Amplifiers: 1 search + 3 samples, about 6 s, in parallel | about 30 s (DU) | 45 s / 30 s |
-| Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (two downloads + ORB) | 8 to 20 s | 40 s, 12 s each |
+| Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (candidate download + ORB) | 8 to 20 s | 40 s, 12 s each |
 | Drift ∥ Text check | one Chutes text call | about 3 s | 30 s / 35 s |
 
 Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over the 45 s p95 target**, and Data Universe's ~30 s design latency is most of it. Desearch alone would finish the trace in about 6 s. Options, to be chosen on measured numbers, not assumed: start verifying Desearch candidates while DU is still running; lower DU's per-call timeout (about 25 s) and accept fewer DU answers; or drop DU's oldest window. Worst case with every deadline hit is the sum of the deadlines (about 3.5 minutes), which only happens when subnets hang; the receipt then says which rows were cut.

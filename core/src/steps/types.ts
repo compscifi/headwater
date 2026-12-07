@@ -93,8 +93,12 @@ export interface TraceOptions {
   windowStepsDays?: readonly number[];
   limits?: Partial<TraceLimits>;
   stepTimeoutsMs?: Partial<Record<StepName, number>>;
-  /** Fetches image bytes for a URL. Without it, Chutes and the matcher receive the URL itself. */
-  fetchImage?: (url: string, signal: AbortSignal) => Promise<ImageRef>;
+  /**
+   * Fetches image bytes for a URL: the viral image and every candidate. Defaults to the guarded
+   * `httpFetchImage` when any adapter is live. With none (fixture runs, or `null`), images stay URL-only:
+   * Chutes gets the URL and a bytes-only matcher records each candidate as not compared.
+   */
+  fetchImage?: ((url: string, signal: AbortSignal) => Promise<ImageRef>) | null;
   /** Shown on the text-check row when It's AI is off. */
   itsAiOffReason?: string;
   /**
