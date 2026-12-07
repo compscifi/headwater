@@ -74,8 +74,14 @@ export async function comparePrepared(viral: PreparedImage, candidate: PreparedI
   return compareDetailed(viral, candidate, 0, performance.now());
 }
 
-/** What a verified row means; the receipt shows it with the evidence. */
-export const VERIFIED_MEANING = "same image, or a frame shot moments apart from the same spot";
+/**
+ * What a verified row means; the receipt shows it with the evidence. An
+ * edited copy (a pasted element, a changed line of text, a composite over
+ * this background) still verifies, and so can a frame from the same fixed
+ * camera, so the sentence says so.
+ */
+export const VERIFIED_MEANING =
+  "the same image, possibly edited, cropped or re-encoded, or a frame shot moments apart from the same spot";
 
 interface Direction {
   kp: KeypointResult;
@@ -225,7 +231,7 @@ export function decide(
   return {
     method: "none",
     verified: false,
-    reason: `not confirmed as the same image: pHash ${phash}/64, dHash ${dhash}/64; ${summary}; ${failures.join("; ")}`,
+    reason: `not confirmed as a copy: pHash ${phash}/64, dHash ${dhash}/64; ${summary}; ${failures.join("; ")}`,
   };
 }
 

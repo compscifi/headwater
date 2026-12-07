@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, type FineAgreement, type KeypointResult } from "../src/index.ts";
+import { decide, VERIFIED_MEANING, type FineAgreement, type KeypointResult } from "../src/index.ts";
 
 const noKeypoints: KeypointResult = {
   keypointsViral: 0,
@@ -29,7 +29,8 @@ describe("decide: hashes are a prefilter", () => {
   it("verifies a near duplicate whose aligned pixels agree", () => {
     const d = decide(2, 3, noKeypoints, fine(200, 1, 1));
     expect(d).toMatchObject({ verified: true, method: "perceptual_hash" });
-    expect(d.reason).toMatch(/^same image, or a frame shot moments apart from the same spot/);
+    expect(d.reason.startsWith(`${VERIFIED_MEANING}: `)).toBe(true);
+    expect(VERIFIED_MEANING).toMatch(/^the same image, possibly edited/);
   });
 
   it("rejects close hashes when one region of the aligned pixels differs", () => {
