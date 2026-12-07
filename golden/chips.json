@@ -5,7 +5,7 @@
     {
       "id": "pope-puffer-2023",
       "label": "Pope in puffer",
-      "why": "The best-known AI image, first posted in a Midjourney subreddit. From 2023, so it also shows how far back the subnets reach.",
+      "why": "One of the most widely shared AI images, first posted in a Midjourney subreddit. From 2023, so it also tests how far back the subnets reach.",
       "display_label": "X post, Mar 2023",
       "link": "https://twitter.com/private_acct_38/status/1639647708154675200",
       "source": {
@@ -15,14 +15,14 @@
       "provisional": true
     },
     {
-      "id": "disney-world-milton-satire-ai-2024",
-      "label": "Disney after Milton",
-      "why": "AI images first published by a satire site, then shared on X as real hurricane damage. The satire label is the part that fell off.",
-      "display_label": "X post, Oct 2024",
-      "link": "https://x.com/private_acct_45/status/1844338187902255462",
+      "id": "edinburgh-castle-argentine-flags-2026",
+      "label": "Castle flags",
+      "why": "A tourist's 2024 Reddit photo of Edinburgh Castle, edited in 2026 to fly Argentine flags before a match. The unedited Reddit post is the earlier copy.",
+      "display_label": "X post, Jul 2026",
+      "link": "https://x.com/private_acct_48/status/2076987271866171594",
       "source": {
         "outlet": "Lead Stories",
-        "url": "https://leadstories.com/hoax-alert/2024/10/fact-check-images-of-disney-world-destroyed-by-hurricane-milton-are-not-authentic-its-ai-generated.html"
+        "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-edited-photo-shows-edinburgh-castle-displaying-argentine-flags-ahead-of-match-against-england.html"
       },
       "provisional": true
     },
@@ -53,7 +53,7 @@
     {
       "id": "atomic-shadow-nagasaki-2025",
       "label": "Atomic shadow",
-      "why": "A real 1945 photo from Nagasaki, shared as Hiroshima. The earliest copy Headwater can reach is a 2009 blog post; it reports that as the earliest in the searched window, not as the origin.",
+      "why": "A real 1945 photo from Nagasaki, shared as Hiroshima. The earliest known web copy is a 2009 blog post; if Headwater finds it, the receipt calls it the earliest in the searched window, not the origin.",
       "display_label": "X post, Jan 2025",
       "link": "https://x.com/private_acct_46/status/1879095344572866587",
       "source": {
@@ -65,7 +65,7 @@
     {
       "id": "negative-commons-taitung-scale-2026",
       "label": "Dec 6 photo",
-      "why": "A CC0 photo first posted on 6 Dec 2026; the receipt should say no earlier copy was found and list what was searched.",
+      "why": "A CC0 photo uploaded to Wikimedia Commons on 6 Dec 2026; the receipt should say no earlier copy was found and list what was searched.",
       "display_label": "Wikimedia Commons image, Dec 2026",
       "link": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg",
       "posted_at": "2026-12-06T23:46:15Z",
