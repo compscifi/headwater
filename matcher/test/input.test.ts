@@ -3,7 +3,9 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ImageInputError, isPublicAddress, loadBytes, prepareImage, verifyMatch, type Resolver } from "../src/index.ts";
+import { ImageInputError, isPublicAddress, loadBytes, prepareImage, verifyMatch } from "../src/index.ts";
+import type { Resolver } from "../src/fetch.ts";
+import { TEST_HOOKS } from "../src/internal.ts";
 import { ORIGINALS_DIR } from "../scripts/corpus.ts";
 
 let server: Server;
@@ -76,7 +78,8 @@ afterAll(() => {
 });
 
 /** The test server is on loopback, so that one exact address is exempted. */
-const local = { allowAddresses: ["127.0.0.1"] };
+const local = { [TEST_HOOKS]: { allowAddresses: ["127.0.0.1"] } };
+const withHooks = (hooks: { resolve?: Resolver; allowAddresses?: string[] }, extra: { timeoutMs?: number } = {}) => ({ ...extra, [TEST_HOOKS]: hooks });
 
 /** A resolver that answers from a table and records every lookup; it never touches the network. */
 function stubResolver(table: Record<string, string[]>) {
@@ -107,7 +110,7 @@ describe("URL inputs", () => {
 
   it("connects to the address it checked, resolving each host once", async () => {
     const { resolve, calls } = stubResolver({ "images.test": ["127.0.0.1"] });
-    const bytes = await loadBytes(`http://images.test:${port}/photo.jpg`, { ...local, resolve });
+    const bytes = await loadBytes(`http://images.test:${port}/photo.jpg`, withHooks({ allowAddresses: ["127.0.0.1"], resolve }));
     expect(bytes.equals(photo)).toBe(true);
     expect(calls).toEqual(["images.test"]);
   });
@@ -160,7 +163,7 @@ describe("private and reserved hosts", () => {
     "http://240.0.0.1/x.jpg",
     "http://255.255.255.255/x.jpg",
   ])("refuses the literal address in %s without connecting", async (url) => {
-    await expect(loadBytes(url, { resolve: noDns, timeoutMs: 200 })).rejects.toThrow(/private or reserved/);
+    await expect(loadBytes(url, withHooks({ resolve: noDns }, { timeoutMs: 200 }))).rejects.toThrow(/private or reserved/);
   });
 
   it.each([
@@ -173,12 +176,12 @@ describe("private and reserved hosts", () => {
     ["nat64.example", ["64:ff9b::a00:7"]],
   ])("refuses %s when any resolved address is private", async (host, addresses) => {
     const { resolve } = stubResolver({ [host]: addresses });
-    await expect(loadBytes(`http://${host}/x.jpg`, { resolve, timeoutMs: 200 })).rejects.toThrow(/private or reserved/);
+    await expect(loadBytes(`http://${host}/x.jpg`, withHooks({ resolve }, { timeoutMs: 200 }))).rejects.toThrow(/private or reserved/);
   });
 
   it("re-checks every redirect hop", async () => {
     const { resolve, calls } = stubResolver({ "images.test": ["127.0.0.1"], "evil.test": ["10.0.0.7"] });
-    await expect(loadBytes(`http://images.test:${port}/redirect-evil`, { ...local, resolve })).rejects.toThrow(/evil\.test.*10\.0\.0\.7/);
+    await expect(loadBytes(`http://images.test:${port}/redirect-evil`, withHooks({ allowAddresses: ["127.0.0.1"], resolve }))).rejects.toThrow(/evil\.test.*10\.0\.0\.7/);
     expect(calls).toEqual(["images.test", "evil.test"]);
     await expect(loadBytes(`${base}/redirect-mapped`, local)).rejects.toThrow(/::ffff:7f00:1/);
   });
@@ -209,7 +212,21 @@ describe("fetch failures are input errors", () => {
 
   it("wraps a DNS failure", async () => {
     const { resolve } = stubResolver({});
-    await expect(loadBytes("http://nowhere.test/x.jpg", { resolve })).rejects.toThrow(ImageInputError);
+    await expect(loadBytes("http://nowhere.test/x.jpg", withHooks({ resolve }))).rejects.toThrow(ImageInputError);
+  });
+
+  it("puts DNS under the same timeout", async () => {
+    const never: Resolver = () => new Promise(() => {});
+    const start = performance.now();
+    const err = await loadBytes("http://hangs.test/x.jpg", withHooks({ resolve: never }, { timeoutMs: 300 })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ImageInputError);
+    expect((err as Error).message).toMatch(/timed out after 300 ms/);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  it("does not accept the test hooks as plain option fields", async () => {
+    const opts = JSON.parse('{"allowAddresses":["127.0.0.1"],"resolve":null}') as object;
+    await expect(loadBytes(`${base}/photo.jpg`, opts)).rejects.toThrow(/private or reserved address 127\.0\.0\.1/);
   });
 
   it("wraps a TLS failure", async () => {

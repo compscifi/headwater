@@ -5,6 +5,7 @@ import { isIP, type LookupFunction } from "node:net";
 import { isPublicAddress } from "./address.ts";
 import { MATCH_CONFIG } from "./config.ts";
 import { ImageInputError } from "./errors.ts";
+import { TEST_HOOKS } from "./internal.ts";
 
 export interface ResolvedAddress {
   address: string;
@@ -15,10 +16,16 @@ export type Resolver = (hostname: string) => Promise<readonly ResolvedAddress[]>
 
 export interface FetchOptions {
   maxBytes?: number;
+  /** One timeout covering DNS, every hop and the whole body. */
   timeoutMs?: number;
-  /** Hostname resolver. Defaults to the system resolver; tests stub it. */
+  /** Tests only, keyed by a symbol the package does not export. */
+  [TEST_HOOKS]?: FetchTestHooks;
+}
+
+export interface FetchTestHooks {
+  /** Hostname resolver in place of the system one. */
   resolve?: Resolver;
-  /** Exact addresses exempt from the public-address rule. Tests only. */
+  /** Exact addresses exempt from the public-address rule. */
   allowAddresses?: readonly string[];
 }
 
@@ -26,8 +33,8 @@ const systemResolve: Resolver = async (hostname) =>
   (await dnsLookup(hostname, { all: true, verbatim: true })).map((a) => ({ address: a.address, family: a.family === 6 ? 6 : 4 }));
 
 /**
- * GET an image with a byte cap and one timeout covering every hop and the
- * whole body. Each hop resolves its hostname once, refuses it if any
+ * GET an image with a byte cap and one timeout covering DNS, every hop and
+ * the whole body. Each hop resolves its hostname once, refuses it if any
  * resolved address is not public unicast, and connects to the address it
  * checked, so a second DNS answer cannot swap in a private one. Redirects
  * are followed by hand and re-checked the same way. Every failure is an
@@ -58,23 +65,44 @@ export async function fetchImage(start: URL, opts: FetchOptions = {}): Promise<B
   }
 }
 
-async function vetHost(url: URL, opts: FetchOptions): Promise<ResolvedAddress> {
+/** Resolves within the fetch's timeout: a resolver that never answers does not hold the request open. */
+function resolveWithin(resolve: Resolver, host: string, signal: AbortSignal): Promise<readonly ResolvedAddress[]> {
+  signal.throwIfAborted();
+  return new Promise((ok, fail) => {
+    const onAbort = () => fail(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    resolve(host).then(
+      (a) => {
+        signal.removeEventListener("abort", onAbort);
+        ok(a);
+      },
+      (err: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        fail(err);
+      },
+    );
+  });
+}
+
+async function vetHost(url: URL, opts: FetchOptions, signal: AbortSignal): Promise<ResolvedAddress> {
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new ImageInputError(`unsupported protocol ${url.protocol}`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const literal = isIP(host);
   let addresses: readonly ResolvedAddress[];
+  const hooks = opts[TEST_HOOKS];
   if (literal) addresses = [{ address: host, family: literal === 6 ? 6 : 4 }];
   else {
     try {
-      addresses = await (opts.resolve ?? systemResolve)(host);
+      addresses = await resolveWithin(hooks?.resolve ?? systemResolve, host, signal);
     } catch (err) {
+      if (signal.aborted) throw err;
       throw new ImageInputError(`could not resolve ${host}`, { cause: err });
     }
   }
   if (addresses.length === 0) throw new ImageInputError(`could not resolve ${host}`);
-  const allowed = new Set(opts.allowAddresses ?? []);
+  const allowed = new Set(hooks?.allowAddresses ?? []);
   const bad = addresses.find((a) => !allowed.has(a.address) && !isPublicAddress(a.address));
   if (bad) {
     const what = literal ? "it is the" : "it resolves to the";
@@ -84,7 +112,7 @@ async function vetHost(url: URL, opts: FetchOptions): Promise<ResolvedAddress> {
 }
 
 async function requestPinned(url: URL, opts: FetchOptions, signal: AbortSignal): Promise<IncomingMessage> {
-  const pinned = await vetHost(url, opts);
+  const pinned = await vetHost(url, opts, signal);
   const lookup = ((_host, options, callback) => {
     if (options.all) callback(null, [pinned]);
     else callback(null, pinned.address, pinned.family);
