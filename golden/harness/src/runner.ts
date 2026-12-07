@@ -56,9 +56,13 @@ export async function runGolden(o: RunOptions): Promise<RunReport> {
   const cases = selectCases(o.set, { split, heldoutFinal: o.heldoutFinal, only: o.only, splitter });
   // Read before anything runs: a missing ledger must stop the run, not the report after it.
   readLedger(o.ledgerPath);
-  if (split === "heldout") {
+  // A tuning run checks the pre-registration too, when there is one: a changed salt would otherwise
+  // put held-out cases in the tuning split before the held-out run could refuse.
+  if (split === "heldout" || o.prereg) {
     const problems = preregistrationProblems(o.set, o.prereg);
-    if (problems.length) throw new Error(`held-out run refused:\n- ${problems.join("\n- ")}`);
+    if (problems.length) throw new Error(`${split} run refused:\n- ${problems.join("\n- ")}`);
+  }
+  if (split === "heldout") {
     const dirty = o.dirtyPaths();
     if (dirty.length) {
       throw new Error(`held-out run refused: the tree has uncommitted changes, so the commit in the ledger would not describe what ran:\n${dirty.slice(0, 10).join("\n")}`);

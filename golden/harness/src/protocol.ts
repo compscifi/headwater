@@ -25,6 +25,9 @@ export function selectCases(set: GoldenSet, opts: PlanOptions = {}): GoldenCase[
   if (split === "heldout" && opts.heldoutFinal !== true) {
     throw new Error("running held-out cases needs both --split heldout and --heldout-final; each such run is recorded in the ledger");
   }
+  if (split === "heldout" && opts.only) {
+    throw new Error("--only cannot be used with --heldout-final: a partial held-out run would still use up those cases and could become the counted run. Smoke-test on the tuning split");
+  }
   if (opts.heldoutFinal === true && split !== "heldout") throw new Error("--heldout-final only goes with --split heldout");
   const inSplit = set.cases.filter((c) => splitter(c) === split);
   if (!opts.only) return inSplit;
@@ -159,13 +162,16 @@ export function loadPreregistration(path: string): Preregistration | null {
 }
 
 /**
- * The split rule in force. Without a pre-registration it is the hash rule. With one, a case id the
- * pre-registration never listed is held out: a case added later was never tuned on.
+ * The split rule in force. Without a pre-registration it is the hash rule. With one, the registered list wins
+ * over the hash: an id in `heldout_ids` is held out even if a changed salt would now hash it to tuning, and an
+ * id the pre-registration never listed is held out because it was added later and never tuned on. Only an id
+ * registered as a case and not as held out falls back to the hash.
  */
 export function splitterFor(prereg: Preregistration | null): SplitFn {
   if (!prereg) return splitOf;
+  const heldout = new Set(prereg.heldout_ids);
   const known = new Set(prereg.case_ids);
-  return (c) => (known.has(c.id) ? splitOf(c) : "heldout");
+  return (c) => (heldout.has(c.id) || !known.has(c.id) || c.added_after_first_live_run === true ? "heldout" : splitOf(c));
 }
 
 /** Reasons a held-out run must not start. Empty when the held-out list still contains every pre-registered id. */

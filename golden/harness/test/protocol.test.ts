@@ -106,6 +106,12 @@ describe("selection and the held-out guard", () => {
     expect(held.every((c) => splitOf(c) === "heldout")).toBe(true);
   });
 
+  it("refuses --only together with --heldout-final, so a smoke test cannot become the counted run", () => {
+    const id = set.cases.find((c) => splitOf(c) === "heldout")?.id ?? "";
+    expect(() => selectCases(set, { split: "heldout", heldoutFinal: true, only: [id] })).toThrow(/--only cannot be used with --heldout-final/);
+    expect(() => selectCases(set, { split: "heldout", only: [id] })).toThrow(/--heldout-final/);
+  });
+
   it("refuses --only on a held-out id in a tuning run instead of skipping it", () => {
     const held = set.cases.find((c) => splitOf(c) === "heldout");
     expect(() => selectCases(set, { only: [held?.id ?? ""] })).toThrow(/not in the tuning split/);
@@ -146,7 +152,6 @@ describe("ledger, pre-registration and the run guards", () => {
     let seenAtFirstCase: unknown[] | null = null;
     const base = opts(dir, {
       ...held,
-      only: [heldId()],
       createTrace: async () => async () => {
         seenAtFirstCase ??= readLedger(base.ledgerPath).entries;
         throw new Error("aborted mid-run");
@@ -161,11 +166,11 @@ describe("ledger, pre-registration and the run guards", () => {
       git_sha: "abc123",
       dirty: false,
       golden_set_sha256: sha256(rawText),
-      case_ids: [heldId()],
+      case_ids: set.cases.filter((c) => splitOf(c) === "heldout").map((c) => c.id),
       mode: "rehearsal",
       tolerance_days: 7,
       timeout_ms: 5000,
-      only: [heldId()],
+      only: null,
     });
     expect(Date.parse(entry?.started_at ?? "")).not.toBeNaN();
     expect(readFileSync(join(dir, "out", `${report.run_id}.md`), "utf8")).toMatch(/Held-out ledger: 1 held-out run /);
@@ -173,7 +178,7 @@ describe("ledger, pre-registration and the run guards", () => {
 
   it("marks a live held-out run live and records it as the first live run", async () => {
     const dir = tmp();
-    const base = opts(dir, { ...held, only: [heldId()], live: true });
+    const base = opts(dir, { ...held, live: true });
     const report = await runGolden(base);
     const ledger = readLedger(base.ledgerPath);
     expect(ledger.entries[0]).toMatchObject({ mode: "live" });
@@ -183,7 +188,7 @@ describe("ledger, pre-registration and the run guards", () => {
 
   it("labels the second live held-out run a repeat, above the rates", async () => {
     const dir = tmp();
-    const base = opts(dir, { ...held, only: [heldId()], live: true });
+    const base = opts(dir, { ...held, live: true });
     const first = await runGolden(base);
     await new Promise((r) => setTimeout(r, 1100)); // run ids are per second
     const second = await runGolden(base);
@@ -198,7 +203,7 @@ describe("ledger, pre-registration and the run guards", () => {
 
   it("never truncates: a second run appends and the first entry is unchanged", async () => {
     const dir = tmp();
-    const base = opts(dir, { ...held, only: [heldId()] });
+    const base = opts(dir, { ...held });
     const first = await runGolden(base);
     const after1 = readFileSync(base.ledgerPath, "utf8");
     await new Promise((r) => setTimeout(r, 1100));
@@ -281,9 +286,39 @@ describe("ledger, pre-registration and the run guards", () => {
     expect(preregistrationProblems(set, p)).toEqual([]);
   });
 
+  it("refuses a held-out run with --only before anything is written", async () => {
+    const dir = tmp();
+    const base = opts(dir, { ...held, only: [heldId()] });
+    await expect(runGolden(base)).rejects.toThrow(/--only cannot be used/);
+    expect(readLedger(base.ledgerPath).entries).toEqual([]);
+  });
+
+  it("keeps a pre-registered held-out id held out after a salt change, and refuses even a tuning run", async () => {
+    const p = prereg();
+    const registered = p.heldout_ids[0] ?? "";
+    // A salt that would hash this id into tuning: the registered list must still win.
+    const splitter = splitterFor({ ...p, salt: "other-salt:" });
+    expect(splitter({ id: registered })).toBe("heldout");
+    expect(splitter({ id: "a-brand-new-case-id" })).toBe("heldout");
+    const tuningId = p.case_ids.find((id) => !p.heldout_ids.includes(id)) ?? "";
+    expect(splitter({ id: tuningId })).toBe(splitOf({ id: tuningId }));
+    const dir = tmp();
+    const base = opts(dir, { prereg: { ...p, salt: "other-salt:" } });
+    let ran = false;
+    await expect(runGolden({ ...base, createTrace: async () => async () => ((ran = true), fixture) })).rejects.toThrow(/tuning run refused[\s\S]*salt changed/);
+    expect(ran).toBe(false);
+  });
+
+  it("checks the pre-registration on a tuning run too, and lets a tuning run pass without one", async () => {
+    const dir = tmp();
+    const pruned = { ...set, cases: set.cases.filter((c) => c.id !== prereg().heldout_ids[0]) };
+    await expect(runGolden({ ...opts(dir), set: pruned })).rejects.toThrow(/gone from the set/);
+    await expect(runGolden(opts(tmp(), { prereg: null }))).resolves.toBeTruthy();
+  });
+
   it("refuses a held-out run on a dirty tree and records nothing", async () => {
     const dir = tmp();
-    const base = opts(dir, { ...held, only: [heldId()], dirtyPaths: () => [" M core/src/score.ts"] });
+    const base = opts(dir, { ...held, dirtyPaths: () => [" M core/src/score.ts"] });
     await expect(runGolden(base)).rejects.toThrow(/uncommitted changes[\s\S]*core\/src\/score\.ts/);
     expect(readLedger(base.ledgerPath).entries).toEqual([]);
   });
@@ -303,7 +338,7 @@ describe("rescore", () => {
     const prereg = makePreregistration(set, Buffer.from(rawText), new Date());
     const base = {
       set, goldenSetPath: GOLDEN_SET_PATH, maxTolerance: 7, timeoutMs: 5000, outDir, ledgerPath, prereg, dirtyPaths: () => [] as string[],
-      live: true, gitSha: () => "sha1", log: () => {}, split: "heldout" as const, heldoutFinal: true, only: [target.id],
+      live: true, gitSha: () => "sha1", log: () => {}, split: "heldout" as const, heldoutFinal: true,
       createTrace: async () => async () => verdictReceipt,
     };
     const run = await runGolden(base);
@@ -425,6 +460,7 @@ describe("confusion summary", () => {
     category: "recycled_old_photo",
     kind: "exact",
     input_kind: "post_url",
+    media_type: "image",
     status: outcome === "error" ? "error" : "done",
     score:
       outcome === "error"
