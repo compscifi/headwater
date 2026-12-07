@@ -2,13 +2,15 @@
 
 Public, already-debunked cases with a known earliest copy, used to measure how often Headwater's trace actually reaches it. The harness in `harness/` runs the real pipeline on each case and records the result. Nothing here is a mock: when the pipeline is not wired up, the harness refuses to run, and `--dry-run` only validates the set and prints the plan.
 
+**Status: the harness is ready; the hit rate is not yet measured.** A counted run needs the Desearch, Macrocosmos and Chutes keys, and none has been funded, so no live run has been made. No figure from a fixture rehearsal is a result, and none is quoted anywhere.
+
 | File | What it is |
 | --- | --- |
 | `golden-set.json` | 16 fact-checked cases and 2 negative proxies |
 | `schema.json` | JSON Schema for the set, generated from `harness/src/schema.ts` (`npm run emit-schema`) |
-| `chips.json` | 5 demo chips. The web app reads this file (`golden/chips.json`) and keeps no list of its own. All are provisional until they hit in a live run. Each chip's `link` stays on the server and is never shown; the app shows `label` and `display_label`. |
+| `chips.json` | 5 demo chips, all provisional until they hit in a live run. The web app must read this file and keep no list of its own; wiring it is a separate PR, and today `web/` still holds its own placeholder chips. "Chip links are server-only" below is the requirement for that PR. |
 | `harness/` | The runner, scoring, source re-verification and tests |
-| `results/` | One `<run_id>.json` and `<run_id>.md` per run, and the raw subnet responses under `<run_id>/raw/` |
+| `results/` | One `<run_id>.json` and `<run_id>.md` per run, each case's result under `<run_id>/cases/` as soon as it finishes, and the raw subnet responses under `<run_id>/raw/` |
 
 No media is stored in the repo. Cases link to the posts and archives that hold the images.
 
@@ -57,7 +59,11 @@ Four cases have their known origin on a platform Headwater does not search: Face
 
 ## The negative case
 
-The plan calls for a fresh photo we take and post ourselves. Posting anything publicly is a human decision, so it has not been done. Until then, two CC0 "own work" photos uploaded to Wikimedia Commons on 6 Dec 2026 stand in for it. Their upload time and file hash come from the Commons API. Caveats:
+The plan calls for a fresh photo we take and post ourselves. Posting anything publicly is a human decision, so it has not been done. Until then, two CC0 "own work" photos uploaded to Wikimedia Commons on 6 Dec 2026 stand in for it. Their upload time and file hash come from the Commons API.
+
+Each proxy's `trace_input` carries its upload time as `posted_at`, and the harness passes it to core with the image URL, so core compares copies against the upload rather than the time of the run. Without it, any mirror posted after the upload but before the run would count as "earlier" and could be shown as the earliest copy. This leaks no answer: the person who posted a photo knows when they posted it, and the scored question (is there a confirmed copy older than that?) is untouched. The schema allows `posted_at` only on a negative proxy and only equal to its `scoring.input_date`. The "Dec 6 photo" chip carries the same `posted_at`, for the server route to pass with the link.
+
+Caveats:
 
 - The photographer may have posted the same photo elsewhere first, and Commons mirrors appear quickly. We checked neither.
 - The Clipper card is a mass-produced object, so other people's photos of the same card probably exist on Reddit and X. That is deliberate. A pass means the local matcher rejected look-alikes rather than "matching" them.
@@ -70,22 +76,25 @@ For each case the harness passes only `trace_input` (a post URL, image URL or te
   - The receipt's headwater row is a `result` that carries a `call_id` and a `raw_response_url`.
   - Its copy is in `copies[]` as a `result` with `match.verified === true` and `match.method` of `perceptual_hash` or `orb_ransac`, the local image matcher's two confirming methods. `none` is a matcher rejection; `text_exact` confirms only a text input.
   - The copy is older than the input and dated no earlier than the known earliest copy.
-  - It is no later than the end of the known earliest day plus a tolerance (`--tolerance-days`, default 7), and never more than halfway from the known earliest copy to the input. So a hit is always closer to the origin than to the viral post.
+  - It is no later than the end of the known earliest day plus a tolerance (`--tolerance-days`, default 7), and never more than halfway from the known earliest copy to the input. So a hit is always closer to the origin than to the viral post. For a day-precision target, halfway is measured from the end of that day when the input is on a later day, so a correct copy posted late on the target day (UTC) still hits; when the input is on the target day itself, it is measured from the start of the day.
 
   An unverified headwater is a miss. Errors and timeouts count as misses.
 - **Unchecked copies.** A copy the matcher never answered for (`state: "not_checked"`, `match.method: "not_compared"`: unreadable image, per-candidate limit, verify deadline, cancel) is unscored: never a rejection, never a match. Each case records how many copies were compared, verified and not compared, and a miss says when unchecked copies may hide an earlier one. A positive case whose headwater could not be checked is still a miss, so leaving cases unchecked never raises the hit rate.
 - **Review.** A verified copy older than the known earliest is scored `review`. It is listed in the summary and left out of every rate until a human checks it. Once a human confirms it, its URL goes in the case's `scoring.confirmed_older_copies`, and from then on finding it counts as a hit.
-- **Live only.** A hit rate is published only when every receipt in the run is live: `mode: "live"`, `fixture: false`, no call replayed from a fixture, and at least one live call. A `local` receipt (no subnet call at all, for example a trace cancelled before its first call), a `fixture` or a `mixed` one makes the run a "rehearsal": it reports a `rehearsal_hit_rate`, its `hit_rate` is empty, and `not_live` names the receipts that caused it.
+- **Live only.** Rates are computed only when every receipt in the run is live: `mode: "live"`, `fixture: false`, no call replayed from a fixture, and at least one live call. A `local` receipt (no subnet call at all, for example a trace cancelled before its first call), a `fixture` or a `mixed` one makes the run a "rehearsal": it computes no rate of any kind (`rates` is null and the report says "Hit rate: not computed (rehearsal)"), its per-case outcome table is a pipeline check only, and `not_live` names the receipts that caused it.
 - **Breakdowns.** Hit rate per category and per scoring kind. "Label lost" and "recycled real photo" are the two failure modes the product has to show.
 - **Time gap.** Days from the known earliest copy to the copy found (negative means older), and days from the copy found back to the input.
-- **Honest negatives.** A `nothing_earlier` case passes only when the headwater row is `none_found` and every copy was compared. A `not_checked` row, or any copy left `not_compared`, scores as inconclusive and counts against the pass rate.
-  - For malibu, the known origin is a Facebook post. A verified X, Reddit or web copy dated between that post and the input would be a correct find, so it scores `review`.
+- **Honest negatives.** A `nothing_earlier` case is scored on the receipt's copies, not on whether it has a headwater row:
+  - **fail:** a copy the matcher confirmed is dated before the input, or the headwater row names an earlier copy the matcher did not confirm.
+  - **inconclusive:** no such copy, but the headwater row is `not_checked`, or a copy dated before the input was left `not_compared`. Inconclusive counts against the pass rate.
+  - **pass:** anything else, including a receipt whose only matches are later mirrors of the input. The reason says "only later copies found".
+  - For malibu, the known origin is a Facebook post. A confirmed X, Reddit or web copy dated between that post and the input would be a correct find, so it scores `review`.
 - **Not covered.** When the known origin is on a platform Headwater does not search, the harness checks that `searched.not_covered` names it.
 - **Drift.** The drift row's state and label are stored per case for review. Drift is not scored yet.
 - **Not scored.** `origin_unknown` cases (gaza and hollywood) and text-input cases (salvador and iran) are run and recorded, but left out of the hit rate. A text input gives the matcher no image to confirm.
 - **Receipt.** The full receipt is stored per case. Every row carries `{platform, subnet, netuid, call_id, raw_response_url}`, and the raw responses are written under `results/<run_id>/raw/`.
 - **Cost per receipt.** Reported cost counts only live calls whose `cost_source` is `x_desearch_cost_usd_header` or `body_cost_usd`: the cost the subnet itself reported. List-price estimates are totalled separately and never added to it. A `fixture` cost (core's `cost.fixture_usd`) is never counted. Live calls with no cost are counted, not estimated.
-- **Timeouts.** The case timeout (`--timeout-ms`) reaches core as `signal`, so calls in flight stop and nothing new is sent. Core returns a partial receipt, which is kept (its calls were paid for and count toward cost), but the case is an error. If no receipt arrives 10 s after the timeout, the harness stops waiting and records that too.
+- **Timeouts.** The case timeout (`--timeout-ms`) reaches core as `signal`, so calls in flight stop and nothing new is sent. Core returns a partial receipt, which is kept (its calls were paid for and count toward cost), but the case is an error. If no receipt arrives 10 s after the timeout, the harness stops waiting and records that too; that backstop is an ordinary timer, so it keeps the process alive even when a stuck trace has nothing else pending. Each case's result is written to disk as soon as it finishes.
 - **Latency.** Harness wall-clock time per receipt (p50, p95 and max), plus core's `timings.total_ms` and the p95 of each step, so the 45 s p95 target can be traced to a step.
 
 ## Running it
@@ -123,3 +132,4 @@ Private individuals in this set (the accounts that posted copies, and two Facebo
 - Fact checks establish the earliest copy they found, not necessarily the true first upload. Several scoring targets are upper bounds for that reason.
 - Text-input cases should switch to an image input once a public copy is confirmed; until then they are recorded, not scored.
 - The set is 16 cases. The plan's ~60-artifact set, including our own transformed copies (crops, borders, screenshots), is still to build.
+- TODO: add a fixed-camera case. We need a fact-checked image where frames from the same fixed camera (a webcam, a traffic or weather camera, a CCTV still), taken hours or days apart, are the point of the check. The keypoint matcher may confirm two different frames from the same camera as the same image, because the static background dominates. No such case is in the set yet, so this failure mode is not measured.
