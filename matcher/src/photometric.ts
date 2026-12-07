@@ -92,6 +92,25 @@ export function photoBlocks(img: GrayImage): BlockMap {
   return map;
 }
 
+/** Bounding box [x0, y0, x1, y1] of the image's photo blocks, in working-image pixels, or null when it has none. */
+export function photoBounds(img: GrayImage): [number, number, number, number] | null {
+  const m = photoBlocks(img);
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let by = 0; by < m.rows; by++) {
+    for (let bx = 0; bx < m.cols; bx++) {
+      if (!m.photo[by * m.cols + bx]) continue;
+      x0 = Math.min(x0, bx * m.block);
+      y0 = Math.min(y0, by * m.block);
+      x1 = Math.max(x1, (bx + 1) * m.block);
+      y1 = Math.max(y1, (by + 1) * m.block);
+    }
+  }
+  return x1 > x0 ? [x0, y0, x1, y1] : null;
+}
+
 const isPhoto = (m: BlockMap, x: number, y: number) => {
   const bx = Math.floor(x / m.block);
   const by = Math.floor(y / m.block);

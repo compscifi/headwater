@@ -145,6 +145,15 @@ export const MATCH_CONFIG = {
     minAgreement: 0.55,
     /** Minimum photo cells the photometric check could compare. Measured: true copies compare 9 or more. */
     minCellsCompared: 6,
+    /**
+     * When both directions pass on keypoints, the inliers' bounding box must
+     * cover at least this share of one image's photo region (the bounding
+     * box of its photo blocks). Measured on in-sample composites (a crop of
+     * one photo, 12 to 40% of it, pasted over 15 to 42% of another): 0.40 at
+     * most; the weakest true copy 0.47 (a night photo in a short screenshot
+     * slot), crops, stickers and insets 0.64 or more.
+     */
+    minPhotoSpread: 0.45,
     /** Homography sanity: isotropic scale sqrt(|det A|) within these bounds. */
     minScale: 0.1,
     maxScale: 10,

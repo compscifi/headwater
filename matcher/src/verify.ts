@@ -123,7 +123,7 @@ async function compareDetailed(a: PreparedImage, b: PreparedImage, decodeMs: num
   const dhash = hammingDistance(a.dhash, b.dhash);
   const forward = await judge(a, fa, b, fb, phash, dhash);
   const reverse = await judge(b, fb, a, fa, phash, dhash);
-  const { method, verified, reason } = combine(forward, reverse);
+  const { method, verified, reason } = combine(forward, reverse, phash, dhash);
   // Ties break on the ratio so the reported numbers do not depend on argument order.
   const fk = forward.kp;
   const rk = reverse.kp;
@@ -157,12 +157,30 @@ async function compareDetailed(a: PreparedImage, b: PreparedImage, decodeMs: num
 
 /**
  * Symmetric by construction: the pair is judged with each image as the
- * viral one, and it is verified only when both directions pass.
+ * viral one, and it is verified only when both directions pass. When both
+ * pass on the keypoint rule, the matched region must also span most of at
+ * least one image's photo: a crop of one photo pasted into another agrees
+ * wherever the two overlap, but the overlap is a minority of both.
  */
-function combine(forward: Direction, reverse: Direction): Pick<MatchEvidence, "method" | "verified" | "reason"> {
+function combine(forward: Direction, reverse: Direction, phash: number, dhash: number): Pick<MatchEvidence, "method" | "verified" | "reason"> {
   const f = forward.decision;
   const r = reverse.decision;
   if (f.verified && r.verified) {
+    if (onKeypointRule(forward) && onKeypointRule(reverse)) {
+      const spreadA = Math.max(forward.kp.photoSpreadViral, reverse.kp.photoSpreadCandidate);
+      const spreadB = Math.max(forward.kp.photoSpreadCandidate, reverse.kp.photoSpreadViral);
+      const min = MATCH_CONFIG.decision.minPhotoSpread;
+      if (Math.max(spreadA, spreadB) < min) {
+        return {
+          method: "none",
+          verified: false,
+          reason:
+            `not confirmed as a copy: pHash ${phash}/64, dHash ${dhash}/64; ${keypointSummary(forward.kp)}; ` +
+            `the matched region spans ${pct(spreadA)} and ${pct(spreadB)} of the two photos, need ${pct(min)} of one ` +
+            "(a crop pasted into another photo looks like this)",
+        };
+      }
+    }
     const method = f.method === r.method ? f.method : "orb_ransac";
     const shown = f.method === method ? f : r;
     return { method, verified: true, reason: shown.reason };
@@ -170,6 +188,13 @@ function combine(forward: Direction, reverse: Direction): Pick<MatchEvidence, "m
   if (!f.verified) return { method: "none", verified: false, reason: f.reason };
   return { method: "none", verified: false, reason: `${r.reason} (with the two images swapped)` };
 }
+
+/** Verified by the main keypoint rule, not by the near-duplicate or low-texture checks. */
+function onKeypointRule(d: Direction): boolean {
+  return d.decision.verified && d.decision.method === "orb_ransac" && keypointFailures(d.kp).length === 0;
+}
+
+const keypointSummary = (kp: KeypointResult) => `${kp.inliers} RANSAC inliers of ${kp.goodMatches} matches (${pct(kp.inlierRatio)})`;
 
 export function decide(
   phash: number,
@@ -194,7 +219,7 @@ export function decide(
         `aligned pixels agree in ${fine.cellsCompared - fine.cellsDisagreeing}/${fine.cellsCompared} fine cells`,
     };
   }
-  const summary = `${kp.inliers} RANSAC inliers of ${kp.goodMatches} matches (${pct(kp.inlierRatio)})`;
+  const summary = keypointSummary(kp);
   const failures = keypointFailures(kp);
   const ph = kp.photometric;
   if (failures.length === 0) {

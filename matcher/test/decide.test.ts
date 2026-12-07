@@ -9,6 +9,8 @@ const noKeypoints: KeypointResult = {
   inlierRatio: 0,
   spreadViral: 0,
   spreadCandidate: 0,
+  photoSpreadViral: 0,
+  photoSpreadCandidate: 0,
   homography: null,
   geometryProblem: "too few keypoints",
   photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0, cellPx: 0 },

@@ -1,7 +1,7 @@
 import { MATCH_CONFIG } from "./config.ts";
 import type { GrayImage } from "./image.ts";
 import { loadOpenCv, type CvKeyPoint, type CvMat, type CvVector } from "./opencv.ts";
-import { photometricAgreement, type Agreement } from "./photometric.ts";
+import { photoBounds, photometricAgreement, type Agreement } from "./photometric.ts";
 
 export interface KeypointResult {
   keypointsViral: number;
@@ -14,6 +14,9 @@ export interface KeypointResult {
   /** Bounding-box area of the inliers as a fraction of each image. */
   spreadViral: number;
   spreadCandidate: number;
+  /** Share of each image's photo region (bounding box of its photo blocks) that the inliers' bounding box covers. */
+  photoSpreadViral: number;
+  photoSpreadCandidate: number;
   /** Row-major 3x3 homography mapping viral to candidate, or null. */
   homography: number[] | null;
   /** Why the homography is not plausible, or null when it is. */
@@ -124,6 +127,8 @@ export async function matchFeatures(
       inlierRatio: 0,
       spreadViral: 0,
       spreadCandidate: 0,
+      photoSpreadViral: 0,
+      photoSpreadCandidate: 0,
       homography: null,
       geometryProblem: "too few keypoints",
       photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0, cellPx: 0 },
@@ -178,6 +183,8 @@ export async function matchFeatures(
       inlierRatio: inliers / goodMatches,
       spreadViral: bboxFraction(inA, viral),
       spreadCandidate: bboxFraction(inB, candidate),
+      photoSpreadViral: photoSpread(inA, viral),
+      photoSpreadCandidate: photoSpread(inB, candidate),
       homography,
       geometryProblem,
       photometric: geometryProblem ? base.photometric : photometricAgreement(viral, candidate, homography),
@@ -218,19 +225,39 @@ function bucketKeypoints(detected: CvVector<CvKeyPoint>, img: GrayImage): CvKeyP
   return kept.concat(rest.slice(0, nFeatures - kept.length));
 }
 
+function bbox(xy: number[]): [number, number, number, number] {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < xy.length; i += 2) {
+    x0 = Math.min(x0, xy[i]!);
+    x1 = Math.max(x1, xy[i]!);
+    y0 = Math.min(y0, xy[i + 1]!);
+    y1 = Math.max(y1, xy[i + 1]!);
+  }
+  return [x0, y0, x1, y1];
+}
+
 function bboxFraction(xy: number[], img: GrayImage): number {
   if (xy.length < 4) return 0;
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (let i = 0; i < xy.length; i += 2) {
-    minX = Math.min(minX, xy[i]!);
-    maxX = Math.max(maxX, xy[i]!);
-    minY = Math.min(minY, xy[i + 1]!);
-    maxY = Math.max(maxY, xy[i + 1]!);
-  }
-  return ((maxX - minX) * (maxY - minY)) / (img.width * img.height);
+  const [x0, y0, x1, y1] = bbox(xy);
+  return ((x1 - x0) * (y1 - y0)) / (img.width * img.height);
+}
+
+/**
+ * How much of the image's photo region the inliers span. A crop pasted
+ * into another photo is matched only over the crop, so its inliers span a
+ * small part of both images' photo; a copy's inliers span most of at least one.
+ */
+function photoSpread(xy: number[], img: GrayImage): number {
+  const region = photoBounds(img);
+  if (xy.length < 4 || !region) return 0;
+  const [x0, y0, x1, y1] = bbox(xy);
+  const [px0, py0, px1, py1] = region;
+  const w = Math.max(0, Math.min(x1, px1) - Math.max(x0, px0));
+  const h = Math.max(0, Math.min(y1, py1) - Math.max(y0, py0));
+  return (w * h) / ((px1 - px0) * (py1 - py0));
 }
 
 /**
