@@ -23,7 +23,8 @@ describe("GET /api/health", () => {
     expect(body).toMatchObject({
       ok: true,
       version: "dev",
-      pipeline: "not connected",
+      pipeline: "sample replay",
+      mode: "sample",
       subnets: {
         desearch: { configured: false },
         dataUniverse: { configured: false },
@@ -47,6 +48,7 @@ describe("GET /api/health", () => {
 
     const body = JSON.parse(text);
     expect(body.version).toBe("0123abc");
+    expect(body.mode).toBe("sample");
     expect(body.subnets).toEqual({
       desearch: { configured: true },
       dataUniverse: { configured: false },

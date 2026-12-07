@@ -1,0 +1,52 @@
+{
+  "_fixture_source": "hand-written from https://docs.macrocosmos.ai/subnets/subnet-13-data-universe/readme/gravity.md (OnDemandData) and macrocosm-os/data-universe vali_utils/on_demand/output_models.py, not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "keywords": [
+          "r/all",
+          "lightning",
+          "eiffel",
+          "tower"
+        ],
+        "start_date": "2026-05-24T14:05:00Z"
+      },
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": [
+          {
+            "uri": "https://www.reddit.com/r/pics/comments/1abcde0/",
+            "datetime": "2026-08-10T21:10:00+00:00",
+            "source": "reddit",
+            "label": "r/pics",
+            "id": "t3_1abcde0",
+            "url": "https://www.reddit.com/r/pics/comments/1abcde0/",
+            "username": "example_redditor",
+            "communityName": "r/pics",
+            "body": "",
+            "title": "Lightning striking the Eiffel Tower, 1902 (scan of a printed page)",
+            "createdAt": "2026-08-10T21:10:00+00:00",
+            "dataType": "post",
+            "media": [
+              "https://i.redd.it/FIXTURE-eiffel-scan-c.jpg"
+            ],
+            "is_nsfw": false,
+            "score": 1400,
+            "upvote_ratio": 0.93
+          }
+        ],
+        "meta": {}
+      }
+    },
+    {
+      "match": {},
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": [],
+        "meta": {}
+      }
+    }
+  ]
+}

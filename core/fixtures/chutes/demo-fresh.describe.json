@@ -1,0 +1,32 @@
+{
+  "_fixture_source": "hand-written from https://chutes.ai/app/chute/chutes-qwen-qwen3-8-27b-tee/llms.txt (OpenAI-compatible chat completions), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "kind": "describe"
+      },
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-fixture",
+        "object": "chat.completion",
+        "created": 1796600000,
+        "model": "Qwen/Qwen3.8-27B-TEE",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"ocr_text\":\"\",\"scene\":\"A white lighthouse tower on a rocky point beside the sea, under a clear evening sky.\",\"entities\":[\"lighthouse\"],\"queries\":[[\"white\",\"lighthouse\",\"rocks\"],[\"lighthouse\",\"point\",\"evening\"],[\"coastal\",\"lighthouse\",\"sea\"]]}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 2380,
+          "completion_tokens": 150,
+          "total_tokens": 2530
+        }
+      }
+    }
+  ]
+}

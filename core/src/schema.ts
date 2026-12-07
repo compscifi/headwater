@@ -151,6 +151,8 @@ export const Copy = z
     posted_at: IsoTime,
     caption: z.string(),
     media_url: z.string().nullable(),
+    /** Set when the image is one we made ourselves for a sample receipt: what it is, in one sentence. */
+    image_note: z.string().nullable().default(null),
     match: MatchEvidence,
   })
   .superRefine(checkRow);
@@ -261,7 +263,12 @@ export const SearchedSource = z.object({
 export const Searched = z.object({
   sources: z.array(SearchedSource),
   windows: z.array(z.object({ label: z.string(), start: IsoTime, end: IsoTime })),
+  /** Every query Chutes wrote. */
   queries: z.array(z.string()),
+  /** The subset that left in at least one request (Data Universe gets the first query's first three words). */
+  queries_sent: z.array(z.string()),
+  /** Queries Chutes wrote that no request carried, and why. */
+  queries_unsent: z.array(z.object({ query: z.string(), reason: z.enum(["per_window_limit", "deadline", "no_adapter"]) })),
   not_covered: z.array(z.string()),
   candidates: z.object({
     found: z.number().int(),

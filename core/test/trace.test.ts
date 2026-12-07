@@ -178,6 +178,17 @@ describe("honest negatives and fallbacks", () => {
     });
     expect(receipt.searched.windows.map((w) => w.label)).toEqual(["1d", "7d", "30d", "180d", "365d"]);
     expect(receipt.searched.queries).toEqual(["fog reservoir trail", "misty reservoir morning", "foggy lake trail"]);
+    expect(receipt.searched.queries_sent).toEqual(["fog reservoir trail", "misty reservoir morning"]);
+    const requests = JSON.stringify(receipt.calls.filter((c) => c.subnet === "desearch" || c.subnet === "data_universe").map((c) => c.request));
+    for (const q of receipt.searched.queries_sent) expect(requests.replaceAll("+", " ").replaceAll("%20", " ")).toContain(q);
+    expect(requests.replaceAll("+", " ")).not.toContain("foggy lake trail");
+    expect(receipt.searched.queries_unsent).toEqual([{ query: "foggy lake trail", reason: "per_window_limit" }]);
+    const duKeywords = receipt.calls
+      .filter((c) => c.subnet === "data_universe")
+      .map((c) => (c.request.body as { keywords?: string[] } | null)?.keywords)
+      .filter((k): k is string[] => Array.isArray(k));
+    expect(duKeywords.length).toBeGreaterThan(0);
+    for (const k of duKeywords) expect(k.filter((w) => !w.startsWith("r/")).join(" ")).toBe(receipt.searched.queries[0]);
     expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
     const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
     expect(bySource["desearch/x"]).toMatchObject({ calls: 10, failed_calls: 0, state: "result" });
@@ -187,6 +198,20 @@ describe("honest negatives and fallbacks", () => {
     // The upload row links its local record, which holds the hash, not the image.
     const local = receipt.calls.find((c) => c.call_id === receipt.viral_post.call_id);
     expect(local?.mode).toBe("local");
+  });
+
+  it("no Desearch: the queries only it would have sent are recorded as unsent for that reason", async () => {
+    const bytes = new TextEncoder().encode("pretend jpeg bytes for a photo we took ourselves");
+    const { receipt } = await run(
+      { kind: "image_upload", bytes, mime: "image/jpeg", filename: "fog.jpg", caption: "Morning fog over the reservoir trail, taken on my walk today" },
+      { ...scenarioAdapters({ du: "fresh-photo", chutes: "fresh-photo" }), desearch: null },
+      "fresh-photo",
+    );
+    expect(receipt.searched.queries_sent).toEqual(["fog reservoir trail"]);
+    expect(receipt.searched.queries_unsent).toEqual([
+      { query: "misty reservoir morning", reason: "no_adapter" },
+      { query: "foggy lake trail", reason: "no_adapter" },
+    ]);
   });
 
   it("Chutes down: queries come from caption keywords, drift is skipped, and the receipt says so", async () => {
@@ -582,6 +607,54 @@ describe("candidate images reach the matcher only as bytes downloaded through co
     expect(downloaded).toEqual(["https://images.example/a.jpg"]);
     expect(handed).toEqual([new Uint8Array([9, 9, 9])]);
     expect(receipt.copies[0]).toMatchObject({ state: "result", media_url: "https://images.example/a.jpg", match: { verified: false } });
+  });
+});
+
+describe("a refused image URL is never forwarded to Chutes", () => {
+  const refusedFetch = (url: string, signal: AbortSignal) => httpFetchImage(url, signal);
+  const seenByChutes = (store: MemoryRawStore) =>
+    JSON.stringify([...store.docs.values()].filter((d) => d.subnet === "chutes").map((d) => d.request));
+
+  it("an image link on a private address: describe reads the caption only and the URL appears in no Chutes request", async () => {
+    const { receipt, rawStore } = await run(
+      { kind: "image_url", url: "http://localhost./private/viral.jpg", caption: "Lightning on the Eiffel Tower tonight", posted_at: "2026-11-20T14:05:00Z" },
+      scenarioAdapters({ chutes: "demo-eiffel", desearch: "demo-eiffel", du: "demo-eiffel" }),
+      "recycled-photo",
+      { fetchImage: refusedFetch },
+    );
+    expect(seenByChutes(rawStore)).not.toContain("localhost");
+    expect(seenByChutes(rawStore)).not.toContain("image_url");
+    expect(receipt.notes.join(" ")).toMatch(/not sent to Chutes/);
+    expect(receipt.copies.every((c) => c.state === "not_checked")).toBe(true);
+    expect(receipt.headwater.state).not.toBe("result");
+  });
+
+  it("a timeout from a public host still passes the URL on (only refusals are withheld)", async () => {
+    const timeoutFetch = async () => {
+      throw new Error("image download from images.example timed out after 15 s");
+    };
+    const { rawStore } = await run(
+      { kind: "image_url", url: "https://images.example/viral.jpg", caption: "Lightning on the Eiffel Tower tonight", posted_at: "2026-11-20T14:05:00Z" },
+      scenarioAdapters({ chutes: "demo-eiffel", desearch: "demo-eiffel", du: "demo-eiffel" }),
+      "recycled-photo",
+      { fetchImage: timeoutFetch },
+    );
+    expect(seenByChutes(rawStore)).toContain("https://images.example/viral.jpg");
+  });
+});
+
+describe("the demo images", () => {
+  it("fixtureFetchImage maps an invented media URL to real bytes, and refuses an unknown one", async () => {
+    const { fixtureFetchImage } = await import("../src/setup.ts");
+    const load = fixtureFetchImage();
+    const image = await load("https://pbs.twimg.com/media/FIXTURE-eiffel-edit.jpg", new AbortController().signal);
+    expect(image.mime).toBe("image/jpeg");
+    expect(image.bytes!.byteLength).toBeGreaterThan(50_000);
+    expect(image.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(image.note).toBeUndefined();
+    const derived = await load("https://pbs.twimg.com/media/FIXTURE-eiffel-scan-a.jpg", new AbortController().signal);
+    expect(derived.note).toMatch(/we made/);
+    await expect(load("https://pbs.twimg.com/media/unknown.jpg", new AbortController().signal)).rejects.toThrow(/no fixture image/);
   });
 });
 

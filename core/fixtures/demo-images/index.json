@@ -1,0 +1,17 @@
+{
+  "_fixture_source": "maps the invented media URLs in the demo-eiffel and demo-fresh fixtures to real public-domain Wikimedia Commons photos (see matcher/test-images/SOURCES.md). The subnet responses that mention these URLs are hand-written samples; the image bytes are real.",
+  "images": {
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-edit.jpg": "eiffel-edit.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-scan-a.jpg": "eiffel-scan-a.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-scan-b.jpg": "eiffel-scan-b.jpg",
+    "https://i.redd.it/FIXTURE-eiffel-scan-c.jpg": "eiffel-scan-c.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-1902-original.jpg": "eiffel-1902-original.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-lighthouse.jpg": "lighthouse.jpg"
+  },
+  "_derivation": "eiffel-scan-a.jpg, -b.jpg and -c.jpg are derived from eiffel-scan.jpg by core/scripts/derive-demo-images.mjs (sharp, deterministic): a = central 86% crop recompressed at JPEG quality 55; b = 62% width resize with a 0.6 blur at quality 72; c = the frame at 80% width inside a grey 28 to 34 px border at quality 68. They stand in for three re-uploads so the matcher returns a different result for each.",
+  "derived": {
+    "eiffel-scan-a.jpg": "a crop we made of the scan, standing in for a re-upload.",
+    "eiffel-scan-b.jpg": "a smaller, blurred copy we made of the scan, standing in for a re-upload.",
+    "eiffel-scan-c.jpg": "the scan inside a grey frame we made, standing in for a re-upload."
+  }
+}

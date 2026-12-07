@@ -1,20 +1,56 @@
 [
   {
-    "id": "slot-ai-image-relabelled",
-    "label": "An AI image, relabelled as real",
-    "link": null,
-    "placeholder": true
+    "id": "demo-eiffel",
+    "label": "Lightning on the Eiffel Tower",
+    "note": "A 1902 photograph, posted as tonight's news. The image matching runs for real on sample search results.",
+    "source": "sample",
+    "scenario": "demo-eiffel"
   },
   {
-    "id": "slot-real-photo-recycled",
-    "label": "A real photo from an earlier event",
-    "link": null,
-    "placeholder": true
+    "id": "demo-fresh",
+    "label": "A fresh photo, nothing upstream",
+    "note": "A photo posted as new, on sample data. Shows the honest negative: what was searched, and nothing earlier.",
+    "source": "sample",
+    "scenario": "demo-fresh"
   },
   {
-    "id": "slot-fresh-photo",
-    "label": "A fresh photo with nothing upstream",
-    "link": null,
-    "placeholder": true
+    "id": "milton-space-maysak-2024",
+    "label": "Milton from space",
+    "note": "A genuine 2015 NASA photo of Typhoon Maysak, flipped and cropped, posted as Hurricane Milton. Shows why provenance beats detection: a detector would pass it.",
+    "source": "live",
+    "link": "https://x.com/private_acct_37/status/1844019698184409457",
+    "linkKind": "post"
+  },
+  {
+    "id": "pope-puffer-2023",
+    "label": "Pope in puffer",
+    "note": "The best-known AI image, first posted in a Midjourney subreddit. From 2023, so it also shows how far back the subnets reach.",
+    "source": "live",
+    "link": "https://twitter.com/private_acct_38/status/1639647708154675200",
+    "linkKind": "post"
+  },
+  {
+    "id": "malibu-1965-ai-2026",
+    "label": "Malibu, 1965",
+    "note": "Recent; first posted on a Facebook AI-art page, so the honest answer is nothing earlier on X, Reddit or the web.",
+    "source": "live",
+    "link": "https://x.com/private_acct_11/status/2105346170675728736",
+    "linkKind": "post"
+  },
+  {
+    "id": "trump-1300-check-2024",
+    "label": "$1,300 check",
+    "note": "Started as a Reddit post titled 'Parody:'; the label vanished on X.",
+    "source": "live",
+    "link": "https://x.com/private_acct_34/status/1845630210655613030",
+    "linkKind": "post"
+  },
+  {
+    "id": "negative-commons-taitung-scale-2026",
+    "label": "Dec 6 photo",
+    "note": "A CC0 photo first posted on 6 Dec 2026; the receipt should say no earlier copy was found and list what was searched.",
+    "source": "live",
+    "link": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg",
+    "linkKind": "image"
   }
 ]

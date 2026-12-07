@@ -14,7 +14,10 @@ describe("createRateLimiter", () => {
 });
 
 describe("clientIp", () => {
-  it("prefers the first x-forwarded-for hop, then x-real-ip", () => {
+  it("prefers Vercel's client address, then x-real-ip, then the first x-forwarded-for hop", () => {
+    const forged = { "x-forwarded-for": "6.6.6.6", "x-real-ip": "7.7.7.7" };
+    expect(clientIp(new Headers({ ...forged, "x-vercel-forwarded-for": "203.0.113.9, 10.0.0.1" }))).toBe("203.0.113.9");
+    expect(clientIp(new Headers({ ...forged }))).toBe("7.7.7.7");
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" }))).toBe("203.0.113.5");
     expect(clientIp(new Headers({ "x-real-ip": "198.51.100.7" }))).toBe("198.51.100.7");
     expect(clientIp(new Headers())).toBe("unknown");

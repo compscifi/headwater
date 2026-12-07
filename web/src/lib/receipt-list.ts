@@ -1,0 +1,423 @@
+import type { MatchEvidence, Receipt, RowState } from "@headwater/core";
+
+/** One line of the receipt, in plain terms. Everything here comes from the receipt; nothing is added. */
+export type ListRow = {
+  key: string;
+  title: string;
+  /** "X", "Reddit", "Web" or null. */
+  platform: string | null;
+  /** "SN22 Desearch", "SN64 Chutes", or null for local work. */
+  source: string | null;
+  state: RowState;
+  /** What the post said, or what was read from the image. */
+  said: string | null;
+  who: string | null;
+  when: string | null;
+  /** Local image-match result for a copy, in words. Null when no comparison applies. */
+  match: { text: string; confirmed: boolean } | null;
+  /** Why a row is empty or was not checked. */
+  reason: string | null;
+  /** Extra lines (drift quotes, amplifier accounts). */
+  details: string[];
+  /** Every subnet call behind this row, the main one first. Empty when the row made no call. */
+  callIds: string[];
+  isHeadwater: boolean;
+  /** One sentence naming an image we made ourselves for a sample receipt, so a reader can tell it from a real re-upload. */
+  imageNote?: string | null;
+  /** A candidate the matcher rejected or never compared. Shown after the confirmed copies, and quieter. */
+  rejected: boolean;
+};
+
+const PLATFORM: Record<string, string> = { x: "X", reddit: "Reddit", web: "Web", upload: "Your image", text: "Pasted text" };
+const SUBNET: Record<string, string> = {
+  desearch: "SN22 Desearch",
+  data_universe: "SN13 Data Universe",
+  chutes: "SN64 Chutes",
+  its_ai: "SN32 It's AI",
+};
+
+const platformName = (p: string | null) => (p ? (PLATFORM[p] ?? p) : null);
+const subnetName = (s: string) => SUBNET[s] ?? null;
+
+/** "20 Nov 2026, 14:05 UTC", the same on the server and in every browser. */
+export function formatWhen(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).format(date);
+  return `${day}, ${time} UTC`;
+}
+
+/** "7 Dec 2025", the same on the server and in every browser. */
+export function formatDay(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+/** A reason ends in a full stop on the page, whatever the pipeline wrote. */
+const sentence = (text: string | null): string | null => (text && !/[.!?]$/.test(text.trim()) ? `${text.trim()}.` : text);
+
+const callIdsOf = (row: { call_id: string | null; related_call_ids: string[] }): string[] =>
+  [...new Set([...(row.call_id ? [row.call_id] : []), ...row.related_call_ids])];
+
+/** "9 months", "3 days", "5 hours": how long before the traced post the earliest copy appeared. */
+export function formatGap(ms: number | null): string | null {
+  if (ms === null || ms <= 0) return null;
+  const hours = ms / 3_600_000;
+  const days = hours / 24;
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (hours < 1) return `${plural(Math.max(1, Math.round(ms / 60_000)), "minute")}`;
+  if (hours < 48) return plural(Math.round(hours), "hour");
+  if (days < 60) return plural(Math.round(days), "day");
+  if (days < 730) return plural(Math.round(days / 30.4), "month");
+  return plural(Math.round(days / 365.25), "year");
+}
+
+/** The matcher's verdict in words: what ran, and the numbers it returned. */
+export function matchLine(match: MatchEvidence): { text: string; confirmed: boolean } {
+  const bits = match.phash_distance !== null && match.dhash_distance !== null ? `pHash ${match.phash_distance}/64, dHash ${match.dhash_distance}/64` : null;
+  switch (match.method) {
+    case "perceptual_hash":
+      return { confirmed: true, text: `Same image, confirmed by a pixel check after a perceptual-hash match (${bits}).` };
+    case "orb_ransac":
+      return {
+        confirmed: true,
+        text: `Same image, confirmed by keypoint matching: ${match.inliers} RANSAC inliers (ratio ${match.inlier_ratio?.toFixed(2)}), pixels agree after alignment.`,
+      };
+    case "none":
+      return { confirmed: false, text: `Not the same image. ${bits}; ${match.inliers} RANSAC inliers.` };
+    case "text_exact":
+      return { confirmed: match.verified, text: match.reason };
+    default:
+      return { confirmed: false, text: match.reason };
+  }
+}
+
+const DRIFT_LABEL: Record<string, string> = {
+  same_claim: "The caption says the same thing.",
+  context_added: "The later caption adds context.",
+  context_removed: "The later caption leaves out context the first poster gave.",
+  contradicts: "The later caption contradicts the first poster.",
+};
+
+/** A candidate is only an "earlier copy" if the matcher confirmed it. */
+function copyTitle(c: Receipt["copies"][number], isHeadwater: boolean): string {
+  if (c.state === "result" && c.match.verified) return isHeadwater ? "Earliest confirmed copy" : "Earlier copy";
+  if (c.state === "result" && c.match.method === "none") return "Earlier post, not the same image";
+  return "Earlier post, not compared";
+}
+
+/** Rows in reading order: the post, the image read, each earlier copy, the caption drift, then the spread. */
+export function buildList(receipt: Receipt): ListRow[] {
+  const rows: ListRow[] = [];
+  const v = receipt.viral_post;
+  rows.push({
+    key: "viral_post",
+    title: "The post you traced",
+    platform: platformName(v.platform),
+    source: subnetName(v.subnet),
+    state: v.state,
+    said: v.caption,
+    who: v.author,
+    when: formatWhen(v.posted_at),
+    match: null,
+    reason: sentence(v.reason),
+    details: [],
+    callIds: callIdsOf(v),
+    isHeadwater: false,
+    rejected: false,
+  });
+
+  const d = receipt.describe;
+  rows.push({
+    key: "describe",
+    title: "What the image shows",
+    platform: null,
+    source: subnetName(d.subnet),
+    state: d.state,
+    said: d.scene,
+    who: null,
+    when: null,
+    match: null,
+    reason: sentence(d.reason),
+    details: [
+      ...(d.ocr_text ? [`Text in the image: ${d.ocr_text}`] : []),
+      ...(d.queries.length > 0 ? [`Queries written: ${d.queries.map((q) => q.join(" ")).join("; ")}`] : []),
+      ...unsentLines(receipt),
+    ],
+    callIds: callIdsOf(d),
+    isHeadwater: false,
+    rejected: false,
+  });
+
+  const copyRows = receipt.copies.map((c): ListRow => {
+    const isHeadwater = receipt.headwater.copy_id === c.copy_id;
+    const confirmed = c.state === "result" && c.match.verified;
+    return {
+      key: c.copy_id,
+      title: copyTitle(c, isHeadwater),
+      platform: platformName(c.platform),
+      source: subnetName(c.subnet),
+      state: c.state,
+      said: c.caption,
+      who: c.author,
+      when: formatWhen(c.posted_at),
+      match: c.state === "result" ? matchLine(c.match) : null,
+      reason: sentence(c.reason),
+      details: [],
+      callIds: callIdsOf(c),
+      isHeadwater,
+      imageNote: c.image_note,
+      rejected: !confirmed,
+    };
+  });
+  rows.push(...copyRows.filter((r) => !r.rejected), ...copyRows.filter((r) => r.rejected));
+
+  const drift = receipt.drift;
+  rows.push({
+    key: "drift",
+    title: "How the caption changed",
+    platform: null,
+    source: subnetName(drift.subnet),
+    state: drift.state,
+    said: drift.label ? (DRIFT_LABEL[drift.label] ?? null) : null,
+    who: null,
+    when: null,
+    match: null,
+    reason: sentence(drift.reason),
+    details: drift.quotes
+      .filter((q) => q.verified)
+      .map((q) => `Quoted from the ${q.side === "headwater" ? "earliest copy" : "traced post"}: "${q.text}"`),
+    callIds: callIdsOf(drift),
+    isHeadwater: false,
+    rejected: false,
+  });
+
+  const a = receipt.amplifiers;
+  rows.push({
+    key: "amplifiers",
+    title: "Who carried it further",
+    platform: null,
+    source: subnetName(a.subnet),
+    state: a.state,
+    said:
+      a.state === "result"
+        ? `${a.accounts.length} account${a.accounts.length === 1 ? "" : "s"} posted matching text after it. Matched by text, so their images were not compared.`
+        : null,
+    who: null,
+    when: null,
+    match: null,
+    reason: sentence(a.reason),
+    details: a.accounts.map(
+      (acc) => `${acc.username}${acc.followers !== null ? `, ${acc.followers.toLocaleString("en-GB")} followers` : ""}: ${acc.matching_posts} matching post${acc.matching_posts === 1 ? "" : "s"}`,
+    ),
+    callIds: callIdsOf(a),
+    isHeadwater: false,
+    rejected: false,
+  });
+  return rows.map((row) => (row.callIds.length === 0 ? { ...row, source: null } : row));
+}
+
+export type Headline =
+  | { found: true; who: string | null; when: string | null; gap: string | null; platform: string | null; copyId: string | null }
+  | { found: false; text: string; reason: string | null };
+
+/** The one-line answer at the top: who and when for the earliest confirmed copy, or an honest "none found". */
+export function headline(receipt: Receipt): Headline {
+  const h = receipt.headwater;
+  if (h.state !== "result") {
+    const starts = receipt.searched.windows.map((w) => Date.parse(w.start)).filter((t) => !Number.isNaN(t));
+    const ends = receipt.searched.windows.map((w) => Date.parse(w.end)).filter((t) => !Number.isNaN(t));
+    const from = starts.length > 0 ? formatDay(new Date(Math.min(...starts)).toISOString()) : null;
+    const to = ends.length > 0 ? formatDay(new Date(Math.max(...ends)).toISOString()) : null;
+    const text =
+      h.state === "none_found"
+        ? from && to
+          ? `No earlier copy found between ${from} and ${to}.`
+          : "No earlier copy found in the searched window."
+        : "No earlier copy could be confirmed.";
+    // The pipeline's own reason repeats the sentence above for a plain negative; keep it only when it adds something.
+    const reason = h.reason && !h.reason.startsWith("No earlier copy found in the searched window") ? sentence(h.reason) : null;
+    return { found: false, text, reason };
+  }
+  return { found: true, who: h.author, when: formatWhen(h.posted_at), gap: formatGap(h.gap_ms), platform: platformName(h.platform), copyId: h.copy_id };
+}
+
+/** One search request, in words: where, over which dates, for what, and what came back. */
+export type SearchLine = {
+  callId: string;
+  platform: string;
+  source: string;
+  endpoint: string;
+  dates: string;
+  query: string;
+  outcome: string;
+  start: string | null;
+  end: string | null;
+};
+
+/** Searches that differ only by date window: one platform, one subnet, one query. */
+export type SearchGroup = {
+  platform: string;
+  source: string;
+  query: string;
+  /** True for a search over dates that are not one of the receipt's windows: the amplifier step's look at who carried the post. */
+  after: boolean;
+  windows: { callId: string; label: string; outcome: string; endpoint: string }[];
+};
+
+const asRecord = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+/** How many items a stored subnet answer holds, or null when the shape is not one we know. */
+export function resultCount(raw: unknown): number | null {
+  const body = asRecord(asRecord(raw)?.response)?.body;
+  if (Array.isArray(body)) return body.length;
+  const data = asRecord(body)?.data;
+  return Array.isArray(data) ? data.length : null;
+}
+
+/** The search calls in a receipt, in call order. Lookups of one post or one account are not searches. */
+export function buildSearches(receipt: Receipt, raws: Record<string, unknown>): SearchLine[] {
+  const lines: SearchLine[] = [];
+  for (const call of receipt.calls) {
+    if (call.subnet !== "desearch" && call.subnet !== "data_universe") continue;
+    let platform: string;
+    let query: string;
+    let start: string | null = null;
+    let end: string | null = null;
+    if (call.subnet === "desearch") {
+      let url: URL;
+      try {
+        url = new URL(call.request.url);
+      } catch {
+        continue;
+      }
+      const q = url.searchParams.get("query");
+      if (!q || (url.pathname !== "/twitter" && url.pathname !== "/web")) continue;
+      platform = url.pathname === "/web" ? "Web" : "X";
+      query = q;
+      start = url.searchParams.get("start_date");
+      end = url.searchParams.get("end_date");
+    } else {
+      const body = asRecord(call.request.body);
+      if (!body || !Array.isArray(body.keywords)) continue;
+      const words = body.keywords.filter((k): k is string => typeof k === "string");
+      const subreddit = words.find((k) => k.startsWith("r/"));
+      platform = body.source === "Reddit" ? (subreddit ? `Reddit, ${subreddit}` : "Reddit") : "X";
+      query = words.filter((k) => !k.startsWith("r/")).join(" ");
+      start = typeof body.start_date === "string" ? body.start_date : null;
+      end = typeof body.end_date === "string" ? body.end_date : null;
+    }
+    const from = formatDay(start);
+    const to = formatDay(end);
+    const count = resultCount(raws[call.call_id]);
+    const noun = platform === "Web" ? "result" : "post";
+    let outcome: string;
+    if (call.outcome !== "ok") outcome = `failed (${call.outcome.replace(/_/g, " ")})`;
+    else if (count === null) outcome = "answered";
+    else outcome = `${count} ${noun}${count === 1 ? "" : "s"}`;
+    lines.push({
+      callId: call.call_id,
+      platform,
+      source: subnetName(call.subnet) ?? call.subnet,
+      endpoint: call.endpoint,
+      dates: from && to ? `${from} to ${to}` : "any date",
+      query,
+      outcome,
+      start,
+      end,
+    });
+  }
+  return lines.sort(
+    (a, b) =>
+      a.platform.localeCompare(b.platform) ||
+      a.source.localeCompare(b.source) ||
+      a.query.localeCompare(b.query) ||
+      (Date.parse(b.start ?? "") || 0) - (Date.parse(a.start ?? "") || 0) ||
+      a.callId.localeCompare(b.callId),
+  );
+}
+
+/** One group per platform, subnet and query, each window labelled the way the receipt names it ("1d", "365d"). */
+export function groupSearches(lines: readonly SearchLine[], windows: readonly { label: string; start: string }[]): SearchGroup[] {
+  const windowOf = (line: SearchLine) => {
+    const t = Date.parse(line.start ?? "");
+    return windows.find((w) => Date.parse(w.start) === t);
+  };
+  const groups: SearchGroup[] = [];
+  for (const line of lines) {
+    const known = windowOf(line);
+    const after = !known && line.start !== null;
+    let g = groups.find((x) => x.platform === line.platform && x.source === line.source && x.query === line.query && x.after === after);
+    if (!g) {
+      g = { platform: line.platform, source: line.source, query: line.query, after, windows: [] };
+      groups.push(g);
+    }
+    g.windows.push({ callId: line.callId, label: known?.label ?? line.dates, outcome: line.outcome, endpoint: line.endpoint });
+  }
+  return groups.sort((a, b) => Number(a.after) - Number(b.after));
+}
+
+const UNSENT_BECAUSE = {
+  per_window_limit: "to stay inside the per-window search budget",
+  deadline: "because the search step ran out of time",
+  no_adapter: "because Desearch is not set up on this server",
+} as const;
+
+/** One sentence per reason a query Chutes wrote was never sent. */
+export function unsentLines(receipt: Receipt): string[] {
+  const lines: string[] = [];
+  for (const reason of ["per_window_limit", "deadline", "no_adapter"] as const) {
+    const n = receipt.searched.queries_unsent.filter((u) => u.reason === reason).length;
+    if (n > 0) lines.push(`${n === 1 ? "1 query was" : `${n} queries were`} not sent, ${UNSENT_BECAUSE[reason]}.`);
+  }
+  return lines;
+}
+
+const SMALL_NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+
+/** What a sample receipt tells the reader about its data, from the receipt alone. Null for a live receipt. */
+export function sampleBannerText(receipt: Receipt): string | null {
+  if (!receipt.fixture) return null;
+  const recorded = receipt.fixture_kinds.includes("recorded");
+  const handWritten = receipt.fixture_kinds.includes("hand_written");
+  const made = receipt.copies.filter((c) => c.image_note).length;
+  const parts = [
+    handWritten
+      ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
+      : "The subnet answers on this receipt were replayed from earlier recordings.",
+  ];
+  if (recorded && handWritten) parts.push("Some were replayed from recordings.");
+  parts.push(
+    receipt.searched.candidates.compared > 0
+      ? "The image matching ran for real, on this server, on real photographs."
+      : "No candidate was found, so no image was compared.",
+  );
+  if (made > 0) {
+    parts.push(`${SMALL_NUMBERS[made] ?? made} ${made === 1 ? "copy below is" : "copies below are"} marked as made by us, from one real public-domain scan, to stand in for re-uploads.`);
+  }
+  return parts.join(" ");
+}
+
+/** Everything the page renders for a finished receipt, built once from the receipt. */
+export type ReceiptModel = { list: ListRow[]; searches: SearchLine[]; headline: Headline };
+
+export function buildModel(receipt: Receipt, raws: Record<string, unknown>): ReceiptModel {
+  return { list: buildList(receipt), searches: buildSearches(receipt, raws), headline: headline(receipt) };
+}
+
+/** The call ids a reader can open from the page: every row's calls, plus every search line. */
+export function reachableCallIds(model: ReceiptModel): Set<string> {
+  return new Set([...model.list.flatMap((row) => row.callIds), ...model.searches.map((s) => s.callId)]);
+}
+
+/** The honest speed line. Replayed subnet answers have no real timing, so only the local matcher is timed. */
+export function timingLine(receipt: Receipt): string | null {
+  if (!receipt.fixture) return `Finished in ${(receipt.timings.total_ms / 1000).toFixed(1)} s.`;
+  const verify = receipt.timings.steps.find((s) => s.step === "verify");
+  if (!verify || receipt.searched.candidates.compared === 0 || verify.duration_ms <= 0) return null;
+  return `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s on this server. The subnet answers were replayed, so no total time is shown.`;
+}

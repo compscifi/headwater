@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 
-import { PIPELINE_CONNECTED } from "@/lib/pipeline-status";
 import { buildVersion, subnetConfiguration } from "@/server/env";
+import { hasLiveKeys } from "@/server/plan";
 
 export async function GET() {
   await connection();
@@ -10,7 +10,9 @@ export async function GET() {
       ok: true,
       version: buildVersion(),
       time: new Date().toISOString(),
-      pipeline: PIPELINE_CONNECTED ? "connected" : "not connected",
+      pipeline: hasLiveKeys() ? "live" : "sample replay",
+      // `sample` replays hand-written subnet responses; `live` calls the subnets.
+      mode: hasLiveKeys() ? "live" : "sample",
       subnets: subnetConfiguration(),
     },
     { headers: { "Cache-Control": "no-store" } },

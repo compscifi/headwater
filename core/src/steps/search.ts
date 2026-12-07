@@ -31,11 +31,16 @@ export interface SearchOutcome {
   /** Every post found, in task order (window by window, newest first), so attribution is deterministic. */
   posts: SocialPost[];
   web: WebResult[];
+  /** Unique query strings that left in at least one request, in task order. */
+  queriesSent: string[];
+  /** Queries Chutes wrote that no request carried, with the reason. */
+  queriesUnsent: { query: string; reason: "per_window_limit" | "deadline" | "no_adapter" }[];
 }
 
 interface SearchTask {
   row: string;
   label: string;
+  query: string;
   windowIndex: number | null;
   pool: "desearch" | "data_universe";
   run: (ctx: CallContext) => Promise<{ posts: SocialPost[]; web?: WebResult[]; callId: string }>;
@@ -81,6 +86,7 @@ export async function runSearch(
           tasks.push({
             row: `trace.desearch_x.${w.label}.${qi}`,
             label: `X via Desearch, ${w.label} window: ${q}`,
+            query: q,
             windowIndex: wi,
             pool: "desearch",
             stat: stat("desearch", "x", "GET /twitter", true),
@@ -98,12 +104,13 @@ export async function runSearch(
         });
       }
       if (dataUniverse) {
-        const keywords = plan.queryTerms[0]!.slice(0, 3);
+        const keywords = plan.queryTerms[0]!;
         for (const source of ["X", "Reddit"] as const) {
           const platform: Platform = source === "X" ? "x" : "reddit";
           tasks.push({
             row: `trace.du_${platform}.${w.label}`,
             label: `${source} via Data Universe, ${w.label} window: ${keywords.join(" ")}`,
+            query: keywords.join(" "),
             windowIndex: wi,
             pool: "data_universe",
             stat: stat("data_universe", platform, `POST OnDemandData (${source})`, true),
@@ -126,6 +133,7 @@ export async function runSearch(
         webTasks.push({
           row: `trace.desearch_web.${qi}`,
           label: `Web via Desearch: ${q}`,
+          query: q,
           windowIndex: null,
           pool: "desearch",
           stat: stat("desearch", "web", "GET /web", true),
@@ -138,6 +146,7 @@ export async function runSearch(
     }
   }
   const allTasks = [...tasks, ...webTasks];
+  const sent: boolean[] = allTasks.map(() => false);
   const results: ({ posts: SocialPost[]; web: WebResult[] } | null)[] = allTasks.map(() => null);
 
   const runTask = async (task: SearchTask, index: number, ctx: CallContext) => {
@@ -145,6 +154,7 @@ export async function runSearch(
     try {
       const { posts, web, callId } = await task.run(ctx);
       task.stat.calls += 1;
+      sent[index] = true;
       results[index] = { posts, web: web ?? [] };
       if (task.windowIndex !== null) {
         const wc = windowCounts[task.windowIndex]!;
@@ -161,6 +171,7 @@ export async function runSearch(
       if (call) {
         task.stat.calls += 1;
         task.stat.failed += 1;
+        sent[index] = true;
       } else task.stat.notSent += 1;
       task.stat.firstError ??= reason;
       run.rowResult(task.row, "not_checked", reason, call ? [call.call_id] : []);
@@ -189,7 +200,15 @@ export async function runSearch(
     windowCounts,
     posts: results.flatMap((r) => r?.posts ?? []),
     web: results.flatMap((r) => r?.web ?? []),
+    queriesSent: [...new Set(allTasks.filter((_, i) => sent[i]).map((t) => t.query))],
+    queriesUnsent: [],
   };
+  const sentSet = new Set(outcome.queriesSent);
+  for (const query of new Set(queryStrings)) {
+    if (sentSet.has(query)) continue;
+    const planned = allTasks.some((t) => t.query === query);
+    outcome.queriesUnsent.push({ query, reason: planned ? "deadline" : desearch ? "per_window_limit" : "no_adapter" });
+  }
   noteFallbacks(run, outcome);
   return outcome;
 }

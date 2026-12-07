@@ -8,7 +8,14 @@ import { NETUID, type CallOutcome, type CallRecord, type SubnetName } from "./sc
 
 export type AdapterMode = "live" | "fixture";
 
-export const DEFAULT_FIXTURE_DIR = fileURLToPath(new URL("../fixtures/", import.meta.url));
+/**
+ * The fixtures folder next to this package's source, resolved when asked for (never at import time:
+ * a bundler rewrites `import.meta.url`, so a bundled caller must pass `fixtureDir` explicitly).
+ */
+export function defaultFixtureDir(): string {
+  // Built with path joins, not `new URL("../fixtures/", import.meta.url)`: a bundler tries to resolve that as a module.
+  return path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures") + path.sep;
+}
 
 export interface AdapterOptions {
   mode: AdapterMode;
@@ -247,7 +254,7 @@ export abstract class SubnetAdapter {
   private async loadFixture(spec: HttpRequestSpec): Promise<{ file: FixtureFile; hit: FixtureCase | null; name: string }> {
     const scenario = this.options.scenario ?? "default";
     const name = `${this.fixtureFolder}/${scenario}.${spec.fixtureName}.json`;
-    const dir = this.options.fixtureDir ?? DEFAULT_FIXTURE_DIR;
+    const dir = this.options.fixtureDir ?? defaultFixtureDir();
     let file: FixtureFile;
     try {
       file = JSON.parse(await readFile(path.join(dir, name), "utf8")) as FixtureFile;

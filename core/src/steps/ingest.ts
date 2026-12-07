@@ -86,6 +86,11 @@ function fromPost(post: SocialPost, related: string[]): ViralPost {
 
 const keysOf = (post: SocialPost) => new Set([`${post.platform}:${post.id}`, post.url]);
 
+/** The guarded download refused the address or scheme: the URL must not travel on to a vendor. */
+function isRefusal(err: unknown): boolean {
+  return err instanceof Error && /^refusing to fetch/.test(err.message);
+}
+
 /** Reads the viral post (or the pasted image or text) and emits the `viral_post` row. */
 export async function runIngest(run: TraceRun, input: TraceInput): Promise<IngestResult> {
   run.rowStarted("viral_post", "Reading the post");
@@ -107,8 +112,9 @@ async function ingest(run: TraceRun, input: TraceInput, signal: AbortSignal): Pr
     try {
       return { url, ...(await run.fetchImage(url, signal)) };
     } catch (err) {
-      run.note(failure(reasonFor(err)));
-      return { url };
+      const refused = isRefusal(err);
+      run.note(refused ? `The image was not downloaded (${reasonFor(err)}), so it is not sent to Chutes and nothing is compared against it.` : failure(reasonFor(err)));
+      return refused ? { url, withheld: true } : { url };
     }
   };
   const fromSocial = async (post: SocialPost, related: string[]): Promise<IngestResult> => {

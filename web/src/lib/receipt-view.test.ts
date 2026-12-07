@@ -28,9 +28,21 @@ describe("foldEvents", () => {
   });
 
   it("reports an unavailable pipeline", () => {
-    expect(foldEvents([{ type: "unavailable", reason: "Not connected." }])).toEqual({
+    expect(foldEvents([{ type: "unavailable", reason: "Not connected." }])).toMatchObject({
       rows: [],
       outcome: { kind: "unavailable", reason: "Not connected." },
     });
+  });
+
+  it("keeps the source, the raw documents carried by the stream and the finished receipt", () => {
+    const raw = { call_id: "c1", response: { status: 200 } };
+    const view = foldEvents([
+      { type: "receipt_started", receiptId: "rcpt_1", source: "sample" },
+      { type: "call_recorded", callId: "c1", subnet: desearch, rawResponseUrl: "/api/raw/rcpt_1/c1", raw },
+      { type: "done" },
+    ]);
+    expect(view.source).toBe("sample");
+    expect(view.raws).toEqual({ c1: raw });
+    expect(view.receipt).toBeUndefined();
   });
 });

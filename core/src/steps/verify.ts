@@ -93,7 +93,7 @@ export async function runVerify(
       const copyId = `${p.platform}_${p.id}`.replace(/[^A-Za-z0-9_-]/g, "_");
       const media = v.image ? (p.media.find((m) => m.type === "photo") ?? p.media[0]!) : null;
       run.rowStarted(`copy.${copyId}`, `Comparing ${p.url}`);
-      const { match, skip } = await judge(run, v, p, media, signal);
+      const { match, skip, imageNote } = await judge(run, v, p, media, signal);
       if (skip) unchecked.push(skip);
       else compared += 1;
       const related = v.relatedOf.get(p) ?? [];
@@ -112,6 +112,7 @@ export async function runVerify(
         posted_at: p.posted_at!,
         caption: p.text,
         media_url: media?.url ?? null,
+        image_note: imageNote,
         match,
       };
       copies.push(copy);
@@ -128,31 +129,32 @@ async function judge(
   p: SocialPost,
   media: { url: string } | null,
   signal: AbortSignal,
-): Promise<{ match: MatchEvidence; skip: Unchecked | null }> {
+): Promise<{ match: MatchEvidence; skip: Unchecked | null; imageNote: string | null }> {
   const { verifyTimeoutMs } = run.limits;
   if (signal.aborted) {
     const skip = uncheckedFrom(signal.reason, signal, verifyTimeoutMs);
-    return { match: notCompared(skip.detail), skip };
+    return { match: notCompared(skip.detail), skip, imageNote: null };
   }
   if (v.image && media) {
     if (run.fetchImage && !v.image.bytes) {
       const skip: Unchecked = { kind: "image_unreadable", detail: "Not compared: the viral image could not be downloaded" };
-      return { match: notCompared(skip.detail), skip };
+      return { match: notCompared(skip.detail), skip, imageNote: null };
     }
     const perCandidate = AbortSignal.any([signal, AbortSignal.timeout(verifyTimeoutMs)]);
     try {
       const candidate = await loadCandidate(run, media.url, perCandidate);
       const answer = MatcherEvidence.safeParse(await abortable(run.opts.verifyMatch(v.image, candidate, perCandidate), perCandidate));
-      if (answer.success) return { match: answer.data, skip: null };
+      if (answer.success) return { match: answer.data, skip: null, imageNote: candidate.note ?? null };
       const skip: Unchecked = { kind: "matcher_error", detail: "Not compared: the matcher answered in a shape core does not accept" };
-      return { match: notCompared(skip.detail), skip };
+      return { match: notCompared(skip.detail), skip, imageNote: null };
     } catch (err) {
       const skip = uncheckedFrom(err, signal, verifyTimeoutMs);
-      return { match: notCompared(skip.detail), skip };
+      return { match: notCompared(skip.detail), skip, imageNote: null };
     }
   }
   const verified = v.caption ? quoteAppearsIn(v.caption, p.text) : false;
   return {
+    imageNote: null,
     match: {
       method: "text_exact",
       phash_distance: null,

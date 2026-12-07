@@ -38,7 +38,7 @@ export async function runDrift(
         verified: quoteAppearsIn(q.text, q.side === "headwater" ? hwCaption : viralCaption),
       }));
       const rejected = quotes.filter((q) => !q.verified).length;
-      if (rejected > 0) run.note(`${rejected} quote(s) from the drift model did not appear verbatim and are not shown.`);
+      if (rejected > 0) run.note(`${rejected} ${rejected === 1 ? "quote" : "quotes"} from the drift model did not appear word for word in the caption ${rejected === 1 ? "it was" : "they were"} credited to, so ${rejected === 1 ? "it is" : "they are"} not shown.`);
       const row = { ...base, call_id: result.call.call_id, raw_response_url: result.call.raw_response_url, quotes };
       if (quotes.every((q) => !q.verified)) {
         return { ...row, state: "not_checked", reason: "None of the model's quotes appear verbatim in the captions, so its label is not shown" };

@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { DEFAULT_FIXTURE_DIR, type AdapterMode, type AdapterOptions } from "./adapter.ts";
+import { defaultFixtureDir, type AdapterMode, type AdapterOptions } from "./adapter.ts";
 import { ChutesAdapter, type ChutesModels } from "./adapters/chutes.ts";
 import { DataUniverseAdapter } from "./adapters/dataUniverse.ts";
 import { DesearchAdapter } from "./adapters/desearch.ts";
@@ -71,7 +72,7 @@ export const unavailableVerifyMatch: VerifyMatch = async () => {
  * Fixture-mode matcher: replays evidence from fixtures/matcher/<scenario>.json, keyed by candidate
  * media URL. It stands in for the real matcher in tests and the fixture CLI only.
  */
-export function fixtureVerifyMatch(scenario: string, fixtureDir = DEFAULT_FIXTURE_DIR): VerifyMatch {
+export function fixtureVerifyMatch(scenario: string, fixtureDir = defaultFixtureDir()): VerifyMatch {
   let table: Promise<Record<string, unknown>> | null = null;
   return async (_viral, candidate) => {
     table ??= readFile(path.join(fixtureDir, "matcher", `${scenario}.json`), "utf8")
@@ -80,6 +81,30 @@ export function fixtureVerifyMatch(scenario: string, fixtureDir = DEFAULT_FIXTUR
     const hit = candidate.url ? (await table)[candidate.url] : undefined;
     if (!hit) throw new MatcherUnavailableError("no fixture evidence for this candidate");
     return MatcherEvidence.parse(hit);
+  };
+}
+
+/**
+ * Fixture-mode image loader: maps the invented media URLs in the demo fixtures to real image files in
+ * `fixtures/demo-images/` (index.json), so the real matcher compares real pixels with no network access.
+ * An unknown URL is an `ImageInputError`: that candidate is recorded as not compared.
+ */
+export function fixtureFetchImage(fixtureDir = defaultFixtureDir()): (url: string, signal: AbortSignal) => Promise<ImageRef> {
+  let index: Promise<{ images: Record<string, string>; derived: Record<string, string> }> | null = null;
+  return async (url, signal) => {
+    signal.throwIfAborted();
+    index ??= readFile(path.join(fixtureDir, "demo-images", "index.json"), "utf8")
+      .then((text) => {
+        const parsed = JSON.parse(text) as { images: Record<string, string>; derived?: Record<string, string> };
+        return { images: parsed.images, derived: parsed.derived ?? {} };
+      })
+      .catch(() => ({ images: {}, derived: {} }));
+    const { images, derived } = await index;
+    const file = images[url];
+    if (!file || file !== path.basename(file)) throw new ImageInputError(`no fixture image for ${url}`);
+    const bytes = new Uint8Array(await readFile(path.join(fixtureDir, "demo-images", file)));
+    const note = derived[file];
+    return { url, bytes, mime: "image/jpeg", sha256: createHash("sha256").update(bytes).digest("hex"), ...(note ? { note } : {}) };
   };
 }
 

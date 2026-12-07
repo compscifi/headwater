@@ -1,0 +1,32 @@
+{
+  "_fixture_source": "hand-written from https://chutes.ai/app/chute/chutes-qwen-qwen3-8-27b-tee/llms.txt (OpenAI-compatible chat completions), not a recorded response; the third quote is deliberately invented to exercise the local quote check",
+  "cases": [
+    {
+      "match": {
+        "kind": "drift"
+      },
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-fixture",
+        "object": "chat.completion",
+        "created": 1796600000,
+        "model": "google/gemma-4-26B-A4B-it-TEE",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"label\":\"context_removed\",\"quotes\":[{\"side\":\"headwater\",\"text\":\"not from this week\"},{\"side\":\"viral\",\"text\":\"lightning just struck the Eiffel Tower in Paris tonight\"},{\"side\":\"viral\",\"text\":\"This photo is completely real\"}]}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 310,
+          "completion_tokens": 96,
+          "total_tokens": 406
+        }
+      }
+    }
+  ]
+}

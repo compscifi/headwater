@@ -56,6 +56,8 @@ The fixture scenarios live in `fixtures/<adapter>/<scenario>.<endpoint>.json`:
 | `fresh-photo` | Nothing found upstream |
 | `chutes-down` | Chutes times out |
 | `desearch-down` | Desearch returns 503 |
+| `demo-eiffel` | The deployed demo: a 1902 photo posted as tonight's news; headwater found, drift labelled. Pair with `fixtureFetchImage()` and the real matcher: the media URLs map to public-domain photos in `fixtures/demo-images/`; three of the matched re-uploads are copies we derived from one real scan (a crop, a blurred resize, a bordered frame; `scripts/derive-demo-images.mjs`) |
+| `demo-fresh` | The deployed demo's honest negative: nothing found upstream |
 
 **Every fixture except one is hand-written** from the documented shapes and says so in `_fixture_source` ("hand-written from <doc url>, not a recorded response"). The exception is `fixtures/chutes/recorded-2026-12-06.models.json`, a real response from the keyless Chutes model list. Call records keep that label in `fixture_source`, and a fixture call is `mode: "fixture"`, never `live`. Replace a fixture with a real recording only from a live call, and label it as recorded.
 

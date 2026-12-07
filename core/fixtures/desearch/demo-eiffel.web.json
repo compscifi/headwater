@@ -1,0 +1,34 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (TwitterScraperTweet, XUserPostsResponse, WebSearchResultsResponse), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "query": "lightning eiffel tower"
+      },
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.001",
+        "X-Desearch-Usage-Count": "1",
+        "X-Desearch-Service": "Web Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": {
+        "data": [
+          {
+            "title": "Fact check: the Eiffel Tower lightning photo dates from 1902",
+            "snippet": "The image has circulated after several storms; it is a 1902 photograph.",
+            "link": "https://factcheck.example.org/eiffel-tower-lightning"
+          }
+        ]
+      }
+    },
+    {
+      "match": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "data": []
+      }
+    }
+  ]
+}

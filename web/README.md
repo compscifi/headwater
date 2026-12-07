@@ -2,7 +2,9 @@
 
 The Headwater site and its server routes: a Next.js 16 app (App Router, TypeScript strict) that deploys to Vercel with no custom server.
 
-The trace pipeline is not wired in yet. `POST /api/trace` validates the input and streams a single `unavailable` event, and the page says so. The pipeline in `../core` will replace `src/server/trace-producer.ts`; the route, the event envelope and the browser hook stay the same.
+`POST /api/trace` runs the real pipeline from `../core` and the real image matcher from `../matcher`, and streams the result.
+
+**This deployment has no subnet keys, so it replays sample subnet data.** The search results and model answers for the two examples (`demo-eiffel`, `demo-fresh`) are fixtures in `core/fixtures/`, written by hand from the subnets' API documentation. They are not real responses and not recordings, and every receipt carries a banner and a "sample data" tag on each row saying so. The images are real public-domain photographs, except that three of the Eiffel re-uploads are copies we made of one real scan (a crop, a blurred resize and a bordered frame, by `core/scripts/derive-demo-images.mjs`). The image matching runs for real on the server (ORB keypoints and RANSAC, or a perceptual-hash prefilter plus a pixel check), so its verdicts are genuine. Real posts (the golden-set examples) and pasted links need live keys: the page shows them as "needs live keys" and says plainly that nothing was traced. Setting `DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY` and `CHUTES_API_KEY` switches pasted links, uploads and the real-post examples to live subnet calls with no code change. That path is compiled and tested against a mocked `fetch` only; it has never run against a real subnet.
 
 ## Run
 
@@ -44,25 +46,36 @@ Every module that reads `process.env` imports `server-only`, so importing one fr
 
 | Route | What it does |
 | --- | --- |
-| `GET /` | The receipt page: one input (post link, image link or image file) and the receipt. Until `PIPELINE_CONNECTED` in `src/lib/pipeline-status.ts` is true, the receipt opens with "Not connected yet." and describes the pipeline in the future tense. Example chips come from `src/data/chips.json`; the Examples section stays hidden until at least one chip has `"placeholder": false`. |
-| `GET /api/health` | `{ ok, version, time, pipeline, subnets: { desearch, dataUniverse, chutes, itsAi } }`. `pipeline` is `"connected"` or `"not connected"`. Each subnet is `{ configured: boolean }`, based on whether its key is set. Key values are never returned. |
-| `POST /api/trace` | JSON `{ "link": "<url>" }` or multipart form data with a `file` field (JPEG, PNG, WebP or GIF, up to 4 MB, typed by its leading bytes rather than the declared type). Returns `400` with `{ error }` for invalid input, `429` with `Retry-After` when rate limited, otherwise a `text/event-stream`. |
-| `GET /api/raw/[callId]` | Will serve the stored raw subnet response for one call. Returns `404 { "error": "not found" }` for now. |
+| `GET /` | The receipt page: one input (post link, image link or image file), the examples and the receipt. Examples come from `src/data/chips.json` on the server; the browser gets ids and labels, never the links. |
+| `GET /api/health` | `{ ok, version, time, pipeline, subnets: { desearch, dataUniverse, chutes, itsAi } }`. `pipeline` is `"connected"`; `mode` is `"sample"` (no keys) or `"live"`. Each subnet is `{ configured: boolean }`, based on whether its key is set. Key values are never returned. |
+| `POST /api/trace` | JSON `{ "link": "<url>" }`, JSON `{ "chip": "<example id>" }`, or multipart form data with a `file` field (JPEG, PNG, WebP or GIF, up to 4 MB, typed by its leading bytes rather than the declared type). Returns `400` with `{ error }` for invalid input, `429` with `Retry-After` when rate limited, otherwise a `text/event-stream`. |
+| `GET /api/raw/[receiptId]/[callId]` | The stored raw subnet response for one call, keys scrubbed, as JSON. Held in the instance's memory for 30 minutes (400 documents), so it can 404 on another instance; see "Raw responses on serverless". |
 
 ### Trace events
 
 Each SSE frame is `event: <type>` plus `data: <json>`, where the JSON is one of:
 
 ```ts
+{ type: "receipt_started", receiptId, source: "sample" | "live" }
 { type: "row_started", rowId, label, subnet?: { name, netuid } }
 { type: "row_result", rowId, summary, data?, callIds? }
-{ type: "call_recorded", callId, subnet: { name, netuid }, platform?, rawResponseUrl }
-{ type: "done" }
+{ type: "call_recorded", callId, subnet: { name, netuid }, platform?, rawResponseUrl, raw? }
+{ type: "done", receipt? }   // receipt: the core receipt, schema headwater.receipt.v1
 { type: "error", message }
 { type: "unavailable", reason }
 ```
 
 `done`, `error` and `unavailable` end a trace. The browser hook (`src/app/use-trace.ts`) posts the request, parses the stream (`src/lib/sse.ts`) and folds events into the receipt (`src/lib/receipt-view.ts`). Raw-response links render only when they point at `/api/raw/`.
+
+### Raw responses on serverless
+
+Every subnet call on a receipt can be opened from the page: a row links each call behind it, and the Searched section lists every search request with its own link (a test checks that no recorded call is left out). A row that made no call says so and carries no subnet tag. A serverless instance can be recycled between the stream and a later click, and a second instance cannot see the first one's memory, so a link served from memory alone would sometimes 404. Each `call_recorded` event therefore carries the redacted raw document, and the page opens it from that copy as a downloaded-in-the-browser JSON tab. `/api/raw/<receipt>/<call>` also serves the same document from a per-instance cache (30 minutes, 400 documents) for copied links and curl. No storage service is signed up for; a blob store implementing core's two-method `RawStore` would replace the cache if a permanent link is needed.
+
+### How the function is built
+
+- `core/` is bundled with the app (tsconfig path `@headwater/core`). It builds its fixture folder from a path join, not from `new URL(..., import.meta.url)`, which the bundler cannot resolve, and the app passes the folder explicitly (`src/server/paths.ts`).
+- `matcher/` is **not** bundled. Its worker pool starts a `Worker` from its own file, which a bundled chunk is not. `src/server/matcher.ts` loads `matcher/src/index.ts` with a native `import()` that the bundler ignores; Node 24 runs the TypeScript directly. `outputFileTracingIncludes` in `next.config.ts` ships `core/fixtures`, `matcher/src` and the matcher's production dependencies (sharp with its native binary, OpenCV.js) with `/api/trace`. The pool is created on the first comparison, one per instance, at most 3 workers (`HW_POOL`, default 2).
+- Evidence of what ships: `.next/server/app/api/trace/route.js.nft.json` after `npm run build` lists 572 files: `core/fixtures` (demo images included), `matcher/src/*`, and `matcher/node_modules/{sharp,@img,@techstark,@emnapi,detect-libc,semver,tslib}`. The page, health and raw routes do not carry the matcher. Not yet measured on Vercel itself (no deploy from this branch); the first deploy must be checked with one example trace and the function's file list.
 
 ### Accepted links
 
@@ -76,7 +89,7 @@ Refused before anything is fetched: IP literals (IPv4 in any notation the URL pa
 
 ### Rate limit
 
-`/api/trace` allows 10 valid traces per IP per 10 minutes, held in process memory. Invalid input gets its `400` without counting. A refused request gets `429`, `Retry-After` in seconds, and a message with the wait in minutes. On Vercel this is best effort: each function instance counts separately and a cold start resets it. A shared store replaces it before the public demo.
+`/api/trace` allows 10 valid traces per IP per 10 minutes, held in process memory. Invalid input gets its `400` without counting. A refused request gets `429`, `Retry-After` in seconds, and a message with the wait in minutes. On Vercel this is best effort: each function instance counts separately and a cold start resets it. No shared store is signed up for. The key is the caller's address from `x-vercel-forwarded-for` (set by Vercel, not forgeable by the client), then `x-real-ip`, then the first `x-forwarded-for` hop for other hosts.
 
 ## Vercel settings
 
