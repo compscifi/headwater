@@ -1,0 +1,32 @@
+{
+  "_fixture_source": "hand-written from https://chutes.ai/app/chute/chutes-qwen-qwen3-8-27b-tee/llms.txt (OpenAI-compatible chat completions), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "kind": "describe"
+      },
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-fixture",
+        "object": "chat.completion",
+        "created": 1796600000,
+        "model": "Qwen/Qwen3.8-27B-TEE",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"ocr_text\":\"\",\"scene\":\"A shark fin and body in brown floodwater on a multi-lane highway at dusk, cars stopped in the background.\",\"entities\":[\"highway\",\"flood\"],\"queries\":[[\"flooded\",\"highway\",\"shark\"],[\"shark\",\"street\",\"flood\"],[\"storm\",\"surge\",\"shark\"]]}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 2410,
+          "completion_tokens": 182,
+          "total_tokens": 2592
+        }
+      }
+    }
+  ]
+}
