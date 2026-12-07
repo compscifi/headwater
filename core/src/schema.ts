@@ -1,0 +1,307 @@
+import { z } from "zod";
+
+export const RECEIPT_SCHEMA_VERSION = "headwater.receipt.v1" as const;
+
+export const NOT_COVERED = ["Facebook", "Instagram", "TikTok", "Telegram"] as const;
+
+const IsoTime = z.iso.datetime({ offset: true });
+
+export const SubnetName = z.enum(["desearch", "data_universe", "chutes", "its_ai", "local"]);
+export type SubnetName = z.infer<typeof SubnetName>;
+
+export const NETUID: Record<SubnetName, number | null> = {
+  desearch: 22,
+  data_universe: 13,
+  chutes: 64,
+  its_ai: 32,
+  local: null,
+};
+
+export const Platform = z.enum(["x", "reddit", "web", "upload", "text"]);
+export type Platform = z.infer<typeof Platform>;
+
+export const RowState = z.enum(["result", "none_found", "not_checked", "not_applicable"]);
+export type RowState = z.infer<typeof RowState>;
+
+/**
+ * Provenance every receipt row carries. A `result` row must name the call that
+ * produced it; the other states carry a human reason instead and may have no call.
+ */
+const rowFields = {
+  platform: Platform.nullable(),
+  subnet: SubnetName,
+  netuid: z.number().int().nullable(),
+  call_id: z.string().nullable(),
+  raw_response_url: z.string().nullable(),
+  related_call_ids: z.array(z.string()).default([]),
+  state: RowState,
+  reason: z.string().nullable(),
+};
+
+type RowShape = {
+  state: RowState;
+  call_id: string | null;
+  raw_response_url: string | null;
+  reason: string | null;
+};
+
+function checkRow(row: RowShape, ctx: z.RefinementCtx): void {
+  if (row.state === "result") {
+    if (!row.call_id) ctx.addIssue({ code: "custom", message: "a result row needs call_id", path: ["call_id"] });
+    if (!row.raw_response_url) {
+      ctx.addIssue({ code: "custom", message: "a result row needs raw_response_url", path: ["raw_response_url"] });
+    }
+  } else if (!row.reason) {
+    ctx.addIssue({ code: "custom", message: `a ${row.state} row needs a reason`, path: ["reason"] });
+  }
+}
+
+export const ReceiptInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("x_url"), url: z.url() }),
+  z.object({ kind: z.literal("reddit_url"), url: z.url() }),
+  z.object({
+    kind: z.literal("image_upload"),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    mime: z.string(),
+    byte_length: z.number().int().nonnegative(),
+    filename: z.string().nullable(),
+  }),
+  z.object({ kind: z.literal("image_url"), url: z.url() }),
+  z.object({ kind: z.literal("text"), text: z.string().min(1) }),
+]);
+export type ReceiptInput = z.infer<typeof ReceiptInput>;
+
+export const MatchMethod = z.enum(["exact_bytes", "phash", "keypoint_ransac", "text_exact", "unavailable"]);
+export type MatchMethod = z.infer<typeof MatchMethod>;
+
+export const MatchEvidence = z.object({
+  method: MatchMethod,
+  phash_distance: z.number().nullable(),
+  inliers: z.number().int().nullable(),
+  inlier_ratio: z.number().min(0).max(1).nullable(),
+  verified: z.boolean(),
+  detail: z.string().nullable().default(null),
+});
+export type MatchEvidence = z.infer<typeof MatchEvidence>;
+
+export const ViralPost = z
+  .object({
+    ...rowFields,
+    url: z.string().nullable(),
+    author: z.string().nullable(),
+    posted_at: IsoTime.nullable(),
+    caption: z.string().nullable(),
+    media_url: z.string().nullable(),
+  })
+  .superRefine(checkRow);
+export type ViralPost = z.infer<typeof ViralPost>;
+
+export const Describe = z
+  .object({
+    ...rowFields,
+    model: z.string().nullable(),
+    ocr_text: z.string().nullable(),
+    scene: z.string().nullable(),
+    entities: z.array(z.string()),
+    queries: z.array(z.array(z.string())),
+    query_source: z.enum(["chutes", "caption_keywords", "none"]),
+  })
+  .superRefine(checkRow);
+export type Describe = z.infer<typeof Describe>;
+
+export const Copy = z
+  .object({
+    ...rowFields,
+    copy_id: z.string(),
+    url: z.string(),
+    author: z.string().nullable(),
+    posted_at: IsoTime,
+    caption: z.string(),
+    media_url: z.string().nullable(),
+    match: MatchEvidence,
+  })
+  .superRefine(checkRow);
+export type Copy = z.infer<typeof Copy>;
+
+export const Headwater = z
+  .object({
+    ...rowFields,
+    copy_id: z.string().nullable(),
+    url: z.string().nullable(),
+    author: z.string().nullable(),
+    posted_at: IsoTime.nullable(),
+    caption: z.string().nullable(),
+    gap_ms: z.number().nullable(),
+  })
+  .superRefine(checkRow);
+export type Headwater = z.infer<typeof Headwater>;
+
+export const DriftLabel = z.enum(["same_claim", "context_added", "context_removed", "contradicts"]);
+export type DriftLabel = z.infer<typeof DriftLabel>;
+
+export const DriftQuote = z.object({
+  side: z.enum(["headwater", "viral"]),
+  text: z.string(),
+  verified: z.boolean(),
+});
+export type DriftQuote = z.infer<typeof DriftQuote>;
+
+export const Drift = z
+  .object({
+    ...rowFields,
+    model: z.string().nullable(),
+    label: DriftLabel.nullable(),
+    quotes: z.array(DriftQuote),
+  })
+  .superRefine(checkRow);
+export type Drift = z.infer<typeof Drift>;
+
+export const TextCheckItem = z.object({
+  target: z.enum(["viral", "headwater"]),
+  chars: z.number().int(),
+  score: z.number().min(0).max(1).nullable(),
+  call_id: z.string().nullable(),
+  raw_response_url: z.string().nullable(),
+  reason: z.string().nullable(),
+});
+
+export const TextCheck = z
+  .object({
+    ...rowFields,
+    items: z.array(TextCheckItem),
+  })
+  .superRefine(checkRow);
+export type TextCheck = z.infer<typeof TextCheck>;
+
+export const AmplifierAccount = z.object({
+  platform: Platform,
+  username: z.string(),
+  followers: z.number().int().nullable(),
+  matching_posts: z.number().int(),
+  recent_posts_sampled: z.number().int().nullable(),
+  call_id: z.string(),
+  raw_response_url: z.string(),
+});
+
+export const MentionBucket = z.object({
+  start: IsoTime,
+  end: IsoTime,
+  x: z.number().int().nullable(),
+  reddit: z.number().int().nullable(),
+});
+
+export const Amplifiers = z
+  .object({
+    ...rowFields,
+    accounts: z.array(AmplifierAccount),
+    mention_curve: z.array(MentionBucket),
+  })
+  .superRefine(checkRow);
+export type Amplifiers = z.infer<typeof Amplifiers>;
+
+export const WebLead = z.object({
+  title: z.string(),
+  link: z.string(),
+  snippet: z.string(),
+  call_id: z.string(),
+  raw_response_url: z.string(),
+});
+
+export const SearchedSource = z.object({
+  subnet: SubnetName,
+  netuid: z.number().int().nullable(),
+  platform: Platform,
+  endpoint: z.string(),
+  calls: z.number().int(),
+  failed_calls: z.number().int(),
+  state: RowState,
+  reason: z.string().nullable(),
+});
+
+export const Searched = z.object({
+  sources: z.array(SearchedSource),
+  windows: z.array(z.object({ label: z.string(), start: IsoTime, end: IsoTime })),
+  queries: z.array(z.string()),
+  not_covered: z.array(z.string()),
+  candidates: z.object({
+    found: z.number().int(),
+    earlier_than_viral: z.number().int(),
+    compared: z.number().int(),
+    verified: z.number().int(),
+  }),
+});
+export type Searched = z.infer<typeof Searched>;
+
+export const CallOutcome = z.enum([
+  "ok",
+  "http_error",
+  "payment_required",
+  "rate_limited",
+  "timeout",
+  "network_error",
+  "schema_error",
+  "fixture_missing",
+]);
+export type CallOutcome = z.infer<typeof CallOutcome>;
+
+export const RedactedRequest = z.object({
+  method: z.string(),
+  url: z.string(),
+  headers: z.record(z.string(), z.string()),
+  body: z.unknown().nullable(),
+});
+export type RedactedRequest = z.infer<typeof RedactedRequest>;
+
+export const CallRecord = z.object({
+  call_id: z.string(),
+  subnet: SubnetName,
+  netuid: z.number().int().nullable(),
+  endpoint: z.string(),
+  request: RedactedRequest,
+  http_status: z.number().int().nullable(),
+  outcome: CallOutcome,
+  attempts: z.number().int().min(1),
+  started_at: IsoTime,
+  duration_ms: z.number().nonnegative(),
+  cost_usd: z.number().nonnegative().nullable(),
+  cost_source: z.enum(["x_desearch_cost_usd_header", "body_cost_usd", "estimate_from_list_price"]).nullable(),
+  /** `local` marks work done by Headwater itself (upload hashing), never a subnet call. */
+  mode: z.enum(["live", "fixture", "local"]),
+  fixture_source: z.string().nullable(),
+  raw_response_url: z.string().nullable(),
+  error: z.string().nullable(),
+});
+export type CallRecord = z.infer<typeof CallRecord>;
+
+export const StepTiming = z.object({
+  step: z.string(),
+  started_at: IsoTime,
+  duration_ms: z.number().nonnegative(),
+});
+
+export const Receipt = z.object({
+  schema_version: z.literal(RECEIPT_SCHEMA_VERSION),
+  receipt_id: z.string(),
+  created_at: IsoTime,
+  mode: z.enum(["live", "fixture", "mixed"]),
+  reference_time: IsoTime,
+  input: ReceiptInput,
+  viral_post: ViralPost,
+  describe: Describe,
+  copies: z.array(Copy),
+  headwater: Headwater,
+  drift: Drift,
+  text_check: TextCheck,
+  amplifiers: Amplifiers,
+  web_leads: z.array(WebLead),
+  searched: Searched,
+  notes: z.array(z.string()),
+  calls: z.array(CallRecord),
+  timings: z.object({ total_ms: z.number().nonnegative(), steps: z.array(StepTiming) }),
+  cost: z.object({
+    reported_usd: z.number().nonnegative(),
+    estimated_usd: z.number().nonnegative(),
+    unpriced_calls: z.number().int(),
+  }),
+});
+export type Receipt = z.infer<typeof Receipt>;

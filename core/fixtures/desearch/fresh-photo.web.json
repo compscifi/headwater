@@ -1,0 +1,13 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (TwitterScraperTweet, XUserPostsResponse, WebSearchResultsResponse), not a recorded response",
+  "cases": [
+    {
+      "match": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "data": []
+      }
+    }
+  ]
+}

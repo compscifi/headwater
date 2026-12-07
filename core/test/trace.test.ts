@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import { ChutesAdapter } from "../src/adapters/chutes.ts";
+import { DataUniverseAdapter } from "../src/adapters/dataUniverse.ts";
+import { DesearchAdapter } from "../src/adapters/desearch.ts";
+import { ItsAiAdapter } from "../src/adapters/itsAi.ts";
+import type { TraceEvent } from "../src/events.ts";
+import { MemoryRawStore } from "../src/rawStore.ts";
+import { Copy, NOT_COVERED, Receipt } from "../src/schema.ts";
+import { createAdapters, fixtureVerifyMatch } from "../src/setup.ts";
+import { traceReceipt, type TraceAdapters, type TraceInput } from "../src/trace.ts";
+import { FIXED_NOW } from "./helpers.ts";
+
+const VIRAL_URL = "https://x.com/example_viral/status/1991000000000000001";
+const VIRAL_CAPTION = "BREAKING: a shark is swimming down the flooded highway right now. Stay off the roads tonight.";
+
+function scenarioAdapters(s: { desearch?: string; du?: string; chutes?: string; itsAi?: string | null }): TraceAdapters {
+  return {
+    desearch: new DesearchAdapter({ mode: "fixture", scenario: s.desearch ?? "recycled-photo" }),
+    dataUniverse: new DataUniverseAdapter({ mode: "fixture", scenario: s.du ?? "recycled-photo" }),
+    chutes: new ChutesAdapter({ mode: "fixture", scenario: s.chutes ?? "recycled-photo" }),
+    itsAi: s.itsAi ? new ItsAiAdapter({ mode: "fixture", scenario: s.itsAi }) : null,
+  };
+}
+
+async function run(input: TraceInput, adapters: TraceAdapters, matcherScenario = "recycled-photo") {
+  const events: TraceEvent[] = [];
+  const rawStore = new MemoryRawStore();
+  const receipt = await traceReceipt(input, {
+    adapters,
+    verifyMatch: fixtureVerifyMatch(matcherScenario),
+    rawStore,
+    onEvent: (e) => events.push(e),
+    now: () => FIXED_NOW,
+    receiptId: "rcpt_fixture",
+  });
+  return { receipt, events, rawStore };
+}
+
+/** Every row object in a receipt that carries provenance. */
+function rows(r: Receipt) {
+  return [r.viral_post, r.describe, ...r.copies, r.headwater, r.drift, r.text_check, r.amplifiers];
+}
+
+describe("end-to-end fixture trace: recycled photo from an X link", () => {
+  it("finds the headwater, labels the drift, and links every result row to a stored raw call", async () => {
+    const { receipt, rawStore } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}));
+
+    expect(() => Receipt.parse(receipt)).not.toThrow();
+    expect(receipt.mode).toBe("fixture");
+    expect(receipt.viral_post.state).toBe("result");
+    expect(receipt.viral_post.caption).toBe(VIRAL_CAPTION);
+    expect(receipt.reference_time).toBe("2026-11-20T14:05:00.000Z");
+
+    // Headwater: the artist's February post, found in the 365-day window.
+    expect(receipt.headwater.state).toBe("result");
+    expect(receipt.headwater.author).toBe("example_artist");
+    expect(receipt.headwater.posted_at).toBe("2026-02-02T18:20:00.000Z");
+    expect(receipt.headwater.subnet).toBe("desearch");
+    expect(receipt.headwater.netuid).toBe(22);
+
+    // Copies come from both search subnets, are ordered by time, and the non-match is kept but unverified.
+    expect(receipt.copies.map((c) => c.posted_at)).toEqual([...receipt.copies.map((c) => c.posted_at)].sort());
+    const subnets = new Set(receipt.copies.map((c) => c.subnet));
+    expect(subnets).toEqual(new Set(["desearch", "data_universe"]));
+    expect(receipt.copies.find((c) => c.platform === "reddit")?.match.verified).toBe(true);
+    expect(receipt.copies.find((c) => c.author === "example_aquarium")?.match.verified).toBe(false);
+    expect(receipt.searched.candidates).toMatchObject({ verified: 5, compared: 6 });
+
+    // Drift: the invented quote is rejected by the local check; the real ones pass.
+    expect(receipt.drift.state).toBe("result");
+    expect(receipt.drift.label).toBe("context_removed");
+    expect(receipt.drift.quotes).toEqual([
+      { side: "headwater", text: "Digital art, not a real photo.", verified: true },
+      { side: "viral", text: "a shark is swimming down the flooded highway right now", verified: true },
+      { side: "viral", text: "This photo is completely real", verified: false },
+    ]);
+
+    // It's AI is off by default and says why.
+    expect(receipt.text_check.state).toBe("not_applicable");
+    expect(receipt.text_check.reason).toMatch(/Enterprise/);
+
+    // Amplifiers: largest accounts first, each sampled through Desearch user posts.
+    expect(receipt.amplifiers.accounts.map((a) => a.username)).toEqual(["example_bigaccount", "example_newsdesk", "example_reposter"]);
+    expect(receipt.amplifiers.accounts.every((a) => a.recent_posts_sampled !== null)).toBe(true);
+    expect(receipt.amplifiers.mention_curve.at(-1)?.x).toBe(2);
+
+    expect(receipt.web_leads[0]?.link).toBe("https://factcheck.example.org/flooded-highway-shark");
+    expect(receipt.searched.not_covered).toEqual([...NOT_COVERED]);
+
+    // Every result row has a call id and a raw response that really exists in the store.
+    for (const row of rows(receipt)) {
+      if (row.state !== "result") continue;
+      expect(row.call_id).toBeTruthy();
+      expect(row.raw_response_url).toBeTruthy();
+      const call = receipt.calls.find((c) => c.call_id === row.call_id);
+      expect(call, `call ${row.call_id}`).toBeDefined();
+      expect(call?.raw_response_url).toBe(row.raw_response_url);
+      expect(await rawStore.get("rcpt_fixture", row.call_id!)).not.toBeNull();
+    }
+    for (const call of receipt.calls) {
+      expect(call.mode === "fixture" || call.mode === "local").toBe(true);
+      if (call.mode === "fixture") expect(call.fixture_source).toMatch(/hand-written/);
+    }
+
+    // Cost: Desearch's header is reported; Data Universe and Chutes are estimates from list prices.
+    expect(receipt.cost.reported_usd).toBeGreaterThan(0);
+    expect(receipt.cost.estimated_usd).toBeGreaterThan(0);
+    // Desearch cost is only ever what its header reports, never an estimate.
+    const desearchCalls = receipt.calls.filter((c) => c.subnet === "desearch");
+    expect(desearchCalls.every((c) => c.cost_source === "x_desearch_cost_usd_header" || c.cost_source === null)).toBe(true);
+    expect(desearchCalls.some((c) => c.cost_source === "x_desearch_cost_usd_header")).toBe(true);
+
+    // Budget caps hold.
+    expect(receipt.calls.filter((c) => c.endpoint === "GET /twitter").length).toBeLessThanOrEqual(11);
+    expect(receipt.calls.filter((c) => c.subnet === "data_universe").length).toBeLessThanOrEqual(11);
+  });
+
+  it("round-trips through JSON and the schema unchanged", async () => {
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}));
+    const again = Receipt.parse(JSON.parse(JSON.stringify(receipt)));
+    expect(again).toEqual(receipt);
+  });
+
+  it("streams typed events: rows start before they finish, every call is announced, done comes last", async () => {
+    const { receipt, events } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}));
+    const last = events.at(-1);
+    expect(last?.type).toBe("done");
+    const callEvents = events.filter((e) => e.type === "call_recorded");
+    expect(callEvents).toHaveLength(receipt.calls.length);
+    for (const row of ["viral_post", "describe", "drift", "amplifiers"]) {
+      const started = events.findIndex((e) => e.type === "row_started" && e.row === row);
+      const finished = events.findIndex((e) => e.type === "row_result" && e.row === row);
+      expect(started, row).toBeGreaterThanOrEqual(0);
+      expect(finished, row).toBeGreaterThan(started);
+    }
+    const copyResults = events.filter((e) => e.type === "row_result" && e.row.startsWith("copy."));
+    expect(copyResults).toHaveLength(receipt.copies.length);
+    for (const e of copyResults) if (e.type === "row_result") expect(() => Copy.parse(e.data)).not.toThrow();
+  });
+
+  it("scores captions through It's AI when enabled, and says when a caption is too short", async () => {
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({ itsAi: "recycled-photo" }));
+    expect(receipt.text_check.state).toBe("result");
+    expect(receipt.text_check.items).toEqual([
+      expect.objectContaining({ target: "viral", score: null, reason: expect.stringMatching(/Too short to judge \(\d+ characters/) }),
+      expect.objectContaining({ target: "headwater", score: 0.08 }),
+    ]);
+    expect(receipt.text_check.netuid).toBe(32);
+  });
+});
+
+describe("honest negatives and fallbacks", () => {
+  it("a fresh photo: no earlier copy found, and the receipt lists what was searched", async () => {
+    const bytes = new TextEncoder().encode("pretend jpeg bytes for a photo we took ourselves");
+    const { receipt } = await run(
+      { kind: "image_upload", bytes, mime: "image/jpeg", filename: "fog.jpg", caption: "Morning fog over the reservoir trail, taken on my walk today" },
+      scenarioAdapters({ desearch: "fresh-photo", du: "fresh-photo", chutes: "fresh-photo" }),
+      "fresh-photo",
+    );
+    expect(() => Receipt.parse(receipt)).not.toThrow();
+    expect(receipt.input.kind).toBe("image_upload");
+    expect(receipt.viral_post.subnet).toBe("local");
+    expect(receipt.headwater.state).toBe("none_found");
+    expect(receipt.headwater.reason).toMatch(/^No earlier copy found in the searched window \(2025-12-06 to 2026-12-06\)$/);
+    expect(receipt.copies).toEqual([]);
+    expect(receipt.drift.state).toBe("not_applicable");
+    expect(receipt.searched.windows.map((w) => w.label)).toEqual(["1d", "7d", "30d", "180d", "365d"]);
+    expect(receipt.searched.queries).toEqual(["fog reservoir trail", "misty reservoir morning", "foggy lake trail"]);
+    expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
+    const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
+    expect(bySource["desearch/x"]).toMatchObject({ calls: 10, failed_calls: 0, state: "result" });
+    expect(bySource["desearch/web"]).toMatchObject({ calls: 2, state: "result" });
+    expect(bySource["data_universe/x"]).toMatchObject({ calls: 5, state: "result" });
+    expect(bySource["data_universe/reddit"]).toMatchObject({ calls: 5, state: "result" });
+    // The upload row links its local record, which holds the hash, not the image.
+    const local = receipt.calls.find((c) => c.call_id === receipt.viral_post.call_id);
+    expect(local?.mode).toBe("local");
+  });
+
+  it("Chutes down: queries come from caption keywords, drift is skipped, and the receipt says so", async () => {
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({ chutes: "chutes-down" }));
+    expect(() => Receipt.parse(receipt)).not.toThrow();
+    expect(receipt.describe.state).toBe("not_checked");
+    expect(receipt.describe.reason).toBe("Chutes (SN64) did not answer in time");
+    expect(receipt.describe.query_source).toBe("caption_keywords");
+    expect(receipt.describe.call_id).toBeTruthy();
+    expect(receipt.searched.queries[0]).toBe("swimming flooded highway");
+    expect(receipt.notes.some((n) => n.includes("caption keywords alone"))).toBe(true);
+    expect(receipt.drift.state).not.toBe("result");
+    expect(receipt.calls.filter((c) => c.subnet === "chutes")).toHaveLength(1);
+  });
+
+  it("Desearch down: Data Universe alone drives the trace, and the receipt says so", async () => {
+    const bytes = new TextEncoder().encode("viral image bytes");
+    const { receipt } = await run(
+      { kind: "image_upload", bytes, mime: "image/jpeg", caption: VIRAL_CAPTION, posted_at: "2026-11-20T14:05:00Z" },
+      scenarioAdapters({ desearch: "desearch-down" }),
+    );
+    expect(() => Receipt.parse(receipt)).not.toThrow();
+    expect(receipt.notes).toContain("Desearch (SN22) did not answer, so the trace used Data Universe (SN13) alone.");
+    const desearchX = receipt.searched.sources.find((s) => s.subnet === "desearch" && s.platform === "x");
+    expect(desearchX).toMatchObject({ state: "not_checked", reason: "Desearch (SN22) returned an error (HTTP 503)" });
+    expect(receipt.headwater.state).toBe("result");
+    expect(receipt.headwater.subnet).toBe("data_universe");
+    expect(receipt.headwater.platform).toBe("reddit");
+    expect(receipt.headwater.netuid).toBe(13);
+  });
+
+  it("no search source configured: the headwater is not_checked, never none_found", async () => {
+    const { receipt } = await run(
+      { kind: "text", text: VIRAL_CAPTION, posted_at: "2026-11-20T14:05:00Z" },
+      { desearch: null, dataUniverse: null, chutes: new ChutesAdapter({ mode: "fixture", scenario: "recycled-photo" }), itsAi: null },
+    );
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.searched.sources.every((s) => s.state === "not_applicable")).toBe(true);
+    expect(receipt.amplifiers.state).toBe("not_checked");
+  });
+});
+
+describe("receipt schema", () => {
+  it("rejects a result row without a call id or raw link, and a non-result row without a reason", async () => {
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}));
+    const broken = structuredClone(receipt);
+    broken.headwater.call_id = null;
+    expect(Receipt.safeParse(broken).success).toBe(false);
+    const broken2 = structuredClone(receipt);
+    broken2.copies[0]!.raw_response_url = null;
+    expect(Receipt.safeParse(broken2).success).toBe(false);
+    const broken3 = structuredClone(receipt);
+    broken3.text_check.reason = null;
+    expect(Receipt.safeParse(broken3).success).toBe(false);
+  });
+});
+
+describe("live setup", () => {
+  it("names every missing key at once", () => {
+    expect(() => createAdapters({ mode: "live", env: { CHUTES_API_KEY: "x" } })).toThrow(
+      "live mode needs these environment variables: DESEARCH_API_KEY, MACROCOSMOS_API_KEY (see core/.env.example)",
+    );
+    expect(() => createAdapters({ mode: "live", env: { DESEARCH_API_KEY: "a", MACROCOSMOS_API_KEY: "b", CHUTES_API_KEY: "c", ITSAI_ENABLED: "1" } })).toThrow(
+      /ITSAI_API_KEY/,
+    );
+  });
+});

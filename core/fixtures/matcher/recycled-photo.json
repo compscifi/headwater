@@ -1,0 +1,53 @@
+{
+  "_fixture_source": "hand-written stand-in for the matcher package, not real image-matching output",
+  "matches": {
+    "https://pbs.twimg.com/media/FIXTURE-newsdesk.jpg": {
+      "method": "phash",
+      "phash_distance": 4,
+      "inliers": 212,
+      "inlier_ratio": 0.81,
+      "verified": true,
+      "detail": null
+    },
+    "https://pbs.twimg.com/media/FIXTURE-reposter.jpg": {
+      "method": "keypoint_ransac",
+      "phash_distance": 18,
+      "inliers": 164,
+      "inlier_ratio": 0.63,
+      "verified": true,
+      "detail": null
+    },
+    "https://pbs.twimg.com/media/FIXTURE-aquarium-different-shark.jpg": {
+      "method": "keypoint_ransac",
+      "phash_distance": 31,
+      "inliers": 6,
+      "inlier_ratio": 0.04,
+      "verified": false,
+      "detail": null
+    },
+    "https://pbs.twimg.com/media/FIXTURE-artist-original.jpg": {
+      "method": "phash",
+      "phash_distance": 2,
+      "inliers": 288,
+      "inlier_ratio": 0.9,
+      "verified": true,
+      "detail": null
+    },
+    "https://pbs.twimg.com/media/FIXTURE-mirror.jpg": {
+      "method": "keypoint_ransac",
+      "phash_distance": 22,
+      "inliers": 97,
+      "inlier_ratio": 0.48,
+      "verified": true,
+      "detail": null
+    },
+    "https://i.redd.it/FIXTURE-reddit-shark.jpg": {
+      "method": "keypoint_ransac",
+      "phash_distance": 12,
+      "inliers": 143,
+      "inlier_ratio": 0.71,
+      "verified": true,
+      "detail": null
+    }
+  }
+}
