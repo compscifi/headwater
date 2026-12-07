@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "test:unit": "vitest run --exclude test/corpus.test.ts --exclude 'test/chrome-*.test.ts' --exclude test/composites.test.ts",
     "transforms": "tsx scripts/make-transforms.ts && tsx scripts/chrome.ts && tsx scripts/composites.ts",
     "eval": "tsx scripts/eval.ts",
     "sealed:fetch": "tsx scripts/sealed/fetch.ts",
