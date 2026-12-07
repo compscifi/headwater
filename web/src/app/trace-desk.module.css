@@ -133,6 +133,26 @@
   cursor: pointer;
 }
 
+/* Inside a sentence the hit area grows instead of the button, so the line does not reflow. */
+.inline {
+  position: relative;
+}
+
+.inline::after {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
+}
+
+@media (pointer: coarse) {
+  .fileToken .textButton {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+}
+
 .error {
   margin-top: 0.625rem;
   font-family: var(--font-sans), system-ui, sans-serif;

@@ -23,6 +23,7 @@ export function TraceDesk({
   pipelineConnected: boolean;
 }) {
   const ids = useId();
+  const labelId = `${ids}-label`;
   const linkId = `${ids}-link`;
   const hintId = `${ids}-hint`;
   const errorId = `${ids}-error`;
@@ -32,11 +33,13 @@ export function TraceDesk({
   const [file, setFile] = useState<File | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const { state, start } = useTrace();
+  const { state, start, reset } = useTrace();
 
   const running = state.status === "running";
   const shownError = inputError ?? (state.status === "rejected" ? state.message : null);
   const anyPlaceholder = chips.some((chip) => chip.placeholder);
+  // Placeholder slots alone are decoration; the section waits for a real case.
+  const showExamples = chips.some((chip) => !chip.placeholder);
 
   function chooseFile(next: File | undefined) {
     if (!next) return;
@@ -92,18 +95,26 @@ export function TraceDesk({
         onDrop={onDrop}
         noValidate
       >
-        <label htmlFor={file ? undefined : linkId} className={styles.label}>
+        <label id={labelId} htmlFor={file ? undefined : linkId} className={styles.label}>
           Post link or image
         </label>
         <div className={styles.field}>
           {file ? (
-            <p className={styles.fileToken}>
+            <div className={styles.fileToken} role="group" aria-labelledby={labelId}>
               <span className={styles.fileName}>{file.name}</span>
               <span className={styles.fileSize}>{formatBytes(file.size)}</span>
-              <button type="button" className={styles.textButton} onClick={clearFile}>
+              <button
+                type="button"
+                className={styles.textButton}
+                aria-label={`Remove ${file.name}`}
+                onClick={() => {
+                  clearFile();
+                  if (!running) reset();
+                }}
+              >
                 Remove
               </button>
-            </p>
+            </div>
           ) : (
             <input
               id={linkId}
@@ -116,8 +127,13 @@ export function TraceDesk({
               placeholder="https://x.com/…/status/…"
               value={link}
               onChange={(event) => {
-                setLink(event.target.value);
+                const value = event.target.value;
+                setLink(value);
                 if (inputError) setInputError(null);
+                // A server refusal goes stale on the next edit; an emptied field clears the receipt.
+                if (state.status === "rejected" || (state.status === "finished" && !value.trim())) {
+                  reset();
+                }
               }}
               aria-invalid={shownError ? true : undefined}
               aria-describedby={shownError ? `${hintId} ${errorId}` : hintId}
@@ -128,11 +144,15 @@ export function TraceDesk({
           </button>
         </div>
         <p id={hintId} className={styles.hint}>
-          An X or Reddit post, or a link to an image. Or{" "}
-          <button type="button" className={styles.textButton} onClick={() => fileRef.current?.click()}>
+          An X or Reddit post, or an image link. Or{" "}
+          <button
+            type="button"
+            className={`${styles.textButton} ${styles.inline}`}
+            onClick={() => fileRef.current?.click()}
+          >
             choose an image
           </button>{" "}
-          or drop one here, up to 4 MB.
+          or drop one here, up to 4&nbsp;MB.
         </p>
         <input
           ref={fileRef}
@@ -150,7 +170,7 @@ export function TraceDesk({
         ) : null}
       </form>
 
-      {chips.length > 0 ? (
+      {showExamples ? (
         <section className={styles.examples} aria-labelledby={`${ids}-examples`}>
           <h2 id={`${ids}-examples`} className={styles.label}>
             Examples
