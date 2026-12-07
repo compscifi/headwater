@@ -107,9 +107,8 @@
 .banner {
   max-width: 56rem;
   padding: 0.875rem 1.125rem;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--rule);
   border-radius: 12px;
-  background: var(--deep);
   font-size: var(--t-small);
   line-height: 1.55;
   color: var(--mist);

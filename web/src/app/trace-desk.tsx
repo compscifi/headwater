@@ -108,7 +108,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
         <label id={labelId} htmlFor={file ? undefined : linkId} className="visually-hidden">
           Post link or image
         </label>
-        <div className={styles.field}>
+        <div className={styles.field} data-invalid={shownError ? true : undefined}>
           {file ? (
             <div className={styles.fileToken} role="group" aria-labelledby={labelId}>
               <span className={styles.fileName}>{file.name}</span>

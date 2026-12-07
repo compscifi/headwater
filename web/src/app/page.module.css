@@ -1,7 +1,6 @@
 .page {
   width: 100%;
   padding: clamp(3.5rem, 13vh, 8rem) var(--gutter) 4rem;
-  transition: padding-top 240ms ease-out;
 }
 
 .masthead {

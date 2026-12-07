@@ -49,6 +49,7 @@ function RawLink({ url, doc, label, children }: { url: string; doc: unknown; lab
 
 /** "GET /twitter", "POST OnDemandData": the method and the last part of the path, short enough for a tag. */
 function shortEndpoint(endpoint: string): string {
+  if (endpoint.startsWith("local:")) return "local record";
   const [method, path = ""] = endpoint.split(" ");
   const last = path.split("/").filter(Boolean).pop() ?? path;
   return path.split("/").filter(Boolean).length <= 1 ? endpoint : `${method} ${last}`;

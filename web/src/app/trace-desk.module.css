@@ -35,7 +35,8 @@
   border-color: var(--river);
 }
 
-.field:has([aria-invalid]) {
+.field[data-invalid],
+.field[data-invalid]:focus-within {
   border-color: var(--alert);
 }
 
