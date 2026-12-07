@@ -121,7 +121,7 @@ describe("live adapter behaviour", () => {
 });
 
 describe("redaction", () => {
-  it("never persists the API key: headers, query params, body fields and stray copies are scrubbed", async () => {
+  it("never persists the API key, and leaves the rest of the response body as received", async () => {
     const { impl, seen } = scriptedFetch([
       () => json(200, { status: "success", data: [], meta: { echoed: `Bearer ${KEY}`, token: "server-token-abc" } }),
     ]);
@@ -139,11 +139,16 @@ describe("redaction", () => {
     const stored = JSON.stringify([...rawStore.docs.values()]);
     const recorded = JSON.stringify(calls);
     for (const text of [stored, recorded]) expect(text).not.toContain(KEY);
-    expect(stored).not.toContain("server-token-abc");
     const doc = [...rawStore.docs.values()][0]!;
     expect(doc.request.headers.authorization).toBe(REDACTED);
-    // `keywords` must survive: only exact secret field names are scrubbed.
+    // `keywords` must survive: only exact secret field names are scrubbed in requests.
     expect((doc.request.body as { keywords: string[] }).keywords).toEqual(["shark", "flood"]);
+    // A response field that merely has a secret-sounding name is kept: only literal keys are removed.
+    expect((doc.response?.body as { meta: Record<string, string> }).meta).toEqual({ echoed: `Bearer ${REDACTED}`, token: "server-token-abc" });
+    expect(doc.redactions).toEqual([
+      { path: "request.headers.authorization", reason: "credential header" },
+      { path: "response.body.meta.echoed", reason: "contained the API key" },
+    ]);
   });
 
   it("scrubs key and token query params, credentials in URLs, and secret body fields", () => {
@@ -222,5 +227,116 @@ describe("recorded Chutes model list (keyless GET /v1/models, 2026-12-06)", () =
     for (const [id, price] of Object.entries(CHUTES_PRICES_PER_M)) {
       expect(byId.get(id)?.pricing, id).toMatchObject({ prompt: price.input, completion: price.output });
     }
+  });
+});
+
+describe("a server that echoes the API key", () => {
+  // Characters that change under URL and base64 encoding, so each form is really exercised.
+  const SECRET = "cpk_live+abc/def=0123456789";
+  const forms = [
+    SECRET,
+    encodeURIComponent(SECRET),
+    encodeURIComponent(SECRET).toLowerCase(),
+    Buffer.from(SECRET).toString("base64"),
+    Buffer.from(SECRET).toString("base64url"),
+  ];
+  const leaks = (text: string) => forms.filter((f) => text.includes(f));
+
+  it("keeps the key out of the raw doc, the call record, the thrown error and its message", async () => {
+    const { impl } = scriptedFetch([
+      () =>
+        json(
+          401,
+          {
+            detail: `Missing or invalid API key: ${SECRET}`,
+            echo_url: `https://api.example/v1?key=${encodeURIComponent(SECRET)}`,
+            echo_lower: encodeURIComponent(SECRET).toLowerCase(),
+            echo_b64: Buffer.from(SECRET).toString("base64"),
+            [SECRET]: "key as an object key",
+          },
+          { "x-echo-key": SECRET, "x-echo-encoded": encodeURIComponent(SECRET) },
+        ),
+    ]);
+    const adapter = new DesearchAdapter({ mode: "live", apiKey: SECRET, fetchImpl: impl });
+    const { ctx, rawStore, calls } = makeCtx();
+    const err = await expectAdapterError(adapter.searchX(ctx, { query: "q q", ...window }));
+
+    expect(err.kind).toBe("http");
+    expect(leaks(err.message)).toEqual([]);
+    expect(err.message).toContain("Missing or invalid API key: [REDACTED]");
+    expect(leaks(JSON.stringify(err.call))).toEqual([]);
+    expect(leaks(JSON.stringify(calls))).toEqual([]);
+    const doc = [...rawStore.docs.values()][0]!;
+    expect(leaks(JSON.stringify(doc))).toEqual([]);
+    const paths = doc.redactions.map((r) => r.path);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "request.headers.authorization",
+        "response.body.detail",
+        "response.body.echo_url",
+        "response.body.echo_lower",
+        "response.body.echo_b64",
+        "response.headers.x-echo-key",
+        "response.headers.x-echo-encoded",
+      ]),
+    );
+    expect(doc.redactions.find((r) => r.path === "response.body.echo_b64")?.reason).toBe("contained the API key (base64)");
+  });
+
+  it("scrubs before truncating, so a key straddling the 300-character cut leaves no prefix", async () => {
+    const padding = "x".repeat(290);
+    const { impl } = scriptedFetch([() => new Response(`${padding}${SECRET} trailing`, { status: 500 })]);
+    const adapter = new DesearchAdapter({ mode: "live", apiKey: SECRET, fetchImpl: impl });
+    const err = await expectAdapterError(adapter.web(makeCtx().ctx, "anything"));
+    expect(err.message).not.toContain(SECRET.slice(0, 8));
+    expect(err.call?.error).not.toContain(SECRET.slice(0, 8));
+  });
+
+  it("keeps the key out of a network error message", async () => {
+    const impl = (async () => {
+      throw new Error(`connect ECONNREFUSED https://api.example/?key=${SECRET}`);
+    }) as typeof fetch;
+    const adapter = new DesearchAdapter({ mode: "live", apiKey: SECRET, fetchImpl: impl });
+    const err = await expectAdapterError(adapter.web(makeCtx().ctx, "anything"));
+    expect(err.kind).toBe("network");
+    expect(leaks(err.message)).toEqual([]);
+  });
+});
+
+describe("step deadlines", () => {
+  it("does not send, record or bill a call whose step deadline has already passed", async () => {
+    const { impl, seen } = scriptedFetch([() => json(200, [])]);
+    const { adapter } = desearch(impl);
+    const ac = new AbortController();
+    ac.abort(new Error("the trace step deadline (45000 ms) passed"));
+    const { ctx, rawStore, calls } = makeCtx({ signal: ac.signal, caps: { "desearch.x_search": 1 } });
+    const err = await expectAdapterError(adapter.searchX(ctx, { query: "q q", ...window }));
+    expect(err.kind).toBe("not_sent");
+    expect(err.call).toBeNull();
+    expect(err.message).toBe("not sent: the trace step deadline (45000 ms) passed");
+    expect(seen).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+    expect(rawStore.docs.size).toBe(0);
+    expect(ctx.budget.remaining("desearch.x_search")).toBe(1);
+  });
+
+  it("says a call cut by the step deadline was stopped, not that the server took too long", async () => {
+    const { impl } = scriptedFetch([hang]);
+    const { adapter } = desearch(impl, { timeoutMs: 10_000 });
+    const ac = new AbortController();
+    const { ctx } = makeCtx({ signal: ac.signal });
+    setTimeout(() => ac.abort(new Error("the trace step deadline (20 ms) passed")), 20);
+    const err = await expectAdapterError(adapter.searchX(ctx, { query: "q q", ...window }));
+    expect(err.kind).toBe("timeout");
+    expect(err.message).toMatch(/^stopped after \d+ ms: the trace step deadline \(20 ms\) passed$/);
+  });
+});
+
+describe("fixture cost", () => {
+  it("labels a replayed cost as fixture, never as reported or estimated", async () => {
+    const adapter = new DesearchAdapter({ mode: "fixture", scenario: "recycled-photo" });
+    const { result } = await adapter.fetchUrls(makeCtx().ctx, ["https://x.com/example_viral/status/1991000000000000001"]);
+    expect(result.call.cost_source).toBe("fixture");
+    expect(result.call.fixture_kind).toBe("hand_written");
   });
 });

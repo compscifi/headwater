@@ -135,6 +135,8 @@ export function reasonFor(err: unknown): string {
         return `This receipt's call budget for ${name} was spent`;
       case "disabled":
         return `${name} is off`;
+      case "not_sent":
+        return `${name} call was ${err.message}`;
     }
   }
   return err instanceof Error ? err.message : String(err);
@@ -282,6 +284,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       request: { method: "LOCAL", url: endpoint, headers: {}, body: null },
       response: { status: null, headers: {}, body: payload },
       error: null,
+      redactions: [],
     });
     const call: CallRecord = {
       call_id: callId,
@@ -298,6 +301,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       cost_source: null,
       mode: "local",
       fixture_source: null,
+      fixture_kind: null,
       raw_response_url: url,
       error: null,
     };

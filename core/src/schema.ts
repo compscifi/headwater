@@ -264,10 +264,13 @@ export const CallRecord = z.object({
   started_at: IsoTime,
   duration_ms: z.number().nonnegative(),
   cost_usd: z.number().nonnegative().nullable(),
-  cost_source: z.enum(["x_desearch_cost_usd_header", "body_cost_usd", "estimate_from_list_price"]).nullable(),
+  /** `fixture` means the number came from replayed data: shown for reference, never counted as spend. */
+  cost_source: z.enum(["x_desearch_cost_usd_header", "body_cost_usd", "estimate_from_list_price", "fixture"]).nullable(),
   /** `local` marks work done by Headwater itself (upload hashing), never a subnet call. */
   mode: z.enum(["live", "fixture", "local"]),
   fixture_source: z.string().nullable(),
+  /** Fixture calls only: replayed from a recorded live response, or hand-written from the docs. */
+  fixture_kind: z.enum(["hand_written", "recorded"]).nullable().default(null),
   raw_response_url: z.string().nullable(),
   error: z.string().nullable(),
 });

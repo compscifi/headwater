@@ -102,13 +102,10 @@ describe("end-to-end fixture trace: recycled photo from an X link", () => {
       if (call.mode === "fixture") expect(call.fixture_source).toMatch(/hand-written/);
     }
 
-    // Cost: Desearch's header is reported; Data Universe and Chutes are estimates from list prices.
-    expect(receipt.cost.reported_usd).toBeGreaterThan(0);
-    expect(receipt.cost.estimated_usd).toBeGreaterThan(0);
-    // Desearch cost is only ever what its header reports, never an estimate.
-    const desearchCalls = receipt.calls.filter((c) => c.subnet === "desearch");
-    expect(desearchCalls.every((c) => c.cost_source === "x_desearch_cost_usd_header" || c.cost_source === null)).toBe(true);
-    expect(desearchCalls.some((c) => c.cost_source === "x_desearch_cost_usd_header")).toBe(true);
+    // Cost: replayed fixtures never count as reported or estimated spend.
+    expect(receipt.cost.reported_usd).toBe(0);
+    expect(receipt.cost.estimated_usd).toBe(0);
+    expect(receipt.calls.every((c) => c.cost_source === "fixture" || c.cost_source === null)).toBe(true);
 
     // Budget caps hold.
     expect(receipt.calls.filter((c) => c.endpoint === "GET /twitter").length).toBeLessThanOrEqual(11);
