@@ -1,11 +1,21 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadGoldenSet } from "../src/load.js";
-import type { Receipt } from "../src/receipt.js";
+import { Receipt } from "../src/receipt.js";
 import { runCase } from "../src/run-case.js";
 import { deadlineMs, isScoredPositive, scoreCase } from "../src/score.js";
-import { type CaseResult, percentile, receiptCost, summarize } from "../src/summary.js";
+import { type CaseResult, isLiveReceipt, percentile, receiptCost, summarize } from "../src/summary.js";
 import { citationId, containsQuote } from "../src/text.js";
-import { asLive, constantFakeHeadwater, fixtureReceipt, makeCase, withHeadwater, withoutHeadwater } from "./helpers.js";
+import { createAdapters, fixtureVerifyMatch, MemoryRawStore, traceReceipt } from "@headwater/core";
+import {
+  asLive,
+  constantFakeHeadwater,
+  FIXTURE_VIRAL_URL,
+  fixtureReceipt,
+  makeCase,
+  withHeadwater,
+  withoutHeadwater,
+  withUncheckedCopy,
+} from "./helpers.js";
 
 const set = loadGoldenSet();
 let fixture: Receipt;
@@ -33,7 +43,13 @@ describe("hit rule", () => {
 
   it("never hits on an unverified headwater, at any date", () => {
     for (const posted_at of ["2026-02-01T12:00:00Z", "2026-02-03T00:00:00Z", "2001-01-01T00:00:00Z"]) {
-      for (const patch of [{ verified: false }, { verified: false, method: "unavailable" as const }]) {
+      const patches = [
+        { verified: false },
+        { verified: false, method: "none" as const },
+        { verified: false, method: "not_compared" as const, not_checked: true },
+        { verified: true, method: "text_exact" as const },
+      ];
+      for (const patch of patches) {
         const s = scoreCase(c, withHeadwater(live, { posted_at, ...patch }), 7);
         expect(s.outcome, posted_at).toBe("miss");
         expect(s.reason).toMatch(/unverified headwater/);
@@ -71,6 +87,30 @@ describe("hit rule", () => {
     const notChecked = scoreCase(c, withoutHeadwater(live, "not_checked", "matcher unavailable"), 7);
     expect(notChecked.outcome).toBe("miss");
     expect(notChecked.reason).toMatch(/not_checked/);
+  });
+
+  it("keeps a hit when an unchecked copy is older, and leaves that copy unscored", () => {
+    const r = withUncheckedCopy(withHeadwater(live, { posted_at: "2026-02-04T00:00:00Z" }), "2025-06-01T00:00:00Z");
+    const s = scoreCase(c, r, 7);
+    expect(s.outcome).toBe("hit");
+    expect(s.copies.not_compared).toBe(1);
+    expect(s.copies.compared).toBe(r.copies.length - 1);
+  });
+
+  it("says on a miss that unchecked copies may hide an earlier one", () => {
+    const r = withUncheckedCopy(withHeadwater(live, { posted_at: "2026-04-23T18:25:33Z" }), "2026-02-03T00:00:00Z");
+    const s = scoreCase(c, r, 7);
+    expect(s.outcome).toBe("miss");
+    expect(s.reason).toMatch(/1 earlier candidates were not compared/);
+  });
+
+  it("counts rejected copies (method none) as compared, never verified", () => {
+    const r = withHeadwater(live, { posted_at: "2026-02-04T00:00:00Z" });
+    const rejected = r.copies.filter((cp) => cp.match.method === "none");
+    expect(rejected.length).toBeGreaterThan(0);
+    const counts = scoreCase(c, r, 7).copies;
+    expect(counts.compared).toBe(r.copies.length);
+    expect(counts.verified).toBe(r.copies.length - rejected.length);
   });
 
   it("ignores a headwater that is not older than the input", () => {
@@ -122,6 +162,13 @@ describe("nothing_earlier", () => {
     expect(scoreCase(neg, withoutHeadwater(live, "not_checked", "matcher unavailable"), 7).outcome).toBe("inconclusive");
   });
 
+  it("never passes when any copy was left not compared, even on none_found", () => {
+    const r = withUncheckedCopy(withoutHeadwater(live, "none_found", "No earlier copy found"), "2026-12-01T00:00:00Z");
+    const s = scoreCase(neg, r, 7);
+    expect(s.outcome).toBe("inconclusive");
+    expect(s.reason).toMatch(/not compared/);
+  });
+
   it("fails when an earlier copy is reported, verified or not", () => {
     expect(scoreCase(neg, withHeadwater(live, { posted_at: "2026-12-01T00:00:00Z" }), 7).outcome).toBe("fail");
     expect(scoreCase(neg, constantFakeHeadwater(live), 7).outcome).toBe("fail");
@@ -165,9 +212,26 @@ describe("runCase", () => {
   });
 
   it("records a trace that outlives the timeout as an error", async () => {
-    const r = await runCase(c, () => new Promise(() => undefined), 7, 20);
+    const r = await runCase(c, () => new Promise(() => undefined), 7, 20, 20);
     expect(r.status).toBe("error");
-    expect(r.error).toMatch(/timeout/);
+    expect(r.error).toMatch(/^timeout: .*did not stop on its signal/);
+    expect(r.receipt).toBeNull();
+  });
+
+  it("hands the timeout to the trace as a signal, and keeps the partial receipt core returns", async () => {
+    const r = await runCase(
+      c,
+      (_input, { signal }) => new Promise((resolve) => signal.addEventListener("abort", () => resolve(live), { once: true })),
+      7,
+      20,
+      5_000,
+    );
+    expect(r.status).toBe("error");
+    expect(r.score).toBeNull();
+    expect(r.error).toMatch(/^timeout: the 20 ms case limit passed and core cancelled the trace/);
+    expect(r.receipt?.receipt_id).toBe(live.receipt_id);
+    expect(r.cost?.reported_usd).toBeGreaterThan(0);
+    expect(r.latency_ms).toBeLessThan(5_000);
   });
 
   it("runs a real core receipt end to end and keeps timings, drift and mode", async () => {
@@ -182,7 +246,9 @@ describe("runCase", () => {
 
 describe("cost", () => {
   it("never counts a fixture call's replayed cost header as reported", () => {
-    expect(fixture.cost.reported_usd).toBeGreaterThan(0);
+    expect(fixture.cost).toMatchObject({ reported_usd: 0, estimated_usd: 0 });
+    expect(fixture.cost.fixture_usd).toBeGreaterThan(0);
+    expect(fixture.calls.every((call) => call.cost_source === "fixture" || call.cost_source === null)).toBe(true);
     expect(receiptCost(fixture)).toEqual({ reported_usd: 0, estimated_usd: 0, unpriced_calls: 0, live_calls: 0 });
   });
 
@@ -194,6 +260,16 @@ describe("cost", () => {
     expect(cost.reported_usd).toBeCloseTo(headerTotal, 6);
     expect(cost.estimated_usd).toBeGreaterThan(0);
     expect(cost.live_calls).toBe(live.calls.length);
+    expect(cost.reported_usd).toBeCloseTo(live.cost.reported_usd, 6);
+  });
+
+  it("counts only header and body costs as reported, never a fixture-sourced cost on a live call", () => {
+    const tampered = Receipt.parse({
+      ...live,
+      calls: live.calls.map((call, i) => (i === 0 ? { ...call, cost_source: "fixture" as const, cost_usd: 5 } : call)),
+    });
+    expect(receiptCost(tampered).reported_usd).toBeLessThan(5);
+    expect(receiptCost(tampered).estimated_usd).toBeCloseTo(receiptCost(live).estimated_usd, 6);
   });
 });
 
@@ -204,7 +280,17 @@ describe("summary", () => {
     kind: "exact",
     input_kind: "post_url",
     status: "done",
-    score: { outcome, reason: "", headwater_state: "result", found: null, gap_days: 0, gap_from_input_days: 1, deadline_at: null, not_covered_named: null },
+    score: {
+      outcome,
+      reason: "",
+      headwater_state: "result",
+      found: null,
+      gap_days: 0,
+      gap_from_input_days: 1,
+      deadline_at: null,
+      not_covered_named: null,
+      copies: { compared: 0, not_compared: 0, verified: 0 },
+    },
     latency_ms: 1000,
     receipt_mode: receipt?.mode ?? null,
     timings: receipt?.timings ?? null,
@@ -237,6 +323,43 @@ describe("summary", () => {
     expect(s.positives.hit_rate).toBeNull();
     expect(s.positives.rehearsal_hit_rate).toBe(1);
     expect(s.by_kind.exact?.hit_rate).toBeNull();
+    expect(s.not_live).toEqual([{ id: "b", mode: "fixture", fixture: true }]);
+  });
+
+  it("never counts a local-mode receipt (no subnet call) toward a headline rate", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const local = await traceReceipt(
+      { kind: "x_url", url: FIXTURE_VIRAL_URL },
+      {
+        adapters: createAdapters({ mode: "fixture", scenario: "recycled-photo" }),
+        verifyMatch: fixtureVerifyMatch("recycled-photo"),
+        rawStore: new MemoryRawStore(),
+        signal: controller.signal,
+      },
+    );
+    expect(local.mode).toBe("local");
+    expect(isLiveReceipt(local)).toBe(false);
+    const s = summarize([scored("a", "hit", live), scored("b", "miss", local)]);
+    expect(s.label).toBe("rehearsal");
+    expect(s.positives.hit_rate).toBeNull();
+    expect(s.not_live).toEqual([{ id: "b", mode: "local", fixture: false }]);
+  });
+
+  it("treats a receipt labelled live that still carries a replayed call as not live", () => {
+    const leaky = Receipt.parse({ ...live, calls: live.calls.map((call, i) => (i === 0 ? { ...call, fixture_kind: "recorded" as const } : call)) });
+    expect(isLiveReceipt(live)).toBe(true);
+    expect(isLiveReceipt(leaky)).toBe(false);
+    expect(isLiveReceipt(Receipt.parse({ ...live, fixture: true }))).toBe(false);
+    expect(isLiveReceipt(Receipt.parse({ ...live, calls: [] }))).toBe(false);
+    expect(summarize([scored("a", "hit", leaky)]).label).toBe("rehearsal");
+  });
+
+  it("totals copies across receipts, keeping not-compared ones apart", () => {
+    const r = withUncheckedCopy(live, "2026-01-01T00:00:00Z");
+    const s = summarize([scored("a", "hit", r), scored("b", "hit", live)]);
+    expect(s.copies.not_compared).toBe(1);
+    expect(s.copies.compared).toBe(2 * live.copies.length);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { CallRecord, Receipt } from "./receipt.js";
-import type { CaseScore, Outcome } from "./score.js";
+import { type CaseScore, countCopies, type Outcome } from "./score.js";
 import type { Category, ScoringKind, TraceInput } from "./schema.js";
 
 export interface ReceiptCost {
@@ -42,8 +42,12 @@ export interface Rate {
 }
 
 export interface RunSummary {
-  /** "live" only when every receipt came back with `mode: "live"`. */
+  /** "live" only when every receipt is live (see `isLiveReceipt`). */
   label: "live" | "rehearsal";
+  /** Receipts that made the run a rehearsal: `local`, `fixture` or `mixed` mode, or any replayed call. */
+  not_live: { id: string; mode: Receipt["mode"]; fixture: boolean }[];
+  /** Copies across every receipt. Not-compared copies are unscored. */
+  copies: { compared: number; not_compared: number; verified: number };
   positives: Rate & { misses: number; errors: number };
   by_category: Partial<Record<Category, Rate>>;
   by_kind: Partial<Record<ScoringKind, Rate>>;
@@ -88,6 +92,17 @@ export function receiptCost(receipt: Receipt): ReceiptCost {
   };
 }
 
+/**
+ * A receipt counts toward a headline rate only if every subnet answer in it is live: `mode: "live"`,
+ * nothing replayed, and at least one live call. `local` (no subnet call at all), `fixture` and `mixed`
+ * receipts never count.
+ */
+export function isLiveReceipt(receipt: Receipt): boolean {
+  if (receipt.mode !== "live" || receipt.fixture || receipt.fixture_kinds.length > 0) return false;
+  if (receipt.calls.some((c) => c.mode === "fixture" || c.fixture_kind !== null || c.cost_source === "fixture")) return false;
+  return receipt.calls.some((c) => c.mode === "live");
+}
+
 const POSITIVE_KINDS: readonly ScoringKind[] = ["exact", "upper_bound", "event_date"];
 const rateOf = (n: number, d: number): number | null => (d === 0 ? null : Math.round((n / d) * 1000) / 1000);
 const outcomeOf = (r: CaseResult): Outcome | "error" => (r.status === "error" ? "error" : (r.score?.outcome ?? "error"));
@@ -113,8 +128,11 @@ function groupRates<K extends string>(rs: CaseResult[], key: (r: CaseResult) => 
 }
 
 export function summarize(results: CaseResult[]): RunSummary {
-  const receipts = results.flatMap((r) => (r.receipt ? [r.receipt] : []));
-  const live = receipts.length > 0 && receipts.every((r) => r.mode === "live");
+  const withReceipt = results.filter((r): r is CaseResult & { receipt: Receipt } => r.receipt !== null);
+  const notLive = withReceipt.filter((r) => !isLiveReceipt(r.receipt));
+  const live = withReceipt.length > 0 && notLive.length === 0;
+  const copyCounts = withReceipt.map((r) => countCopies(r.receipt));
+  const total = (k: keyof ReturnType<typeof countCopies>) => copyCounts.reduce((n, c) => n + c[k], 0);
   const positives = results.filter(inHitRate);
   const negatives = results.filter((r) => r.kind === "nothing_earlier");
   const count = (rs: CaseResult[], o: Outcome | "error") => rs.filter((r) => outcomeOf(r) === o).length;
@@ -132,6 +150,8 @@ export function summarize(results: CaseResult[]): RunSummary {
 
   return {
     label: live ? "live" : "rehearsal",
+    not_live: notLive.map((r) => ({ id: r.id, mode: r.receipt.mode, fixture: r.receipt.fixture })),
+    copies: { compared: total("compared"), not_compared: total("not_compared"), verified: total("verified") },
     positives: { ...rate(positives, live), misses: count(positives, "miss"), errors: count(positives, "error") },
     by_category: groupRates(results, (r) => r.category, live),
     by_kind: groupRates(results, (r) => r.kind, live),
@@ -184,7 +204,7 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     `# Golden set run ${runId}${rehearsal ? " (rehearsal)" : ""}`,
     "",
     rehearsal
-      ? "**Rehearsal, not a measured result.** At least one receipt was not `mode: \"live\"`, so no hit rate is published from this run."
+      ? `**Rehearsal, not a measured result.** ${s.not_live.length ? `Not live: ${s.not_live.map((r) => `${r.id} (${r.mode}${r.fixture ? ", replayed fixtures" : ""})`).join(", ")}.` : "No receipt came back."} No hit rate is published from this run.`
       : "Every receipt in this run came from live subnet calls.",
     "",
     `A hit needs a verified image match dated no earlier than the known earliest copy and no later than ${toleranceDays} days after it, and never more than halfway to the input post. Older verified copies go to review.`,
@@ -195,6 +215,7 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     `- Honest negatives: ${s.negatives.passes}/${s.negatives.scored} said "no earlier copy found" (${s.negatives.inconclusive} not fully checked, ${s.negatives.errors} errors).`,
     `- Review (left out of every rate until a human checks): ${s.review.map((r) => r.id).join(", ") || "none"}.`,
     `- Recorded, not scored: ${s.recorded.join(", ") || "none"}.`,
+    `- Copies: ${s.copies.compared} compared (${s.copies.verified} verified), ${s.copies.not_compared} not compared and left unscored.`,
     `- Uncovered origin platform named in "not covered": ${s.not_covered.named}/${s.not_covered.checked}${s.not_covered.missing.length ? ` (missing: ${s.not_covered.missing.join(", ")})` : ""}.`,
     `- Latency, harness wall clock, p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s. Receipt total p95: ${secs(s.receipt_total_ms.p95)} s.`,
     `- Step p95: ${Object.entries(s.step_p95_ms).map(([k, v]) => `${k} ${secs(v)} s`).join(", ") || "–"}.`,

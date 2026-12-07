@@ -24,17 +24,27 @@ const edit = (r: Receipt, fn: (draft: Receipt) => void): Receipt => {
   return Receipt.parse(draft);
 };
 
-/** The same receipt relabelled as live, so scoring tests can exercise the live-only hit rate. */
+/**
+ * The same receipt relabelled as live, so scoring tests can exercise the live-only hit rate.
+ * Desearch costs become header-reported and the rest list-price estimates, as on real live calls.
+ */
 export const asLive = (r: Receipt): Receipt =>
   edit(r, (d) => {
-    d.mode = "live";
-    for (const c of d.calls) c.mode = "live";
+    Object.assign(d, { mode: "live", fixture: false, fixture_kinds: [] });
+    for (const c of d.calls) {
+      Object.assign(c, { mode: "live", fixture_kind: null, fixture_source: null });
+      if (c.cost_usd !== null) c.cost_source = c.subnet === "desearch" ? "x_desearch_cost_usd_header" : "estimate_from_list_price";
+    }
+    const sum = (source: string) => d.calls.filter((c) => c.cost_source === source).reduce((n, c) => n + (c.cost_usd ?? 0), 0);
+    d.cost = { reported_usd: sum("x_desearch_cost_usd_header"), estimated_usd: sum("estimate_from_list_price"), fixture_usd: 0, unpriced_calls: 0 };
   });
+
+type MatchMethod = Receipt["copies"][number]["match"]["method"];
 
 /** Moves the headwater (and its copy) to a new date, URL and match result. */
 export function withHeadwater(
   r: Receipt,
-  patch: { posted_at: string; url?: string; verified?: boolean; method?: Receipt["copies"][number]["match"]["method"] },
+  patch: { posted_at: string; url?: string; verified?: boolean; method?: MatchMethod; not_checked?: boolean },
 ): Receipt {
   return edit(r, (d) => {
     const copy = d.copies.find((c) => c.copy_id === d.headwater.copy_id);
@@ -42,9 +52,27 @@ export function withHeadwater(
     const url = patch.url ?? copy.url;
     Object.assign(copy, { posted_at: patch.posted_at, url });
     copy.match = { ...copy.match, verified: patch.verified ?? true, method: patch.method ?? copy.match.method };
+    if (patch.not_checked) Object.assign(copy, { state: "not_checked", reason: "Not compared: the image could not be loaded" });
     Object.assign(d.headwater, { posted_at: patch.posted_at, url });
   });
 }
+
+/** Adds a copy the matcher never answered for: `not_checked`, `match.method: "not_compared"`. */
+export const withUncheckedCopy = (r: Receipt, posted_at: string): Receipt =>
+  edit(r, (d) => {
+    const base = d.copies[0];
+    if (!base) throw new Error("fixture has no copies");
+    const reason = "Not compared: no answer within the 12 s per-candidate limit";
+    d.copies.unshift({
+      ...structuredClone(base),
+      copy_id: "x_unchecked",
+      url: "https://x.com/someone/status/1700000000000000000",
+      posted_at,
+      state: "not_checked",
+      reason,
+      match: { method: "not_compared", phash_distance: null, dhash_distance: null, inliers: null, inlier_ratio: null, verified: false, reason },
+    });
+  });
 
 /** A headwater row in a state other than `result`. */
 export const withoutHeadwater = (r: Receipt, state: "none_found" | "not_checked", reason: string): Receipt =>

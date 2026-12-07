@@ -1,4 +1,5 @@
 import type { Receipt } from "./receipt.js";
+import type { MatchMethod } from "@headwater/core";
 import { COVERED_PLATFORMS, type GoldenCase, type ScoringKind } from "./schema.js";
 
 const DAY_MS = 86_400_000;
@@ -7,8 +8,12 @@ const DAY_MS = 86_400_000;
  * - hit / miss: positive cases, counted in the hit rate.
  * - review: a verified copy older than the known earliest (or, for a nothing_earlier case,
  *   newer than an uncovered origin). Left out of every rate until a human checks it.
- * - pass / fail / inconclusive: nothing_earlier cases. Only `none_found` passes; a headwater
- *   row that was `not_checked` is inconclusive, never a pass.
+ * - pass / fail / inconclusive: nothing_earlier cases. Only `none_found` with every copy compared
+ *   passes; a `not_checked` headwater, or any copy left `not_compared`, is inconclusive, never a pass.
+ *
+ * Copies the matcher never answered for (`not_checked`, `not_compared`) are unscored: never a
+ * rejection, never a match. A positive case whose headwater could not be checked is still a miss,
+ * so the hit rate is never raised by leaving cases out.
  * - recorded: run and stored but not scored (origin_unknown, text input).
  */
 export type Outcome = "hit" | "miss" | "review" | "pass" | "fail" | "inconclusive" | "recorded";
@@ -41,6 +46,17 @@ export interface CaseScore {
    * `searched.not_covered` names it. Null when the origin platform is covered or unknown.
    */
   not_covered_named: boolean | null;
+  /** How the receipt's copies split. Not-compared copies are never read as a rejection or a match. */
+  copies: CopyCounts;
+}
+
+export interface CopyCounts {
+  /** Copies the matcher (or the exact text check) gave a verdict. */
+  compared: number;
+  /** Copies with no verdict: `not_checked` rows or `match.method: "not_compared"`. Unscored. */
+  not_compared: number;
+  /** Compared copies confirmed by a method that may confirm this receipt's input. */
+  verified: number;
 }
 
 export const SCORED_POSITIVE_KINDS: readonly ScoringKind[] = ["exact", "upper_bound", "event_date"];
@@ -71,17 +87,42 @@ export function deadlineMs(c: GoldenCase, maxToleranceDays: number): number {
   return Math.min(targetEndMs(c.scoring.target_date) + maxToleranceDays * DAY_MS, halfway);
 }
 
+/**
+ * Methods that may confirm a copy of this receipt's input: the image matcher for an image, the exact
+ * substring check for text. `none` is a rejection and `not_compared` is no verdict; neither confirms.
+ */
+export function confirmingMethods(receipt: Receipt): readonly MatchMethod[] {
+  return receipt.input.kind === "text" ? ["text_exact"] : ["perceptual_hash", "orb_ransac"];
+}
+
+const isUnchecked = (copy: Receipt["copies"][number]): boolean => copy.state !== "result" || copy.match.method === "not_compared";
+
+const isConfirmed = (copy: Receipt["copies"][number], methods: readonly MatchMethod[]): boolean =>
+  !isUnchecked(copy) && copy.match.verified && methods.includes(copy.match.method);
+
+export function countCopies(receipt: Receipt): CopyCounts {
+  const methods = confirmingMethods(receipt);
+  const unchecked = receipt.copies.filter(isUnchecked).length;
+  return {
+    compared: receipt.copies.length - unchecked,
+    not_compared: unchecked,
+    verified: receipt.copies.filter((c) => isConfirmed(c, methods)).length,
+  };
+}
+
 type HeadwaterReading =
   | { kind: "none"; reason: string }
   | { kind: "unverified"; reason: string; found: FoundCopy }
   | { kind: "verified"; found: FoundCopy };
 
-function headwaterProblem(hw: Receipt["headwater"], copy: Receipt["copies"][number] | undefined): string | null {
+function headwaterProblem(receipt: Receipt, copy: Receipt["copies"][number] | undefined): string | null {
+  const hw = receipt.headwater;
   if (!hw.call_id || !hw.raw_response_url) return "headwater row is not linked to a call and raw response";
   if (!copy) return `headwater copy ${hw.copy_id ?? "(none)"} is not in copies[]`;
-  const { method, verified } = copy.match;
-  if (copy.state !== "result" || method === "unavailable" || !verified) {
-    return `copy was not confirmed by the image matcher (${method}, verified=${verified})`;
+  if (!isConfirmed(copy, confirmingMethods(receipt))) {
+    const { method, verified } = copy.match;
+    const what = receipt.input.kind === "text" ? "the exact text check" : "the image matcher";
+    return `copy was not confirmed by ${what} (${copy.state}, ${method}, verified=${verified})`;
   }
   if (hw.posted_at === null || toMs(copy.posted_at) !== toMs(hw.posted_at)) return "headwater date does not match its copy";
   return null;
@@ -109,7 +150,7 @@ export function readHeadwater(receipt: Receipt): HeadwaterReading {
     match_method: copy?.match.method ?? null,
     verified: false,
   };
-  const problem = headwaterProblem(hw, copy);
+  const problem = headwaterProblem(receipt, copy);
   if (problem) return { kind: "unverified", reason: `unverified headwater: ${problem}`, found };
   return { kind: "verified", found: { ...found, verified: true } };
 }
@@ -133,6 +174,8 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
   const earlier = foundMs !== null && foundMs < inputMs;
   const scoredPositive = isScoredPositive(c);
   const deadline = scoredPositive ? deadlineMs(c, maxToleranceDays) : null;
+  const copies = countCopies(receipt);
+  const uncheckedNote = copies.not_compared > 0 ? `; ${copies.not_compared} earlier candidates were not compared, so an earlier copy may exist` : "";
 
   const result = (outcome: Outcome, reason: string): CaseScore => ({
     outcome,
@@ -143,6 +186,7 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
     gap_from_input_days: foundMs === null ? null : days(inputMs - foundMs),
     deadline_at: deadline === null ? null : new Date(deadline).toISOString(),
     not_covered_named: notCoveredNamed(c, receipt),
+    copies,
   });
 
   if (kind === "origin_unknown") {
@@ -154,7 +198,8 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
 
   if (kind === "nothing_earlier") {
     if (reading.kind === "none") {
-      return receipt.headwater.state === "none_found" ? result("pass", reading.reason) : result("inconclusive", reading.reason);
+      if (receipt.headwater.state !== "none_found") return result("inconclusive", reading.reason);
+      return copies.not_compared > 0 ? result("inconclusive", `${reading.reason}${uncheckedNote}`) : result("pass", reading.reason);
     }
     if (!earlier) return result("fail", "headwater row is not older than the input");
     if (reading.kind === "verified" && foundMs >= toMs(target_date)) {
@@ -163,11 +208,11 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
     return result("fail", `reported an earlier copy at ${reading.found.posted_at}`);
   }
 
-  if (reading.kind !== "verified") return result("miss", reading.reason);
+  if (reading.kind !== "verified") return result("miss", `${reading.reason}${uncheckedNote}`);
   const url = reading.found.url;
   if (!earlier || deadline === null) return result("miss", "headwater is not older than the input");
   if (url && confirmed_older_copies.some((u) => sameUrl(u, url))) return result("hit", "a human-confirmed older copy");
   if (foundMs < toMs(target_date)) return result("review", "verified copy older than the known earliest; needs human review");
   if (foundMs <= deadline) return result("hit", "verified copy within tolerance of the known earliest");
-  return result("miss", "earliest verified copy is outside the tolerance");
+  return result("miss", `earliest verified copy is outside the tolerance${uncheckedNote}`);
 }
