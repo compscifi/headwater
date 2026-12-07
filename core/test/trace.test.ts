@@ -523,3 +523,31 @@ describe("cancelling a trace", () => {
     expect(events.at(-1)?.type).toBe("done");
   });
 });
+
+describe("Reddit ingest", () => {
+  const REDDIT_URL = "https://www.reddit.com/r/example_weather/comments/1q7shrk/breaking_a_shark_is_swimming_down_the_flooded/";
+
+  it("reads the post through Desearch by its bare id, not an encoded URL", async () => {
+    const { receipt } = await run({ kind: "reddit_url", url: REDDIT_URL }, scenarioAdapters({}));
+    expect(receipt.viral_post).toMatchObject({
+      state: "result",
+      platform: "reddit",
+      subnet: "desearch",
+      netuid: 22,
+      author: "example_viral_redditor",
+      posted_at: "2026-11-20T14:05:00.000Z",
+      caption: VIRAL_CAPTION,
+      media_url: "https://i.redd.it/FIXTURE-viral-reddit.jpg",
+    });
+    const ingest = receipt.calls.find((c) => c.call_id === receipt.viral_post.call_id);
+    expect(ingest?.endpoint).toBe("GET /desearch/reddit/post/{id}");
+    expect(ingest?.request.url).toBe("https://api.desearch.ai/desearch/reddit/post/1q7shrk");
+    expect(receipt.headwater.state).toBe("result");
+  });
+
+  it("refuses a Reddit link that is not a post", async () => {
+    const { receipt } = await run({ kind: "reddit_url", url: "https://www.reddit.com/r/example_weather/" }, scenarioAdapters({}));
+    expect(receipt.viral_post.state).toBe("not_applicable");
+    expect(receipt.calls.every((c) => c.mode === "local")).toBe(true);
+  });
+});

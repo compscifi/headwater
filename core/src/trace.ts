@@ -669,7 +669,8 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         };
       }
       case "reddit_url": {
-        if (!REDDIT_POST.test(input.url)) {
+        const redditId = REDDIT_POST.exec(input.url)?.[1];
+        if (!redditId) {
           const call = await recordLocal("local:parse-url", { url: input.url, error: "not a Reddit post link" });
           return {
             viral: blankViral("reddit", "local", "not_applicable", "This is not a link to a Reddit post", input.url, call),
@@ -689,7 +690,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
           };
         }
         try {
-          const { post } = await desearch.redditPost(ctx, input.url);
+          const { post } = await desearch.redditPost(ctx, { id: redditId, url: input.url });
           return {
             viral: fromPost(post, []),
             image: await imageFromPost(post),

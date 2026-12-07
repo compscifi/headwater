@@ -1,0 +1,24 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (GET /desearch/reddit/post/{id}, RedditPost schema), not a recorded response",
+  "cases": [
+    {
+      "match": { "id": "1q7shrk" },
+      "status": 200,
+      "headers": { "content-type": "application/json", "x-desearch-cost-usd": "0.00207" },
+      "body": {
+        "id": "1q7shrk",
+        "name": "t3_1q7shrk",
+        "title": "BREAKING: a shark is swimming down the flooded highway right now. Stay off the roads tonight.",
+        "text": null,
+        "author": "example_viral_redditor",
+        "subreddit": "example_weather",
+        "url": "https://www.reddit.com/r/example_weather/comments/1q7shrk/breaking_a_shark_is_swimming_down_the_flooded/",
+        "linkUrl": "https://i.redd.it/FIXTURE-viral-reddit.jpg",
+        "score": 1840,
+        "commentCount": 212,
+        "createdAt": "2026-11-20T14:05:00.000Z",
+        "isVideo": false
+      }
+    }
+  ]
+}
