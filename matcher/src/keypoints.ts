@@ -23,14 +23,81 @@ export interface KeypointResult {
   ms: number;
 }
 
+/** ORB keypoints and descriptors of one image, kept as plain arrays so they can be reused across pairs. */
+export interface Features {
+  /** x, y of each kept keypoint, interleaved. */
+  points: Float32Array;
+  /** 32 bytes per keypoint. */
+  descriptors: Uint8Array;
+  count: number;
+}
+
+const featureCache = new WeakMap<GrayImage, Promise<Features>>();
+
+/** Features of `img`, computed once per image object. */
+export function featuresOf(img: GrayImage): Promise<Features> {
+  let f = featureCache.get(img);
+  if (!f) {
+    f = extractFeatures(img);
+    featureCache.set(img, f);
+  }
+  return f;
+}
+
+async function extractFeatures(img: GrayImage): Promise<Features> {
+  const cv = await loadOpenCv();
+  const o = MATCH_CONFIG.orb;
+  const owned: { delete(): void }[] = [];
+  const own = <T extends { delete(): void }>(x: T): T => {
+    owned.push(x);
+    return x;
+  };
+  try {
+    const mat = own(new cv.Mat(img.height, img.width, cv.CV_8UC1));
+    mat.data.set(img.data);
+    const orb = own(
+      new cv.ORB(o.detectFeatures, o.scaleFactor, o.nLevels, o.edgeThreshold, 0, 2, cv.ORB_HARRIS_SCORE, o.patchSize, o.fastThreshold),
+    );
+    const detected = own(new cv.KeyPointVector());
+    orb.detect(mat, detected, own(new cv.Mat()));
+    const kept = own(new cv.KeyPointVector());
+    for (const kp of bucketKeypoints(detected, img)) kept.push_back(kp);
+    const descriptors = own(new cv.Mat());
+    orb.compute(mat, kept, descriptors);
+    // compute() may drop keypoints near the border; rows and kept stay aligned.
+    const count = descriptors.rows;
+    const points = new Float32Array(2 * count);
+    for (let i = 0; i < count; i++) {
+      const pt = kept.get(i).pt;
+      points[2 * i] = pt.x;
+      points[2 * i + 1] = pt.y;
+    }
+    return { points, descriptors: Uint8Array.from(descriptors.data.subarray(0, count * 32)), count };
+  } finally {
+    for (const x of owned.reverse()) x.delete();
+  }
+}
+
 /**
  * ORB keypoints on both images, Lowe ratio test on Hamming kNN matches, then
- * a RANSAC homography. OpenCV's RANSAC draws from its own fixed-seed RNG; the
- * global seed is set too so any other random draw is pinned as well.
+ * a RANSAC homography from `viral` to `candidate`. OpenCV's RANSAC draws
+ * from its own fixed-seed RNG; the global seed is set too so any other
+ * random draw is pinned as well.
  */
 export async function matchKeypoints(
   viral: GrayImage,
   candidate: GrayImage,
+  seed: number = MATCH_CONFIG.ransac.seed,
+): Promise<KeypointResult> {
+  const [fa, fb] = await Promise.all([featuresOf(viral), featuresOf(candidate)]);
+  return matchFeatures(viral, fa, candidate, fb, seed);
+}
+
+export async function matchFeatures(
+  viral: GrayImage,
+  fa: Features,
+  candidate: GrayImage,
+  fb: Features,
   seed: number = MATCH_CONFIG.ransac.seed,
 ): Promise<KeypointResult> {
   const cv = await loadOpenCv();
@@ -41,34 +108,17 @@ export async function matchKeypoints(
     owned.push(x);
     return x;
   };
-  const toMat = (img: GrayImage): CvMat => {
-    const m = own(new cv.Mat(img.height, img.width, cv.CV_8UC1));
-    m.data.set(img.data);
+  const descMat = (f: Features): CvMat => {
+    const m = own(new cv.Mat(f.count, 32, cv.CV_8UC1));
+    m.data.set(f.descriptors);
     return m;
   };
 
   try {
     cv.setRNGSeed(seed);
-    const orb = own(
-      new cv.ORB(o.detectFeatures, o.scaleFactor, o.nLevels, o.edgeThreshold, 0, 2, cv.ORB_HARRIS_SCORE, o.patchSize, o.fastThreshold),
-    );
-    const noMask = own(new cv.Mat());
-    const describe = (img: GrayImage) => {
-      const mat = toMat(img);
-      const detected = own(new cv.KeyPointVector());
-      orb.detect(mat, detected, noMask);
-      const kept = own(new cv.KeyPointVector());
-      for (const kp of bucketKeypoints(detected, img)) kept.push_back(kp);
-      const descriptors = own(new cv.Mat());
-      orb.compute(mat, kept, descriptors);
-      return { kp: kept, des: descriptors };
-    };
-    const { kp: kpA, des: desA } = describe(viral);
-    const { kp: kpB, des: desB } = describe(candidate);
-
     const base = {
-      keypointsViral: kpA.size(),
-      keypointsCandidate: kpB.size(),
+      keypointsViral: fa.count,
+      keypointsCandidate: fb.count,
       goodMatches: 0,
       inliers: 0,
       inlierRatio: 0,
@@ -78,11 +128,11 @@ export async function matchKeypoints(
       geometryProblem: "too few keypoints",
       photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0 },
     };
-    if (desA.rows < 2 || desB.rows < 2) return { ...base, ms: performance.now() - start };
+    if (fa.count < 2 || fb.count < 2) return { ...base, ms: performance.now() - start };
 
     const matcher = own(new cv.BFMatcher(cv.NORM_HAMMING, false));
     const knn = own(new cv.DMatchVectorVector());
-    matcher.knnMatch(desA, desB, knn, 2);
+    matcher.knnMatch(descMat(fa), descMat(fb), knn, 2);
 
     const src: number[] = [];
     const dst: number[] = [];
@@ -91,10 +141,8 @@ export async function matchKeypoints(
       if (pair.size() >= 2) {
         const best = pair.get(0);
         if (best.distance < o.ratioTest * pair.get(1).distance) {
-          const p = kpA.get(best.queryIdx).pt;
-          const q = kpB.get(best.trainIdx).pt;
-          src.push(p.x, p.y);
-          dst.push(q.x, q.y);
+          src.push(fa.points[2 * best.queryIdx]!, fa.points[2 * best.queryIdx + 1]!);
+          dst.push(fb.points[2 * best.trainIdx]!, fb.points[2 * best.trainIdx + 1]!);
         }
       }
       pair.delete();
