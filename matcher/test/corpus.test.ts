@@ -66,6 +66,7 @@ describe("symmetry", () => {
       const d = results[i]!.details;
       expect(r.details.method).toBe(d.method);
       expect(r.details.inliers).toBe(d.inliers);
+      expect(r.details.inlier_ratio).toBe(d.inlier_ratio);
       const { ms: _a, ...forward } = d.keypoints;
       const { ms: _b, ...reverse } = r.details.keypoints_reverse;
       expect(reverse).toEqual(forward);

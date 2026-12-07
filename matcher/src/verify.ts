@@ -114,7 +114,10 @@ async function compareDetailed(a: PreparedImage, b: PreparedImage, decodeMs: num
   const forward = await judge(a, fa, b, fb, phash, dhash);
   const reverse = await judge(b, fb, a, fa, phash, dhash);
   const { method, verified, reason } = combine(forward, reverse);
-  const weaker = forward.kp.inliers <= reverse.kp.inliers ? forward.kp : reverse.kp;
+  // Ties break on the ratio so the reported numbers do not depend on argument order.
+  const fk = forward.kp;
+  const rk = reverse.kp;
+  const weaker = fk.inliers < rk.inliers || (fk.inliers === rk.inliers && fk.inlierRatio <= rk.inlierRatio) ? fk : rk;
   return {
     method,
     phash_distance: phash,
