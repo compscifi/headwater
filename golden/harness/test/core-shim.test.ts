@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createAdapters, DEFAULT_LIMITS, fixtureVerifyMatch, MemoryRawStore } from "@headwater/core";
+import { createAdapters, DEFAULT_LIMITS, fixtureVerifyMatch, type ImageRef, MemoryRawStore } from "@headwater/core";
 import { describe, expect, it } from "vitest";
 import { createGoldenTrace, goldenTraceFn, loadMatcher, toCoreInput } from "../src/core-shim.js";
 import { loadGoldenSet } from "../src/load.js";
@@ -41,6 +41,9 @@ export async function verifyMatch(viral, candidate, opts) {
   return { method: "none", phash_distance: 31, dhash_distance: 29, inliers: 4, inlier_ratio: 0.05, verified: false, reason: "not the same image" };
 }`;
 
+/** Stands in for core's guarded download in fixture runs, so the matcher gets bytes as it does live. */
+const fetchBytes = async (url: string): Promise<ImageRef> => ({ url, bytes: new TextEncoder().encode(url) });
+
 const UNREADABLE = `export async function verifyMatch() {
   throw Object.assign(new Error("candidate returned HTTP 404"), { name: "ImageInputError" });
 }`;
@@ -48,13 +51,18 @@ const UNREADABLE = `export async function verifyMatch() {
 describe("loadMatcher", () => {
   const dir = mkdtempSync(join(tmpdir(), "golden-matcher-"));
 
-  it("wraps the matcher with core's matcherVerifyMatch: bytes when core has them, else the URL, 12 s fetch limit", async () => {
+  it("wraps the matcher with core's matcherVerifyMatch: bytes only, never a URL, 12 s limit", async () => {
     const entry = writeMatcher(dir, REJECT);
     const verify = await loadMatcher(entry);
-    const bytes = new Uint8Array([1, 2, 3]);
-    await verify({ url: "https://a/1.jpg", bytes }, { url: "https://b/2.jpg" }, new AbortController().signal);
+    const viral = new Uint8Array([1, 2, 3]);
+    const candidate = new Uint8Array([4, 5, 6]);
+    const signal = new AbortController().signal;
+    await verify({ url: "https://a/1.jpg", bytes: viral }, { url: "https://b/2.jpg", bytes: candidate }, signal);
+    await expect(verify({ url: "https://a/1.jpg", bytes: viral }, { url: "https://b/2.jpg" }, signal)).rejects.toThrow(
+      /bytes only, and the candidate image was not downloaded/,
+    );
     const { calls } = (await import(pathToFileURL(entry).href)) as { calls: unknown[] };
-    expect(calls).toEqual([{ viral: bytes, candidate: "https://b/2.jpg", opts: { timeoutMs: DEFAULT_LIMITS.verifyTimeoutMs } }]);
+    expect(calls).toEqual([{ viral, candidate, opts: { timeoutMs: DEFAULT_LIMITS.verifyTimeoutMs } }]);
   });
 
   it("refuses a module without verifyMatch", async () => {
@@ -66,6 +74,7 @@ describe("loadMatcher", () => {
       adapters: createAdapters({ mode: "fixture", scenario: "recycled-photo" }),
       verifyMatch: await loadMatcher(writeMatcher(dir, REJECT)),
       rawStore: new MemoryRawStore(),
+      fetchImage: fetchBytes,
     });
     const receipt = Receipt.parse(await trace({ kind: "post_url", url: FIXTURE_VIRAL_URL }, { signal: new AbortController().signal }));
     expect(receipt.copies.length).toBeGreaterThan(0);
@@ -79,6 +88,7 @@ describe("loadMatcher", () => {
       adapters: createAdapters({ mode: "fixture", scenario: "recycled-photo" }),
       verifyMatch: await loadMatcher(writeMatcher(dir, UNREADABLE)),
       rawStore: new MemoryRawStore(),
+      fetchImage: fetchBytes,
     });
     const receipt = Receipt.parse(await trace({ kind: "post_url", url: FIXTURE_VIRAL_URL }, { signal: new AbortController().signal }));
     for (const copy of receipt.copies) {

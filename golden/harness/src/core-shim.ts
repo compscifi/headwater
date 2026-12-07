@@ -48,10 +48,12 @@ export function toCoreInput(input: TraceInput): CoreTraceInput {
 }
 
 /**
- * Loads the real matcher package and wraps it with core's `matcherVerifyMatch`, which passes bytes when
- * core has them, else the URL. Core validates every answer, maps a rejection to `method: "none"` and records
- * a throw or a per-candidate timeout as a `not_compared` copy. The matcher's own fetches get the same 12 s
- * limit as core's per-candidate deadline. Never substitutes `unavailableVerifyMatch` or `fixtureVerifyMatch`.
+ * Loads the real matcher package and wraps it with core's `matcherVerifyMatch`, which hands it image bytes
+ * only: core downloads every image through its guarded `httpFetchImage`, so the matcher never fetches a URL
+ * from a subnet response. Core validates every answer, maps a rejection to `method: "none"` and records an
+ * image it could not download, a throw or a per-candidate timeout as a `not_compared` copy. The matcher gets
+ * the same 12 s limit as core's per-candidate deadline. Never substitutes `unavailableVerifyMatch` or
+ * `fixtureVerifyMatch`.
  */
 export async function loadMatcher(entry = MATCHER_ENTRY): Promise<VerifyMatch> {
   if (!existsSync(entry)) {

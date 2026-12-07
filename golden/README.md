@@ -102,9 +102,9 @@ npm run golden -- [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]
 `npm run golden` is the counted run. `src/core-shim.ts` builds it from core's `traceReceipt` with:
 
 - live adapters (`createAdapters({ mode: "live" })`)
-- the local matcher from `matcher/`, wrapped with core's `matcherVerifyMatch` (bytes when core has them, else the URL; 12 s fetch limit, the same as core's per-candidate limit)
+- the local matcher from `matcher/`, wrapped with core's `matcherVerifyMatch`, which hands it image bytes only (12 s limit, the same as core's per-candidate limit)
 - an `FsRawStore`
-- core's `httpFetchImage`
+- core's `httpFetchImage`, which downloads the input and every candidate through core's address guard; an image it cannot download is recorded as not compared
 - the case timeout as `signal`
 
 It stops before the first case if a key (`DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY`, `CHUTES_API_KEY`) or the matcher is missing. It never falls back to a fixture or stand-in matcher.
