@@ -1,0 +1,201 @@
+.form {
+  margin: 0 -0.75rem;
+  padding: 0.75rem;
+  border: 1px dashed transparent;
+  border-radius: var(--radius);
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.form[data-dragging] {
+  border-color: var(--river);
+  background: #f2f7f8;
+}
+
+.label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: var(--size-ui);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.field {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.input,
+.fileToken {
+  flex: 1;
+  min-width: 0;
+  height: 3rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 1rem;
+}
+
+.input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--river);
+}
+
+.input[aria-invalid] {
+  border-color: var(--alert);
+}
+
+.fileToken {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileSize {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: var(--size-ui);
+}
+
+.fileToken .textButton {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.primary {
+  flex-shrink: 0;
+  height: 3rem;
+  min-width: 6.5rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--river);
+  color: #ffffff;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, transform 120ms ease-out;
+}
+
+@media (hover: hover) {
+  .primary:hover:not(:disabled) {
+    background: var(--river-press);
+  }
+
+  .chip:hover:not(:disabled) {
+    border-color: var(--river);
+    color: var(--river);
+  }
+}
+
+.primary:active {
+  transform: scale(0.97);
+}
+
+.primary:disabled {
+  cursor: progress;
+  background: var(--river-press);
+}
+
+.hint {
+  margin-top: 0.625rem;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: var(--size-ui);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.textButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--river);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+/* Inside a sentence the hit area grows instead of the button, so the line does not reflow. */
+.inline {
+  position: relative;
+}
+
+.inline::after {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
+}
+
+@media (pointer: coarse) {
+  .fileToken .textButton {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+}
+
+.error {
+  margin-top: 0.625rem;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: var(--size-ui);
+  line-height: 1.5;
+  color: var(--alert);
+}
+
+.examples {
+  margin-top: 2rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: var(--size-ui);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chip:disabled {
+  border-style: dashed;
+  border-color: var(--rule);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+@media (max-width: 30rem) {
+  .primary {
+    min-width: 5.5rem;
+    padding: 0 1rem;
+  }
+}
