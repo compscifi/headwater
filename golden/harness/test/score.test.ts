@@ -70,8 +70,8 @@ describe("hit rule", () => {
     expect(outcomes.filter((o) => o === "pass")).toHaveLength(0);
   });
 
-  it("sends even a verified copy dated 2001 to review, never to hit", () => {
-    const old = withHeadwater(live, { posted_at: "2001-01-01T00:00:00Z", url: "https://example.com/old.jpg" });
+  it("sends even a verified copy dated 1800 to review, never to hit", () => {
+    const old = withHeadwater(live, { posted_at: "1800-01-01T00:00:00Z", url: "https://example.com/old.jpg" });
     const outcomes = set.cases.filter(isScoredPositive).map((gc) => scoreCase(gc, old, 7).outcome);
     expect(outcomes.every((o) => o === "review")).toBe(true);
   });

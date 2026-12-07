@@ -3,18 +3,6 @@
   "status": "Provisional until the first live golden run. A chip ships only if its case hit (or, for the fresh photo, passed) in a recorded live run; the political chip is picked after that run.",
   "chips": [
     {
-      "id": "atomic-shadow-nagasaki-2025",
-      "label": "Atomic shadow",
-      "why": "A real 1945 photo from Nagasaki, shared as Hiroshima. The earliest copy Headwater can reach is a 2009 blog post; it reports that as the earliest in the searched window, not as the origin.",
-      "display_label": "X post, Jan 2025",
-      "link": "https://x.com/private_acct_46/status/1879095344572866587",
-      "source": {
-        "outlet": "Snopes",
-        "url": "https://www.snopes.com/fact-check/photo-atomic-bomb-hiroshima/"
-      },
-      "provisional": true
-    },
-    {
       "id": "pope-puffer-2023",
       "label": "Pope in puffer",
       "why": "The best-known AI image, first posted in a Midjourney subreddit. From 2023, so it also shows how far back the subnets reach.",
@@ -27,14 +15,50 @@
       "provisional": true
     },
     {
-      "id": "malibu-1965-ai-2026",
-      "label": "Malibu, 1965",
-      "why": "Recent; first posted on a Facebook AI-art page, so the honest answer is nothing earlier on X, Reddit or the web.",
-      "display_label": "X post, Sep 2026",
-      "link": "https://x.com/private_acct_11/status/2105346170675728736",
+      "id": "disney-world-milton-satire-ai-2024",
+      "label": "Disney after Milton",
+      "why": "AI images first published by a satire site, then shared on X as real hurricane damage. The satire label is the part that fell off.",
+      "display_label": "X post, Oct 2024",
+      "link": "https://x.com/private_acct_45/status/1844338187902255462",
       "source": {
         "outlet": "Lead Stories",
-        "url": "https://hoax-alert.leadstories.com/2026/10/fact-check-fake-image-of-movie-stars-enjoying-a-barbecue-in-1965-malibu.html"
+        "url": "https://leadstories.com/hoax-alert/2024/10/fact-check-images-of-disney-world-destroyed-by-hurricane-milton-are-not-authentic-its-ai-generated.html"
+      },
+      "provisional": true
+    },
+    {
+      "id": "myanmar-cracked-road-2011-2025",
+      "label": "Cracked road",
+      "why": "A 2011 Myanmar earthquake photo shared as damage from the March 2025 quake. A real photo, so only the earlier copy shows it is old.",
+      "display_label": "X post, Mar 2025",
+      "link": "https://x.com/private_acct_19/status/1905538618242072731",
+      "source": {
+        "outlet": "EBU Spotlight",
+        "url": "https://spotlight.ebu.ch/p/old-myanmar-road-photo-falsely-shared"
+      },
+      "provisional": true
+    },
+    {
+      "id": "elfath-messi-photo-2022-2026",
+      "label": "Referee and Messi",
+      "why": "A cropped 2022 World Cup final photo given a new 2026 story. The earlier copy is a dated agency photo.",
+      "display_label": "X post, Jul 2026",
+      "link": "https://x.com/private_acct_44/status/2077007777436782739",
+      "source": {
+        "outlet": "Lead Stories",
+        "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-old-altered-photo-does-not-show-elfath-asking-for-a-photo-with-messi.html"
+      },
+      "provisional": true
+    },
+    {
+      "id": "atomic-shadow-nagasaki-2025",
+      "label": "Atomic shadow",
+      "why": "A real 1945 photo from Nagasaki, shared as Hiroshima. The earliest copy Headwater can reach is a 2009 blog post; it reports that as the earliest in the searched window, not as the origin.",
+      "display_label": "X post, Jan 2025",
+      "link": "https://x.com/private_acct_46/status/1879095344572866587",
+      "source": {
+        "outlet": "Snopes",
+        "url": "https://www.snopes.com/fact-check/photo-atomic-bomb-hiroshima/"
       },
       "provisional": true
     },

@@ -8,7 +8,7 @@ Public, already-debunked cases with a known earliest copy, used to measure how o
 | --- | --- |
 | `golden-set.json` | 33 fact-checked cases and 8 negative proxies |
 | `schema.json` | JSON Schema for the set, generated from `harness/src/schema.ts` (`npm run emit-schema`) |
-| `chips.json` | 4 demo chips, all from the tuning split, all provisional until they hit in a live run. The web app must read this file and keep no list of its own; wiring it is a separate PR, and today `web/` still holds its own placeholder chips. "Chip links are server-only" below is the requirement for that PR. |
+| `chips.json` | 6 demo chips (5 traces and the fresh photo), all from the tuning split, all provisional until they hit in a live run. The web app must read this file and keep no list of its own; wiring it is a separate PR, and today `web/` still holds its own placeholder chips. "Chip links are server-only" below is the requirement for that PR. |
 | `harness/` | The runner, scoring, source re-verification and tests |
 | `results/` | One `<run_id>.json` and `<run_id>.md` per run, each case's result under `<run_id>/cases/` as soon as it finishes, and the raw subnet responses under `<run_id>/raw/` |
 
