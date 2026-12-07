@@ -15,26 +15,38 @@ function formatBytes(bytes: number): string {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Why an example can't run here, from the server's own reason. */
+function lockText(chip: PublicChip): string | null {
+  if (chip.locked === "needs_keys") return "needs live keys";
+  if (chip.locked === "unconfirmed") return "not yet confirmed in a live run";
+  return null;
+}
+
 /** The second line under an example: a short note if it has one, and whether it can run here. */
 function chipCaption(chip: PublicChip): string | null {
   const parts = [
     chip.note.length <= 40 ? chip.note : null,
-    !chip.runnable ? "needs live keys" : chip.source === "sample" ? "sample data" : null,
+    lockText(chip) ?? (chip.source === "sample" ? "sample data" : null),
   ].filter(Boolean);
   if (parts.length === 0) return null;
   const text = parts.join(" · ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Live keys are set but some examples have not yet hit in a recorded live run. */
+function unconfirmedNote(chips: PublicChip[]): string {
+  return chips.some((chip) => chip.locked === "unconfirmed") ? " Those marked “not yet confirmed” run after a recorded live run finds their earlier copy." : "";
+}
+
 /** What the examples are, true in either mode. */
 function examplesHint(chips: PublicChip[], mode: "sample" | "live"): string {
   if (mode === "sample") {
-    return "Sample examples replay hand-written subnet answers; the image matching on them runs for real. The rest trace real posts and need live subnet keys.";
+    return "Sample examples replay hand-written subnet answers; the image matching on them runs for real. The rest trace real public posts and images and need live subnet keys.";
   }
   if (chips.some((chip) => chip.source === "sample")) {
-    return "Sample examples replay hand-written subnet answers. The others trace real public posts and images.";
+    return `Sample examples replay hand-written subnet answers. The others trace real public posts and images.${unconfirmedNote(chips)}`;
   }
-  return "Each traces a real public post or image.";
+  return `Each traces a real public post or image.${unconfirmedNote(chips)}`;
 }
 
 export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample" | "live" }) {
@@ -243,7 +255,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
                   className={styles.chip}
                   data-runnable={chip.runnable || undefined}
                   disabled={!chip.runnable || running}
-                  title={chip.runnable ? chip.note : "Needs live subnet keys"}
+                  title={chip.runnable ? chip.note : `${chip.note} (${lockText(chip) ?? "not available here"})`}
                   onClick={() => runChip(chip.id)}
                 >
                   <span className={styles.chipLabel}>{chip.label}</span>

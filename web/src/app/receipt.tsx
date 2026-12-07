@@ -240,7 +240,8 @@ function NegativeAnswer({ h, receipt, searches }: { h: Extract<Headline, { found
 }
 
 /** "The post you traced", or "The image you traced" when it was an image with no post behind it. */
-const tracedLabel = (receipt: ReceiptData) => (receipt.viral_post.url ? "The post you traced" : "The image you traced");
+const tracedLabel = (receipt: ReceiptData) =>
+  receipt.input.kind === "x_url" || receipt.input.kind === "reddit_url" || receipt.viral_post.url ? "The post you traced" : "The image you traced";
 
 function FoundLine({ rows, receipt, raws, uploadUrl }: { rows: ReturnType<typeof upstream>; receipt: ReceiptData; raws: Raws; uploadUrl: string | null }) {
   const tn = thenAndNow(receipt);
