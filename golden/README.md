@@ -6,9 +6,9 @@ Public, already-debunked cases with a known earliest copy, used to measure how o
 | --- | --- |
 | `golden-set.json` | 16 fact-checked cases and 2 negative proxies |
 | `schema.json` | JSON Schema for the set, generated from `harness/src/schema.ts` (`npm run emit-schema`) |
-| `chips.json` | 6 cases recommended as demo chips |
+| `chips.json` | 5 demo chips. The web app reads this file (`golden/chips.json`) and keeps no list of its own. All are provisional until they hit in a live run. |
 | `harness/` | The runner, scoring, source re-verification and tests |
-| `results/` | One `<timestamp>.json` and `<timestamp>.md` per real run |
+| `results/` | One `<run_id>.json` and `<run_id>.md` per run, and the raw subnet responses under `<run_id>/raw/` |
 
 No media is stored in the repo. Cases link to the posts and archives that hold the images.
 
@@ -24,33 +24,33 @@ No media is stored in the repo. Cases link to the posts and archives that hold t
 
 | Category | What it tests | Cases |
 | --- | --- | --- |
-| `ai_label_lost` | The first poster or tool marked it as AI or parody (caption, subreddit, watermark, page name) and the label fell off on reshares | pope-puffer-2023, trump-arrest-higgins-2023, hollywood-sign-grok-2025, trump-1300-check-2024, tel-aviv-missiles-ai-2025, malibu-1965-ai-2026 |
-| `ai_presented_as_real` | AI image with no known labelled origin; tests how close the trace gets | pentagon-explosion-2023, helene-girl-puppy-2024, gaza-flooded-tents-ai-2026 |
+| `ai_label_lost` | The first poster or tool marked it as AI or parody (caption, subreddit, watermark, page name) and the label fell off on reshares | pope-puffer-2023, trump-arrest-higgins-2023, trump-1300-check-2024, tel-aviv-missiles-ai-2025, malibu-1965-ai-2026 |
+| `ai_presented_as_real` | AI image with no known labelled origin; tests how close the trace gets | pentagon-explosion-2023, helene-girl-puppy-2024, hollywood-sign-grok-2025, gaza-flooded-tents-ai-2026 |
 | `recycled_old_photo` | A real (or older) image from an earlier event posted as new, including rotations and crops | milton-space-maysak-2024, super-bowl-middle-fingers-2025, utk-rally-crowd-2026, iran-retribution-photo-2026 |
-| `caption_drift` | The same media with a changed claim | salvador-prison-cecot-2025, atomic-shadow-nagasaki-2025, hegseth-oval-office-ai-2026 |
+| `caption_drift` | The same media with a changed claim. The receipt's drift row is recorded for review; drift is not scored yet. | salvador-prison-cecot-2025, atomic-shadow-nagasaki-2025, hegseth-oval-office-ai-2026 |
 | `negative_proxy` | A fresh public photo; the right answer is "no earlier copy found in the searched window" | negative-commons-taitung-scale-2026, negative-commons-clipper-card-2026 |
 
-Three cases have their earliest copy on a platform Headwater does not search (Facebook for tel-aviv, malibu and the 2025 utk copy). They check that the receipt names the gap instead of guessing. Three have a Reddit copy as the earliest covered copy: pope-puffer-2023, trump-1300-check-2024 and hegseth-oval-office-ai-2026.
+Four cases have their known origin on a platform Headwater does not search: Facebook for tel-aviv, malibu and utk, and YouTube for hegseth. For each, the harness checks that the receipt's `searched.not_covered` names that platform and reports the result per case. This check is reported separately and does not change the hit rate. Three have a Reddit copy as the earliest covered copy: pope-puffer-2023, trump-1300-check-2024 and hegseth-oval-office-ai-2026.
 
 ## Case list
 
 | Case | Category | Fact check | Expected earliest (platform, date) | Scored against |
 | --- | --- | --- | --- | --- |
-| pope-puffer-2023 | ai_label_lost | Snopes, Full Fact | Reddit r/midjourney, 2023-03-24 | Reddit, exact (day) |
+| pope-puffer-2023 | ai_label_lost | Snopes, Full Fact, CBS News (date) | Reddit r/midjourney, 2023-03-24 | Reddit, exact (day) |
 | trump-arrest-higgins-2023 | ai_label_lost | Lead Stories | X @EliotHiggins, 2023-03-20 | X, exact |
-| hollywood-sign-grok-2025 | ai_label_lost | Full Fact, AAP, EBU Spotlight | X @private_acct_51, 2025-01-07 | X, exact |
-| pentagon-explosion-2023 | ai_presented_as_real | Lead Stories, Snopes | X @private_acct_10, 2023-05-22 (earliest cited) | X, upper bound |
+| hollywood-sign-grok-2025 | ai_presented_as_real | Full Fact, AAP, EBU Spotlight | Not established (an X post cited by EBU predates the fire, but not shown to be the same image) | Recorded, not scored |
+| pentagon-explosion-2023 | ai_presented_as_real | Lead Stories, Snopes | X post cited by Lead Stories, 2023-05-22 (earliest cited) | X, upper bound |
 | helene-girl-puppy-2024 | ai_presented_as_real | Snopes, Lead Stories, Full Fact, PolitiFact | Web (patriots.win), 2024-10-03 | Web, upper bound |
 | trump-1300-check-2024 | ai_label_lost | Snopes | Reddit r/EnoughTrumpSpam, before 2024-10-13 | Reddit, upper bound |
 | tel-aviv-missiles-ai-2025 | ai_label_lost | Snopes, Lead Stories | Facebook, 2025-06-13 (X copy 2025-06-17) | X, upper bound |
 | milton-space-maysak-2024 | recycled_old_photo | Snopes | Web (NASA), 2015-04-01 | Web, exact |
 | super-bowl-middle-fingers-2025 | recycled_old_photo | Snopes | Unknown; photo taken 2023-09-09 | Event date |
-| salvador-prison-cecot-2025 | caption_drift | Snopes | Web (press office), 2020-04-25 | Web, exact |
+| salvador-prison-cecot-2025 | caption_drift | Snopes | Web (press office), 2020-04-25 | Recorded (text input) |
 | atomic-shadow-nagasaki-2025 | caption_drift | Snopes | Web blog, October 2009 | Web, upper bound |
 | utk-rally-crowd-2026 | recycled_old_photo | Lead Stories | Facebook 2025-03-13; X 2026-02-27 | X, upper bound |
 | hegseth-oval-office-ai-2026 | caption_drift | Snopes | YouTube 2025-12-04; Reddit 2025-12-05 | Reddit, exact |
-| iran-retribution-photo-2026 | recycled_old_photo | Lead Stories | Web (Getty), 2025-06-15 | Web, exact |
-| malibu-1965-ai-2026 | ai_label_lost | Lead Stories | Facebook, 2026-09-30 | Nothing earlier on covered platforms |
+| iran-retribution-photo-2026 | recycled_old_photo | Lead Stories | Web (Getty), 2025-06-15 | Recorded (text input) |
+| malibu-1965-ai-2026 | ai_label_lost | Lead Stories | Facebook, 2026-09-30 10:30Z | Nothing earlier on covered platforms |
 | gaza-flooded-tents-ai-2026 | ai_presented_as_real | Snopes | Unknown (X copy 2026-11-06) | Recorded, not scored |
 | negative-commons-taitung-scale-2026 | negative_proxy | — | Commons upload 2026-12-06 | Nothing earlier |
 | negative-commons-clipper-card-2026 | negative_proxy | — | Commons upload 2026-12-06 | Nothing earlier |
@@ -64,34 +64,57 @@ The plan calls for a fresh photo we take and post ourselves. Posting anything pu
 
 ## What the harness records
 
-For each case the harness passes only `trace_input` (a post URL, image URL or text) to the pipeline's `trace()` and never the expected answer. It records:
+For each case the harness passes only `trace_input` (a post URL, image URL or text) to the pipeline and never the expected answer. Every result is parsed with core's `Receipt` zod schema, imported from `@headwater/core` rather than copied. A receipt that fails the schema is recorded as an error, never as "no earlier copy found".
 
-- **Trace hit rate.** A hit means the earliest copy Headwater confirms is older than the input and is dated no later than the known earliest copy plus a tolerance. The tolerance is at most N days (`--tolerance-days`, default 7) and never more than half the time between the known earliest copy and the input, so a hit is always closer to the origin than to the viral post. Errors and timeouts count as misses. A copy older than the known earliest still counts as a hit and is flagged for review. `event_date` cases accept any copy dated within the tolerance after the date the photo was taken.
-- **Time gap.** Days from the known earliest copy to the copy found; negative means Headwater found something older.
-- **Honest negatives.** `nothing_earlier` cases pass only when no older copy is reported.
-- **Receipt.** The full receipt is stored per case in the results JSON, including each row's `{platform, subnet, netuid, call_id, raw_response_url}`.
-- **Cost per receipt.** The sum of `cost_usd` over the receipt's calls, where Desearch reports it in `X-Desearch-Cost-Usd`. Calls that report no cost are counted, not estimated.
-- **Latency.** Wall-clock time per receipt measured by the harness, reported as p50, p95 and max (the target is p95 under 45 s).
+- **Trace hit rate.** A hit needs all of these:
+  - The receipt's headwater row is a `result` that carries a `call_id` and a `raw_response_url`.
+  - Its copy is in `copies[]` with `match.verified === true` from the local image matcher (`method` not `unavailable`).
+  - The copy is older than the input and dated no earlier than the known earliest copy.
+  - It is no later than the end of the known earliest day plus a tolerance (`--tolerance-days`, default 7), and never more than halfway from the known earliest copy to the input. So a hit is always closer to the origin than to the viral post.
 
-`origin_unknown` cases are run and recorded for human review but left out of the hit rate.
+  An unverified headwater is a miss. Errors and timeouts count as misses.
+- **Review.** A verified copy older than the known earliest is scored `review`. It is listed in the summary and left out of every rate until a human checks it. Once a human confirms it, its URL goes in the case's `scoring.confirmed_older_copies`, and from then on finding it counts as a hit.
+- **Live only.** A hit rate is published only when every receipt in the run has `mode: "live"`. Any other run is labelled "rehearsal" in the results file. It reports a `rehearsal_hit_rate`, and its `hit_rate` is empty.
+- **Breakdowns.** Hit rate per category and per scoring kind. "Label lost" and "recycled real photo" are the two failure modes the product has to show.
+- **Time gap.** Days from the known earliest copy to the copy found (negative means older), and days from the copy found back to the input.
+- **Honest negatives.** A `nothing_earlier` case passes only when the headwater row is `none_found`. A row that is `not_checked` scores as inconclusive and counts against the pass rate.
+  - For malibu, the known origin is a Facebook post. A verified X, Reddit or web copy dated between that post and the input would be a correct find, so it scores `review`.
+- **Not covered.** When the known origin is on a platform Headwater does not search, the harness checks that `searched.not_covered` names it.
+- **Drift.** The drift row's state and label are stored per case for review. Drift is not scored yet.
+- **Not scored.** `origin_unknown` cases (gaza and hollywood) and text-input cases (salvador and iran) are run and recorded, but left out of the hit rate. A text input gives the matcher no image to confirm.
+- **Receipt.** The full receipt is stored per case. Every row carries `{platform, subnet, netuid, call_id, raw_response_url}`, and the raw responses are written under `results/<run_id>/raw/`.
+- **Cost per receipt.** Reported cost counts only live calls whose cost came from the subnet itself: Desearch's `X-Desearch-Cost-Usd` header, or a cost in the response body. List-price estimates are totalled separately and never added to it. A fixture call's cost is never counted. Live calls with no cost are counted, not estimated.
+- **Latency.** Harness wall-clock time per receipt (p50, p95 and max), plus core's `timings.total_ms` and the p95 of each step, so the 45 s p95 target can be traced to a step.
 
 ## Running it
 
 ```sh
-cd golden/harness
-npm install
-npm test                 # schema conformance, https URLs, quote length, chip ids, scoring rules
-npm run dry-run          # validate and print the plan; calls nothing
-npm run verify-sources   # re-fetch every fact check and check each quote is still there
-npm run golden -- --trace-module ../../core [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]
+cd core && npm ci && cd ../golden/harness   # the harness imports core as a file dependency
+npm ci
+npm test                 # schema, chips, publication limits, scoring rules, a fixture rehearsal through real core
+npm run dry-run          # validate and print the plan with each case's hit deadline; calls nothing
+npm run verify-sources   # re-fetch every fact check: quotes still verbatim, cited post IDs still on the page
+npm run golden -- [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]
 ```
 
-The trace module must export `trace(input, { signal }) => Promise<Receipt>`. `harness/src/receipt.ts` defines the fields the harness reads.
+`npm run golden` is the counted run. `src/core-shim.ts` builds it from core's `traceReceipt` with:
+
+- live adapters (`createAdapters({ mode: "live" })`)
+- the local matcher's `verifyMatch` from `matcher/`
+- an `FsRawStore`
+- core's `httpFetchImage`
+
+It stops before the first case if a key (`DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY`, `CHUTES_API_KEY`) or the matcher is missing. It never falls back to a fixture or stand-in matcher.
+
+## Public copy
+
+Private individuals in this set (the accounts that posted copies, and two Facebook creators) are listed per case in `publication_limits` with `keep_private: true`. Two images, super-bowl and gaza, are flagged the same way. None of them may appear as static copy anywhere a judge or the public can read: this README, chip labels, pages, reels, screenshots or OG images. A test enforces this for this README and the chip copy. A chip's `link` is the post the app traces, not text to display. A live receipt may show a handle that a subnet returned, because that is the product.
 
 ## Caveats
 
 - Recall is limited to what the subnets have indexed. A miss can mean the subnet never held the post, not that the trace logic failed. Gate 0's depth measurement should be read next to every run.
 - Headwater does not search Facebook, Instagram, TikTok or Telegram (or Threads, YouTube and Truth Social, which some cases touch). A first copy on those platforms is reported as not found.
-- Deleted posts (`url_status: "cited_deleted"`) and archive-only links may fail to ingest. Two cases (salvador-prison-cecot-2025, iran-retribution-photo-2026) use text input because no live public post with the image is cited. They should switch to an image input once a public copy is confirmed.
+- Deleted posts (`url_status: "cited_deleted"`) and archive-only links may fail to ingest. Two cases (salvador-prison-cecot-2025, iran-retribution-photo-2026) use text input because no live public post with the image is cited.
 - Fact checks establish the earliest copy they found, not necessarily the true first upload. Several scoring targets are upper bounds for that reason.
+- Text-input cases should switch to an image input once a public copy is confirmed; until then they are recorded, not scored.
 - The set is 16 cases. The plan's ~60-artifact set, including our own transformed copies (crops, borders, screenshots), is still to build.
