@@ -207,7 +207,6 @@ export function parseUpload(file: { name: string; type: string; size: number }):
     : { ok: false, error: firstMessage(result.error) };
 }
 
-/** Bytes needed by `sniffImageType`. */
 export const SNIFF_BYTES = 12;
 
 function startsWith(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {

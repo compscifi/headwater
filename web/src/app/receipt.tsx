@@ -89,8 +89,7 @@ export function Receipt({
   const events = state.status === "running" || state.status === "finished" ? state.events : [];
   const view = foldEvents(events);
   const { outcome } = view;
-  const idle = state.status === "idle" || state.status === "rejected";
-  const phase = idle ? "idle" : outcome.kind;
+  const phase = state.status === "idle" || state.status === "rejected" ? "idle" : outcome.kind;
   const copy = pipelineConnected ? COPY.connected : COPY.notConnected;
 
   return (
