@@ -8,7 +8,7 @@ import type { Receipt } from "@headwater/core";
 import { createSseParser } from "@/lib/sse";
 import { SAMPLE_ONLY_REASON } from "@/server/plan";
 
-import { POST } from "./route";
+import { POST, TRACE_LIMITS } from "./route";
 
 let ip = 0;
 function request(body: BodyInit, contentType?: string, from = `192.0.2.${++ip}`): Request {
@@ -76,21 +76,23 @@ describe("POST /api/trace", () => {
     expect((await response.json()).error).toContain("IP address");
   });
 
-  it("counts only valid requests toward the rate limit", async () => {
+  it("counts only valid requests toward the rate limit, and gives sample replays their own high cap", async () => {
+    expect(TRACE_LIMITS.live.limit).toBe(10);
+    expect(TRACE_LIMITS.sample.limit).toBeGreaterThanOrEqual(100);
     const from = "198.51.100.7";
     const chipBody = JSON.stringify({ chip: "demo-fresh" });
     for (let i = 0; i < 12; i += 1) {
       const typo = await POST(request(JSON.stringify({ link: "https://x.com/nasa" }), "application/json", from));
       expect(typo.status).toBe(400);
     }
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < TRACE_LIMITS.sample.limit; i += 1) {
       const ok = await POST(request(chipBody, "application/json", from));
       expect(ok.status).toBe(200);
       await ok.text();
     }
     const limited = await POST(request(chipBody, "application/json", from));
     expect(limited.status).toBe(429);
-    expect(limited.headers.get("retry-after")).toBe("600");
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(590);
     expect((await limited.json()).error).toBe(
       "Too many traces from this address. Try again in 10 minutes.",
     );
@@ -99,13 +101,34 @@ describe("POST /api/trace", () => {
   it("keys the rate limit on Vercel's client address, not on a forged x-forwarded-for", async () => {
     const chipBody = JSON.stringify({ chip: "demo-fresh" });
     const headers = (forged: string) => ({ "x-vercel-forwarded-for": "203.0.113.77", "x-forwarded-for": forged, "content-type": "application/json" });
-    for (let i = 0; i < 10; i += 1) {
-      const ok = await POST(new Request("http://localhost/api/trace", { method: "POST", body: chipBody, headers: headers(`10.9.9.${i}`) }));
+    for (let i = 0; i < TRACE_LIMITS.sample.limit; i += 1) {
+      const ok = await POST(new Request("http://localhost/api/trace", { method: "POST", body: chipBody, headers: headers(`10.9.${i >> 8}.${i & 255}`) }));
       await ok.text();
     }
     const limited = await POST(new Request("http://localhost/api/trace", { method: "POST", body: chipBody, headers: headers("10.9.9.200") }));
     expect(limited.status).toBe(429);
   });
+
+  it("never lets sample replays use up the live allowance", async () => {
+    const from = "198.51.100.9";
+    for (let i = 0; i < 15; i += 1) {
+      const ok = await POST(request(JSON.stringify({ chip: "demo-fresh" }), "application/json", from));
+      expect(ok.status).toBe(200);
+      await ok.text();
+    }
+    vi.stubEnv("DESEARCH_API_KEY", "dsk_test_key_123456");
+    vi.stubEnv("MACROCOSMOS_API_KEY", "mc_test_key_123456");
+    vi.stubEnv("CHUTES_API_KEY", "cpk_test_key_123456");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    try {
+      const live = await POST(request(validLink(), "application/json", from));
+      expect(live.status).toBe(200);
+      expect(createSseParser()(await live.text())[0]).toMatchObject({ type: "receipt_started", source: "live" });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  }, 30_000);
 
   it("rejects an unrecognised link with a 400 and a plain message", async () => {
     const response = await POST(
