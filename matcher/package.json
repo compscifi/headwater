@@ -1,0 +1,37 @@
+{
+  "name": "@headwater/matcher",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic local image matching for Headwater: perceptual hash prefilter plus ORB keypoints and RANSAC homography.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./dist": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:unit": "vitest run --exclude test/corpus.test.ts --exclude 'test/chrome-*.test.ts' --exclude test/composites.test.ts",
+    "transforms": "tsx scripts/make-transforms.ts && tsx scripts/chrome.ts && tsx scripts/composites.ts",
+    "eval": "tsx scripts/eval.ts",
+    "sealed:fetch": "tsx scripts/sealed/fetch.ts",
+    "sealed:eval": "tsx scripts/sealed/eval.ts"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
