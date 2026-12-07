@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
 
 import type { PublicChip } from "@/lib/chips";
 import { ACCEPTED_IMAGE_TYPES, parseLink, parseUpload } from "@/lib/trace-input";
@@ -13,6 +13,17 @@ function formatBytes(bytes: number): string {
   return bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The second line under an example: a short note if it has one, and whether it can run here. */
+function chipCaption(chip: PublicChip, mode: "sample" | "live"): string | null {
+  const parts = [
+    chip.note.length <= 40 ? chip.note : null,
+    !chip.runnable ? "needs live keys" : mode === "sample" && chip.source === "sample" ? "sample data" : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  const text = parts.join(" · ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample" | "live" }) {
@@ -32,6 +43,13 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
   const running = state.status === "running";
   const shownError = inputError ?? (state.status === "rejected" ? state.message : null);
   const anyLocked = chips.some((chip) => !chip.runnable);
+
+  // A new trace takes the reader to the receipt, which is the point of the page.
+  useEffect(() => {
+    if (state.status !== "running") return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("receipt")?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [state.status]);
 
   function chooseFile(next: File | undefined) {
     if (!next) return;
@@ -87,7 +105,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
         onDrop={onDrop}
         noValidate
       >
-        <label id={labelId} htmlFor={file ? undefined : linkId} className={styles.label}>
+        <label id={labelId} htmlFor={file ? undefined : linkId} className="visually-hidden">
           Post link or image
         </label>
         <div className={styles.field}>
@@ -116,7 +134,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
-              placeholder="https://x.com/…/status/…"
+              placeholder="Paste a post link"
               value={link}
               onChange={(event) => {
                 const value = event.target.value;
@@ -145,7 +163,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
               or drop one here, up to 4&nbsp;MB.
             </>
           ) : (
-            "This deployment replays sample subnet data. Pick one of the first two examples."
+            "This deployment replays sample subnet data, so pasting is off. Start from an example below."
           )}
         </p>
         <input
@@ -184,15 +202,15 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
                   void start({ chip: chip.id });
                 }}
               >
-                {chip.label}
-                {chip.runnable ? null : <span className={styles.chipNote}>needs live keys</span>}
+                <span className={styles.chipLabel}>{chip.label}</span>
+                {chipCaption(chip, mode) ? <span className={styles.chipNote}>{chipCaption(chip, mode)}</span> : null}
               </button>
             </li>
           ))}
         </ul>
         <p className={styles.hint}>
           {mode === "sample"
-            ? "The first two replay sample subnet data. The image matching on them runs for real. The others trace real posts and wait for live subnet keys."
+            ? "Sample examples replay hand-written subnet answers; the image matching on them runs for real. The rest trace real posts and need live subnet keys."
             : anyLocked
               ? "Some examples are not available."
               : "Each is a public case with a documented origin."}

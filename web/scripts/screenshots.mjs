@@ -59,7 +59,7 @@ try {
       }
       await page.waitForFunction(() => document.body.innerText.includes("not whether it is true"), { timeout: 60000 });
       await page.waitForSelector("button[type=submit]:not(:disabled)", { timeout: 60000 });
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       await page.screenshot({ path: `${outDir}/${file}-${name}-full.png`, fullPage: true });
     }
 
