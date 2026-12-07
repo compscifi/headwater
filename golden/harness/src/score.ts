@@ -85,8 +85,9 @@ const days = (ms: number): number => round2(ms / DAY_MS);
 
 /**
  * Positive cases the pipeline can be scored on: an image to match. Text inputs and video media are run and
- * recorded instead. The matcher compares still images, and core reads no video poster or keyframe, so a
- * video case would measure a missing feature, not the subnets' recall.
+ * recorded instead. Core's handling of a video post is unverified until Gate 0 (whether a video's media_url is
+ * a poster or the video file), so a video case could measure a missing feature, not the subnets' recall.
+ * The rule keys on the input media only; a case whose known origin is a video is still scored.
  */
 export const isScoredPositive = (c: GoldenCase): boolean =>
   SCORED_POSITIVE_KINDS.includes(c.scoring.kind) && c.trace_input.kind !== "text" && c.media.type === "image";
@@ -96,8 +97,7 @@ export const isScoredPositive = (c: GoldenCase): boolean =>
  * the tolerance, but never past halfway from the target to the input, so a hit is always
  * closer to the origin than to the viral post. For a day-precision target the halfway point
  * is measured from the end of that day when the input comes later, so a correct copy posted
- * late on the target day still hits; when the input falls on the target day itself, it is
- * measured from the start of the day.
+ * late on the target day still hits.
  *
  * One exception: a day-precision target with an input that falls on that same day. Nothing says when in the
  * day the origin was posted, so a copy anywhere earlier that day, up to the input time, is a hit. Halving
@@ -221,7 +221,7 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
     return result("recorded", reading.kind === "verified" && earlier ? "verified earlier copy found; needs human review" : "recorded, not scored");
   }
   if (SCORED_POSITIVE_KINDS.includes(kind) && !scoredPositive) {
-    const why = c.media.type === "video" ? "video media: core reads no video poster or keyframe" : "text input: the matcher has no image to confirm";
+    const why = c.media.type === "video" ? "video media: core's handling of video posts is unverified until Gate 0" : "text input: the matcher has no image to confirm";
     return result("recorded", `${why}, so the case is recorded, not scored`);
   }
 

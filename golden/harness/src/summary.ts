@@ -354,7 +354,6 @@ export function summarize(results: CaseResult[]): RunSummary {
 const fmt = (v: number | null | undefined, digits = 2): string => (v == null ? "–" : v.toFixed(digits));
 const secs = (ms: number | null | undefined): string => fmt(ms == null ? null : ms / 1000, 1);
 
-
 const groupLines = (label: string, g: ConfusionGroup): string[] => [
   `  - ${label}: TP ${g.tp}, FN ${g.fn}, false match ${g.false_match}; TN ${g.tn}, FP ${g.fp}, inconclusive ${g.inconclusive}, errors on negatives ${g.negative_errors}; ${g.pending_review} pending review.`,
   `    - Recall: ${formatProportion(g.recall)}${g.unreviewed_hits > 0 ? `; ${g.unreviewed_hits} of ${g.tp} hit${g.tp === 1 ? "" : "s"} unreviewed` : ""}`,

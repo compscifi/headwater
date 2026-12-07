@@ -345,10 +345,16 @@ describe("rescore", () => {
     expect(run.summary.confusion?.heldout?.overall.precision).toBeNull();
     expect(run.summary.unreviewed_hits.length + run.summary.failures.length + run.summary.review.length).toBeGreaterThan(0);
 
+    const storedPath = join(outDir, `${run.run_id}.json`);
+    const stored = JSON.parse(readFileSync(storedPath, "utf8")) as { cases: { id: string; media_type: string }[] };
+    for (const sc of stored.cases) sc.media_type = "video";
+    writeFileSync(storedPath, JSON.stringify(stored));
+
     const reviewed = { ...set, cases: set.cases.map((c) => (c.id === target.id ? { ...c, scoring: { ...c.scoring, rejected_copies: [url] } } : c)) };
     const before = readFileSync(ledgerPath, "utf8");
     const out = rescoreRun({ runId: run.run_id, set: reviewed, goldenSetPath: GOLDEN_SET_PATH, outDir, ledgerPath, prereg, dirtyPaths: () => [], gitSha: () => "sha2" });
     expect(out.results.find((r) => r.id === target.id)?.score?.outcome).toBe("false_match");
+    expect(out.results.every((r) => r.media_type === set.cases.find((c) => c.id === r.id)?.media.type)).toBe(true);
     const ledger = readLedger(ledgerPath);
     expect(ledger.entries).toHaveLength(2);
     expect(ledger.entries[1]).toMatchObject({ kind: "rescore", rescored_run_id: run.run_id, git_sha: "sha2" });

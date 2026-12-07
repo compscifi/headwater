@@ -43,7 +43,7 @@ export function rescoreRun(o: RescoreOptions): { jsonPath: string; mdPath: strin
   const results = report.cases.map((r): CaseResult => {
     const c = byId.get(r.id);
     if (!c) throw new Error(`case ${r.id} is no longer in golden-set.json`);
-    const kept = { ...r, split: splitter(c) };
+    const kept = { ...r, split: splitter(c), media_type: c.media.type };
     if (r.status !== "done" || r.receipt === null) return kept;
     const parsed = parseReceipt(r.receipt);
     if (!parsed.ok) throw new Error(`stored receipt for ${r.id} no longer parses: ${parsed.error}`);
