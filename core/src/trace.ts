@@ -188,6 +188,13 @@ interface SourceStats {
   configured: boolean;
 }
 
+function sourceOutcome(s: SourceStats): { state: RowState; reason: string | null } {
+  if (!s.configured) return { state: "not_applicable", reason: `${SUBNET_LABEL[s.subnet]} is not configured` };
+  if (s.calls === 0) return { state: "not_checked", reason: "No queries to send" };
+  if (s.failed === s.calls) return { state: "not_checked", reason: s.firstError };
+  return { state: "result", reason: null };
+}
+
 interface IngestResult {
   viral: ViralPost;
   receiptInput: ReceiptInput;
@@ -299,7 +306,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     return call;
   }
 
-  // ---------- Ingest ----------
   rowStarted("viral_post", "Reading the post");
   const ingest = await runStep("ingest", async (signal): Promise<IngestResult> => {
     const ctx = ctxFor(signal);
@@ -541,7 +547,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   const hasSubject = Boolean(image) || Boolean(caption?.trim());
   const windows = buildWindows(reference, opts.windowStepsDays ?? DEFAULT_WINDOW_STEPS_DAYS);
 
-  // ---------- Describe ----------
   rowStarted("describe", "Reading the image");
   let chutesFailed = !chutes;
   const describe = await runStep("describe", async (signal): Promise<Describe> => {
@@ -600,7 +605,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   const queryTerms = describe.queries;
   const queryStrings = queryTerms.map((q) => q.join(" "));
 
-  // ---------- Trace ∥ Amplifiers ----------
   const stats = new Map<string, SourceStats>();
   const stat = (subnet: SubnetName, platform: Platform, endpoint: string, configured: boolean) => {
     const key = `${subnet}|${platform}|${endpoint}`;
@@ -812,7 +816,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     note("Data Universe (SN13) did not answer, so the trace used Desearch (SN22) alone and Reddit was not searched.");
   }
 
-  // ---------- Verify ----------
   const seen = new Set<string>();
   const candidates: SocialPost[] = [];
   for (const p of allPosts) {
@@ -889,7 +892,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   }
   copies.sort(compareByTime);
 
-  // ---------- Headwater ----------
   const searchedSomething = [...stats.values()].some((s) => s.calls > s.failed);
   const earliest = selectEarliestVerified(copies, reference);
   let headwater: Headwater;
@@ -936,7 +938,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   }
   rowResult("headwater", headwater.state, headwater.reason, headwater.call_id ? [headwater.call_id] : [], headwater);
 
-  // ---------- Drift ∥ Text check ----------
   rowStarted("drift", "What changed in the caption");
   rowStarted("text_check", "Does the text read as machine-written");
   const driftStep = runStep("drift", async (signal): Promise<Drift> => {
@@ -1025,7 +1026,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   rowResult("drift", drift.state, drift.reason, drift.call_id ? [drift.call_id] : [], drift);
   rowResult("text_check", textCheck.state, textCheck.reason, textCheck.call_id ? [textCheck.call_id] : [], textCheck);
 
-  // ---------- Compose ----------
   const mentionCurve = windows
     .map((w, i) => {
       const wc = windowCounts[i]!;
@@ -1037,27 +1037,28 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   const hasCurve = mentionCurve.some((b) => b.x !== null || b.reddit !== null);
   const ampCallIds = amplifierResult.callIds.length > 0 ? amplifierResult.callIds : searchCallIds;
   const firstAmpCall = calls.find((c) => c.call_id === ampCallIds[0]);
+  let ampState: RowState = "result";
+  let ampReason: string | null = null;
+  if (amplifierResult.accounts.length === 0 && hasCurve) {
+    ampState = "none_found";
+    ampReason = "No other account posted matching text between a day before and three days after the viral post";
+  } else if (amplifierResult.accounts.length === 0) {
+    ampState = "not_checked";
+    ampReason = "No search source answered, so spread could not be measured";
+  }
+  const ampAnchor = amplifierResult.accounts[0] ?? (hasCurve ? firstAmpCall : undefined);
   const amplifiers: Amplifiers = {
     platform: "x",
     subnet: firstAmpCall?.subnet ?? "desearch",
     netuid: firstAmpCall ? firstAmpCall.netuid : NETUID.desearch,
-    call_id: hasCurve ? (firstAmpCall?.call_id ?? null) : null,
-    raw_response_url: hasCurve ? (firstAmpCall?.raw_response_url ?? null) : null,
-    related_call_ids: ampCallIds.slice(1),
-    state: amplifierResult.accounts.length > 0 ? "result" : hasCurve ? "none_found" : "not_checked",
-    reason:
-      amplifierResult.accounts.length > 0
-        ? null
-        : hasCurve
-          ? "No other account posted matching text between a day before and three days after the viral post"
-          : "No search source answered, so spread could not be measured",
+    call_id: ampAnchor?.call_id ?? null,
+    raw_response_url: ampAnchor?.raw_response_url ?? null,
+    related_call_ids: ampCallIds.filter((id) => id !== ampAnchor?.call_id),
+    state: ampState,
+    reason: ampReason,
     accounts: amplifierResult.accounts,
     mention_curve: mentionCurve,
   };
-  if (amplifiers.state === "result" && !amplifiers.call_id) {
-    amplifiers.call_id = amplifiers.accounts[0]!.call_id;
-    amplifiers.raw_response_url = amplifiers.accounts[0]!.raw_response_url;
-  }
   rowResult("amplifiers", amplifiers.state, amplifiers.reason, amplifiers.call_id ? [amplifiers.call_id] : [], amplifiers);
 
   const sources: Searched["sources"] = [...stats.values()].map((s) => ({
@@ -1067,14 +1068,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     endpoint: s.endpoint,
     calls: s.calls,
     failed_calls: s.failed,
-    state: !s.configured ? "not_applicable" : s.calls === 0 ? "not_checked" : s.failed === s.calls ? "not_checked" : "result",
-    reason: !s.configured
-      ? `${SUBNET_LABEL[s.subnet]} is not configured`
-      : s.calls === 0
-        ? "No queries to send"
-        : s.failed === s.calls
-          ? s.firstError
-          : null,
+    ...sourceOutcome(s),
   }));
 
   const webLeads: Receipt["web_leads"] = [];
@@ -1094,7 +1088,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     schema_version: RECEIPT_SCHEMA_VERSION,
     receipt_id: receiptId,
     created_at: createdAt.toISOString(),
-    mode: modes.size === 1 ? [...modes][0] : modes.size === 0 ? "live" : "mixed",
+    mode: modes.size > 1 ? "mixed" : ([...modes][0] ?? "live"),
     reference_time: reference.toISOString(),
     input: ingest.receiptInput,
     viral_post: viral,

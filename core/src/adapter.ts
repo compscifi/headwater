@@ -94,6 +94,16 @@ export class AdapterCallError extends Error {
   }
 }
 
+const ERROR_KIND: Record<Exclude<CallOutcome, "ok">, AdapterErrorKind> = {
+  http_error: "http",
+  network_error: "network",
+  schema_error: "schema",
+  payment_required: "payment_required",
+  rate_limited: "rate_limited",
+  timeout: "timeout",
+  fixture_missing: "fixture_missing",
+};
+
 interface FixtureCase {
   match?: Record<string, unknown>;
   status?: number;
@@ -416,9 +426,7 @@ export abstract class SubnetAdapter {
     ctx.onCall?.(call);
 
     if (outcome !== "ok") {
-      const kind: AdapterErrorKind =
-        outcome === "http_error" ? "http" : outcome === "network_error" ? "network" : outcome === "schema_error" ? "schema" : outcome;
-      throw new AdapterCallError(kind, this.subnet, error ?? outcome, call);
+      throw new AdapterCallError(ERROR_KIND[outcome], this.subnet, error ?? outcome, call);
     }
     return { status: status ?? 0, headers: resHeaders, body, data: data as T, call };
   }

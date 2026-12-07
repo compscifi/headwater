@@ -64,7 +64,8 @@ export function parseTimestamp(value: unknown): string | null {
   }
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
     const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(s);
-    const withZone = hasZone ? s : s.length === 10 ? `${s}T00:00:00Z` : `${s}Z`;
+    let withZone = s;
+    if (!hasZone) withZone = s.length === 10 ? `${s}T00:00:00Z` : `${s}Z`;
     const ms = Date.parse(withZone);
     return Number.isNaN(ms) ? null : new Date(ms).toISOString();
   }
