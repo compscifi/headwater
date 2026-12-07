@@ -30,6 +30,11 @@ export interface ImageRef {
   bytes?: Uint8Array;
   mime?: string;
   sha256?: string;
+  /**
+   * Set when core refused to download this URL (private address, bad scheme). Such an image is never
+   * forwarded to a vendor: Chutes would fetch it from its side, and the URL names an internal host.
+   */
+  withheld?: boolean;
 }
 
 /** An image that could not be loaded or was not passed as bytes; its candidate is recorded as not compared. */

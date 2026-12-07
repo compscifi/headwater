@@ -13,7 +13,9 @@ export async function runDescribe(
   subject: { image: ImageRef | null; caption: string | null },
 ): Promise<{ describe: Describe; chutesFailed: boolean }> {
   const { chutes } = run.adapters;
-  const { image, caption } = subject;
+  const { caption } = subject;
+  // A refused download is never forwarded: Chutes reads the caption alone.
+  const image = subject.image?.withheld ? null : subject.image;
   const hasSubject = Boolean(image) || Boolean(caption?.trim());
   let chutesFailed = !chutes;
   run.rowStarted("describe", "Reading the image");

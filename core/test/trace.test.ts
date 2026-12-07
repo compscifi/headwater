@@ -585,6 +585,51 @@ describe("candidate images reach the matcher only as bytes downloaded through co
   });
 });
 
+describe("a refused image URL is never forwarded to Chutes", () => {
+  const refusedFetch = (url: string, signal: AbortSignal) => httpFetchImage(url, signal);
+  const seenByChutes = (store: MemoryRawStore) =>
+    JSON.stringify([...store.docs.values()].filter((d) => d.subnet === "chutes").map((d) => d.request));
+
+  it("an image link on a private address: describe reads the caption only and the URL appears in no Chutes request", async () => {
+    const { receipt, rawStore } = await run(
+      { kind: "image_url", url: "http://localhost./private/viral.jpg", caption: "Lightning on the Eiffel Tower tonight", posted_at: "2026-11-20T14:05:00Z" },
+      scenarioAdapters({ chutes: "demo-eiffel", desearch: "demo-eiffel", du: "demo-eiffel" }),
+      "recycled-photo",
+      { fetchImage: refusedFetch },
+    );
+    expect(seenByChutes(rawStore)).not.toContain("localhost");
+    expect(seenByChutes(rawStore)).not.toContain("image_url");
+    expect(receipt.notes.join(" ")).toMatch(/not sent to Chutes/);
+    expect(receipt.copies.every((c) => c.state === "not_checked")).toBe(true);
+    expect(receipt.headwater.state).not.toBe("result");
+  });
+
+  it("a timeout from a public host still passes the URL on (only refusals are withheld)", async () => {
+    const timeoutFetch = async () => {
+      throw new Error("image download from images.example timed out after 15 s");
+    };
+    const { rawStore } = await run(
+      { kind: "image_url", url: "https://images.example/viral.jpg", caption: "Lightning on the Eiffel Tower tonight", posted_at: "2026-11-20T14:05:00Z" },
+      scenarioAdapters({ chutes: "demo-eiffel", desearch: "demo-eiffel", du: "demo-eiffel" }),
+      "recycled-photo",
+      { fetchImage: timeoutFetch },
+    );
+    expect(seenByChutes(rawStore)).toContain("https://images.example/viral.jpg");
+  });
+});
+
+describe("the demo images", () => {
+  it("fixtureFetchImage maps an invented media URL to real bytes, and refuses an unknown one", async () => {
+    const { fixtureFetchImage } = await import("../src/setup.ts");
+    const load = fixtureFetchImage();
+    const image = await load("https://pbs.twimg.com/media/FIXTURE-eiffel-edit.jpg", new AbortController().signal);
+    expect(image.mime).toBe("image/jpeg");
+    expect(image.bytes!.byteLength).toBeGreaterThan(50_000);
+    expect(image.sha256).toMatch(/^[0-9a-f]{64}$/);
+    await expect(load("https://pbs.twimg.com/media/unknown.jpg", new AbortController().signal)).rejects.toThrow(/no fixture image/);
+  });
+});
+
 describe("deadlines: unsent work is skipped, not faked", () => {
   it("a hanging Data Universe: amplifier samples still go out, unsent calls are rows, not fake timeouts", async () => {
     const du = scriptedFetch([hang]);

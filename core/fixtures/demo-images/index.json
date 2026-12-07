@@ -1,0 +1,11 @@
+{
+  "_fixture_source": "maps the invented media URLs in the demo-eiffel and demo-fresh fixtures to real public-domain Wikimedia Commons photos (see matcher/test-images/SOURCES.md). The subnet responses that mention these URLs are hand-written samples; the image bytes are real.",
+  "images": {
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-edit.jpg": "eiffel-edit.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-scan-a.jpg": "eiffel-scan.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-scan-b.jpg": "eiffel-scan.jpg",
+    "https://i.redd.it/FIXTURE-eiffel-scan-c.jpg": "eiffel-scan.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-eiffel-1902-original.jpg": "eiffel-1902-original.jpg",
+    "https://pbs.twimg.com/media/FIXTURE-lighthouse.jpg": "lighthouse.jpg"
+  }
+}

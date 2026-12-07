@@ -1,0 +1,32 @@
+{
+  "_fixture_source": "hand-written from https://chutes.ai/app/chute/chutes-qwen-qwen3-8-27b-tee/llms.txt (OpenAI-compatible chat completions), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "kind": "describe"
+      },
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-fixture",
+        "object": "chat.completion",
+        "created": 1796600000,
+        "model": "Qwen/Qwen3.8-27B-TEE",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"ocr_text\":\"\",\"scene\":\"A bolt of lightning striking the top of a lattice iron tower against a dark night sky, in the style of an old photograph.\",\"entities\":[\"Eiffel Tower\",\"lightning\"],\"queries\":[[\"lightning\",\"eiffel\",\"tower\"],[\"eiffel\",\"tower\",\"storm\"],[\"tower\",\"lightning\",\"paris\"]]}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 2410,
+          "completion_tokens": 182,
+          "total_tokens": 2592
+        }
+      }
+    }
+  ]
+}

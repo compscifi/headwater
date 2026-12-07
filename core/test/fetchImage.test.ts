@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isPrivateAddress } from "../src/address.ts";
 import { httpFetchImage } from "../src/fetchImage.ts";
 import { loopbackServer } from "./helpers.ts";
@@ -136,7 +136,7 @@ describe("httpFetchImage against a loopback server: nothing private is fetched",
   });
 
   it("control: the same server does answer on the mapped address when the guard is told to allow it", async () => {
-    const image = await httpFetchImage(`http://[::ffff:127.0.0.1]:${server.port}/b`, signal(), { allowAddresses: ["::ffff:7f00:1"] });
+    const image = await httpFetchImage(`http://[::ffff:127.0.0.1]:${server.port}/b`, signal(), { unsafeAllowAddressesForTests: ["::ffff:7f00:1"] });
     expect(Buffer.from(image.bytes!).toString()).toBe("INTERNAL-SECRET");
   });
 });
@@ -151,7 +151,7 @@ describe("httpFetchImage pins each hop to the address it checked", () => {
       answers.push(ip);
       return [ip];
     };
-    const image = await httpFetchImage(`http://rebind.test:${server.port}/img`, signal(), { lookup, allowAddresses: LOOPBACK });
+    const image = await httpFetchImage(`http://rebind.test:${server.port}/img`, signal(), { lookup, unsafeAllowAddressesForTests: LOOPBACK });
     expect([...image.bytes!]).toEqual([1, 2, 3]);
     expect(image.mime).toBe("image/png");
     expect(image.sha256).toBe("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81");
@@ -164,7 +164,7 @@ describe("httpFetchImage pins each hop to the address it checked", () => {
       asked.push(host);
       return LOOPBACK;
     };
-    const image = await httpFetchImage(`http://images.test:${server.port}/to-img`, signal(), { lookup, allowAddresses: LOOPBACK });
+    const image = await httpFetchImage(`http://images.test:${server.port}/to-img`, signal(), { lookup, unsafeAllowAddressesForTests: LOOPBACK });
     expect([...image.bytes!]).toEqual([1, 2, 3]);
     expect(asked).toEqual(["images.test", "images.test"]);
   });
@@ -172,7 +172,7 @@ describe("httpFetchImage pins each hop to the address it checked", () => {
   it("refuses a redirect to an IPv4-mapped loopback literal before connecting", async () => {
     const before = server.hits.length;
     const lookup = async () => LOOPBACK;
-    await expect(httpFetchImage(`http://images.test:${server.port}/to-mapped`, signal(), { lookup, allowAddresses: LOOPBACK })).rejects.toThrow(
+    await expect(httpFetchImage(`http://images.test:${server.port}/to-mapped`, signal(), { lookup, unsafeAllowAddressesForTests: LOOPBACK })).rejects.toThrow(
       "refusing to fetch a private address (::ffff:7f00:1)",
     );
     expect(server.hits.slice(before)).toEqual(["/to-mapped"]);
@@ -182,21 +182,21 @@ describe("httpFetchImage pins each hop to the address it checked", () => {
     const before = server.hits.length;
     const lookup = async (host: string) => (host === "evil.test" ? ["10.0.0.5"] : LOOPBACK);
     await expect(
-      httpFetchImage(`http://images.test:${server.port}/to-private-name`, signal(), { lookup, allowAddresses: LOOPBACK }),
+      httpFetchImage(`http://images.test:${server.port}/to-private-name`, signal(), { lookup, unsafeAllowAddressesForTests: LOOPBACK }),
     ).rejects.toThrow("refusing to fetch a private address (evil.test resolves to 10.0.0.5)");
     expect(server.hits.slice(before)).toEqual(["/to-private-name"]);
   });
 
   it("stops after three redirects", async () => {
     const lookup = async () => LOOPBACK;
-    await expect(httpFetchImage(`http://images.test:${server.port}/loop`, signal(), { lookup, allowAddresses: LOOPBACK })).rejects.toThrow(
+    await expect(httpFetchImage(`http://images.test:${server.port}/loop`, signal(), { lookup, unsafeAllowAddressesForTests: LOOPBACK })).rejects.toThrow(
       "more than 3 redirects",
     );
   });
 });
 
 describe("httpFetchImage body rules", () => {
-  const opts = { lookup: async () => LOOPBACK, allowAddresses: LOOPBACK };
+  const opts = { lookup: async () => LOOPBACK, unsafeAllowAddressesForTests: LOOPBACK };
 
   it("stops reading a body with no content-length as soon as it passes the cap", async () => {
     await expect(httpFetchImage(`http://images.test:${server.port}/endless`, signal(), { ...opts, maxBytes: 4096 })).rejects.toThrow(
@@ -219,5 +219,31 @@ describe("httpFetchImage body rules", () => {
     const pending = httpFetchImage(`http://images.test:${server.port}/hang`, ac.signal, opts);
     setTimeout(() => ac.abort(new Error("caller gone")), 20);
     await expect(pending).rejects.toThrow("caller gone");
+  });
+});
+
+describe("the test-only address allowlist cannot ship", () => {
+  it("is refused when NODE_ENV is production, before any request is made", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const before = server.hits.length;
+      await expect(
+        httpFetchImage(`http://[::ffff:127.0.0.1]:${server.port}/b`, signal(), { unsafeAllowAddressesForTests: ["::ffff:7f00:1"] }),
+      ).rejects.toThrow(/not allowed when NODE_ENV is production/);
+      expect(server.hits.length).toBe(before);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("an empty allowlist is fine in production, and the guard still refuses private addresses", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      await expect(httpFetchImage(`http://localhost.:${server.port}/`, signal(), { unsafeAllowAddressesForTests: [] })).rejects.toThrow(
+        /refusing to fetch a private address/,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

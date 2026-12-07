@@ -12,8 +12,11 @@ export interface FetchImageOptions {
   maxBytes?: number;
   timeoutMs?: number;
   maxRedirects?: number;
-  /** Exact addresses exempt from the private-address rule. Tests only, to reach a loopback server. */
-  allowAddresses?: readonly string[];
+  /**
+   * Exact addresses exempt from the private-address rule, to reach a loopback server in tests.
+   * Refused outright when NODE_ENV is "production" (Vercel functions run with it), so a test allowlist cannot ship.
+   */
+  unsafeAllowAddressesForTests?: readonly string[];
 }
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -38,6 +41,9 @@ interface Pinned {
  * One timeout covers every hop and the whole body.
  */
 export async function httpFetchImage(url: string, signal: AbortSignal, options: FetchImageOptions = {}): Promise<ImageRef> {
+  if ((options.unsafeAllowAddressesForTests?.length ?? 0) > 0 && process.env.NODE_ENV === "production") {
+    throw new Error("unsafeAllowAddressesForTests is not allowed when NODE_ENV is production");
+  }
   const maxBytes = options.maxBytes ?? MAX_IMAGE_BYTES;
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
@@ -71,7 +77,7 @@ async function vetHost(url: URL, options: FetchImageOptions): Promise<Pinned> {
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(`refusing to fetch ${url.protocol} URL`);
   const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
   const refuse = (why: string) => new Error(`refusing to fetch a private address (${host}${why})`);
-  const allowed = new Set(options.allowAddresses ?? []);
+  const allowed = new Set(options.unsafeAllowAddressesForTests ?? []);
   const blocked = (ip: string) => !allowed.has(ip) && isPrivateAddress(ip);
   if (host === "localhost" || /\.(localhost|local|internal)$/.test(host)) throw refuse("");
   const literal = isIP(host);

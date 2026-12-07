@@ -216,9 +216,9 @@ describe("fixture mode", () => {
 describe("recorded Chutes model list (keyless GET /v1/models, 2026-12-06)", () => {
   it("lists the default describe and drift models, with image input for describe and the prices core uses", async () => {
     const { readFile } = await import("node:fs/promises");
-    const { DEFAULT_FIXTURE_DIR } = await import("../src/adapter.ts");
+    const { defaultFixtureDir } = await import("../src/adapter.ts");
     const { CHUTES_PRICES_PER_M, DEFAULT_DESCRIBE_MODEL, DEFAULT_DRIFT_MODEL } = await import("../src/adapters/chutes.ts");
-    const file = JSON.parse(await readFile(`${DEFAULT_FIXTURE_DIR}chutes/recorded-2026-12-06.models.json`, "utf8"));
+    const file = JSON.parse(await readFile(`${defaultFixtureDir()}chutes/recorded-2026-12-06.models.json`, "utf8"));
     expect(file._fixture_source).toMatch(/^recorded live/);
     const models: { id: string; input_modalities: string[]; pricing: { prompt: number; completion: number } }[] = file.cases[0].body.data;
     const byId = new Map(models.map((m) => [m.id, m]));
