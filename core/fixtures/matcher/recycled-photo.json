@@ -1,0 +1,59 @@
+{
+  "_fixture_source": "hand-written stand-in for the matcher package (shape of matcher/src/verify.ts MatchEvidence), not real image-matching output",
+  "matches": {
+    "https://pbs.twimg.com/media/FIXTURE-newsdesk.jpg": {
+      "method": "perceptual_hash",
+      "phash_distance": 4,
+      "dhash_distance": 5,
+      "inliers": 212,
+      "inlier_ratio": 0.81,
+      "verified": true,
+      "reason": "near duplicate: pHash 4/64 and dHash 5/64 within 10/10"
+    },
+    "https://pbs.twimg.com/media/FIXTURE-reposter.jpg": {
+      "method": "orb_ransac",
+      "phash_distance": 18,
+      "dhash_distance": 21,
+      "inliers": 164,
+      "inlier_ratio": 0.63,
+      "verified": true,
+      "reason": "keypoint match: 164 RANSAC inliers, consistent homography, aligned pixels agree in 14/16 cells"
+    },
+    "https://pbs.twimg.com/media/FIXTURE-aquarium-different-shark.jpg": {
+      "method": "none",
+      "phash_distance": 31,
+      "dhash_distance": 33,
+      "inliers": 6,
+      "inlier_ratio": 0.04,
+      "verified": false,
+      "reason": "not the same image: pHash 31/64, dHash 33/64; 6 RANSAC inliers; fewer than 25 inliers"
+    },
+    "https://pbs.twimg.com/media/FIXTURE-artist-original.jpg": {
+      "method": "perceptual_hash",
+      "phash_distance": 2,
+      "dhash_distance": 3,
+      "inliers": 288,
+      "inlier_ratio": 0.9,
+      "verified": true,
+      "reason": "near duplicate: pHash 2/64 and dHash 3/64 within 10/10"
+    },
+    "https://pbs.twimg.com/media/FIXTURE-mirror.jpg": {
+      "method": "orb_ransac",
+      "phash_distance": 22,
+      "dhash_distance": 25,
+      "inliers": 97,
+      "inlier_ratio": 0.48,
+      "verified": true,
+      "reason": "keypoint match: 97 RANSAC inliers, consistent homography, aligned pixels agree in 14/16 cells"
+    },
+    "https://i.redd.it/FIXTURE-reddit-shark.jpg": {
+      "method": "orb_ransac",
+      "phash_distance": 12,
+      "dhash_distance": 15,
+      "inliers": 143,
+      "inlier_ratio": 0.71,
+      "verified": true,
+      "reason": "keypoint match: 143 RANSAC inliers, consistent homography, aligned pixels agree in 14/16 cells"
+    }
+  }
+}
