@@ -119,11 +119,12 @@ Each call runs under `limits.verifyTimeoutMs` (12 s: the candidate download plus
 
 ### Confirmed match
 
-A copy is confirmed if and only if the matcher says `verified: true`, which it does only when either:
-- **near duplicate:** pHash distance ≤ 10 **and** dHash distance ≤ 10 (out of 64), method `perceptual_hash`; or
-- **keypoint match:** ORB keypoints, a RANSAC homography that passes the matcher's geometry checks (≥ 25 inliers, inlier ratio ≥ 0.4, inliers spread over ≥ 5% of both images, sane scale and shear), and the photometric check (aligned pixels agree in ≥ 55% of at least 6 textured cells), method `orb_ransac`.
+A copy is confirmed if and only if the matcher says `verified: true`. **Hashes are only a prefilter: every verified match is confirmed by a local pixel or keypoint check**, never by a hash distance alone and never by a model. The matcher (`matcher/v2`) says `verified: true` only when the pair passes in both directions (each image taken as the viral one), each direction by one of these routes:
+- **near duplicate** (method `perceptual_hash`): pHash ≤ 10 and dHash ≤ 10 (out of 64) nominate the pair, and then a fine pixel check must pass: both images at the same pixel density, the candidate aligned onto the viral image, 16 px cells compared by normalised cross-correlation with text and UI included, no group of more than 2 adjacent cells disagreeing and at most 3% of cells disagreeing. A hash hit that fails the pixel check falls through to the keypoint rules;
+- **keypoint match** (method `orb_ransac`): ORB keypoints and a RANSAC homography under a fixed seed that passes the geometry checks (≥ 25 inliers, inlier ratio ≥ 0.4, inliers spread over ≥ 5% of both images, sane scale, shear and perspective), and the photometric check (aligned pixels agree in ≥ 55% of at least 6 textured cells); or
+- **low-texture keypoint match** (method `orb_ransac`, for smoke, sky and night shots): ≥ 50 inliers, ratio ≥ 0.8, a sane homography, and the fine pixel check over the overlap.
 
-The thresholds live in `matcher/src/config.ts` (`matcher/v1`). For a text input, the only confirming method is `text_exact`: the viral text appears verbatim in the candidate. `selectEarliestVerified` accepts only these three methods, whatever the `verified` flag says, and the schema rejects a copy that claims `verified` with any other method. No model output can confirm a copy.
+The receipt row shows which method confirmed each copy (`match.method`, with the distances, inliers and the matcher's `reason`). The thresholds and the measurements behind them live in `matcher/src/config.ts` and the matcher README. For a text input, the only confirming method is `text_exact`: the viral text appears verbatim in the candidate. `selectEarliestVerified` accepts only `perceptual_hash`, `orb_ransac` and `text_exact`, whatever the `verified` flag says, and the schema rejects a copy that claims `verified` with any other method. No model output can confirm a copy.
 
 ## The receipt
 
