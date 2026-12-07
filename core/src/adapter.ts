@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BudgetKey, CallBudget } from "./budget.ts";
 import type { RawDocument, RawStore } from "./rawStore.ts";
-import { redactBody, redactHeaders, redactUrl, scrubSecrets } from "./redact.ts";
+import { redactBody, redactHeaders, redactUrl, scrubSecrets, scrubSecretsDeep, type Redaction } from "./redact.ts";
 import { NETUID, type CallOutcome, type CallRecord, type SubnetName } from "./schema.ts";
 
 export type AdapterMode = "live" | "fixture";
@@ -77,12 +77,14 @@ export type AdapterErrorKind =
   | "network"
   | "schema"
   | "fixture_missing"
-  | "disabled";
+  | "disabled"
+  /** The step deadline (or the caller's cancel) came first; the request never left. */
+  | "not_sent";
 
 export class AdapterCallError extends Error {
   readonly kind: AdapterErrorKind;
   readonly subnet: SubnetName;
-  /** Null when no call was made (budget spent, adapter disabled). */
+  /** Null when no call was made (budget spent, adapter disabled, not sent). */
   readonly call: CallRecord | null;
 
   constructor(kind: AdapterErrorKind, subnet: SubnetName, message: string, call: CallRecord | null) {
@@ -115,6 +117,12 @@ interface FixtureCase {
 interface FixtureFile {
   _fixture_source: string;
   cases: FixtureCase[];
+}
+
+/** Human text for an abort reason; trace steps abort with an Error whose message says which deadline passed. */
+export function abortReasonText(reason: unknown): string {
+  if (reason instanceof Error && reason.name !== "AbortError" && reason.message) return reason.message;
+  return "the trace was cancelled";
 }
 
 const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
@@ -156,13 +164,15 @@ function parseBody(text: string, contentType: string | undefined): unknown {
   return text;
 }
 
-function describeError(body: unknown): string {
-  if (typeof body === "string") return body.slice(0, 300);
+/** Scrubs before truncating, so a key that straddles the cut cannot leave a prefix behind. */
+function describeError(body: unknown, secrets: readonly string[]): string {
+  let text: string;
   try {
-    return JSON.stringify(body).slice(0, 300);
+    text = typeof body === "string" ? body : JSON.stringify(body);
   } catch {
     return "unreadable body";
   }
+  return scrubSecrets(text, secrets).slice(0, 300);
 }
 
 export abstract class SubnetAdapter {
@@ -252,6 +262,10 @@ export abstract class SubnetAdapter {
   }
 
   protected async send<T>(ctx: CallContext, spec: HttpRequestSpec, schema: BodySchema<T>): Promise<HttpResult<T>> {
+    // A call that would start after its step deadline is not made at all: no budget, no raw document, no call record.
+    if (ctx.signal?.aborted) {
+      throw new AdapterCallError("not_sent", this.subnet, `not sent: ${abortReasonText(ctx.signal.reason)}`, null);
+    }
     if (!ctx.budget.take(spec.budgetKey)) {
       throw new AdapterCallError("budget", this.subnet, `call budget for ${spec.budgetKey} is spent`, null);
     }
@@ -268,12 +282,19 @@ export abstract class SubnetAdapter {
       ...spec.headers,
       ...secretHeaders,
     };
-    const redactedRequest = {
-      method: spec.method,
-      url: redactUrl(url),
-      headers: redactHeaders(headers),
-      body: spec.body === undefined ? null : redactBody(spec.body),
-    };
+    const secrets = this.options.apiKey ? [this.options.apiKey] : [];
+    const redactions: Redaction[] = [];
+    const redactedRequest = scrubSecretsDeep(
+      {
+        method: spec.method,
+        url: redactUrl(url, redactions, "request.url"),
+        headers: redactHeaders(headers, redactions, "request.headers"),
+        body: spec.body === undefined ? null : redactBody(spec.body, redactions, "request.body"),
+      },
+      secrets,
+      redactions,
+      "request",
+    );
 
     let status: number | null = null;
     let resHeaders: Record<string, string> = {};
@@ -282,6 +303,7 @@ export abstract class SubnetAdapter {
     let error: string | null = null;
     let attempts = 0;
     let fixtureSource: string | null = null;
+    let fixtureKind: CallRecord["fixture_kind"] = null;
 
     if (this.mode === "fixture") {
       attempts = 1;
@@ -290,22 +312,24 @@ export abstract class SubnetAdapter {
       if (!hit) {
         outcome = "fixture_missing";
         error = `no fixture case in ${name} for ${JSON.stringify(spec.fixtureParams)}`;
-      } else if (hit.timeout) {
-        outcome = "timeout";
-        error = "fixture simulates a timeout";
       } else {
-        status = hit.status ?? 200;
-        resHeaders = Object.fromEntries(Object.entries(hit.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
-        body = hit.body ?? null;
+        fixtureKind = /^recorded\b/i.test(file._fixture_source) ? "recorded" : "hand_written";
+        if (hit.timeout) {
+          outcome = "timeout";
+          error = "fixture simulates a timeout";
+        } else {
+          status = hit.status ?? 200;
+          resHeaders = Object.fromEntries(Object.entries(hit.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+          body = hit.body ?? null;
+        }
       }
     } else {
       const timeoutMs = spec.timeoutMs ?? this.defaultTimeoutMs();
       const maxRetries = this.options.maxRetries ?? 3;
       for (;;) {
         attempts += 1;
-        const signals = [AbortSignal.timeout(timeoutMs)];
-        if (ctx.signal) signals.push(ctx.signal);
-        const signal = AbortSignal.any(signals);
+        const timeout = AbortSignal.timeout(timeoutMs);
+        const signal = ctx.signal ? AbortSignal.any([timeout, ctx.signal]) : timeout;
         try {
           const res = await this.fetchImpl(url, {
             method: spec.method,
@@ -318,26 +342,26 @@ export abstract class SubnetAdapter {
           body = parseBody(await res.text(), resHeaders["content-type"]);
         } catch (err) {
           status = null;
-          if (signal.aborted) {
+          const elapsed = Math.round(performance.now() - t0);
+          if (ctx.signal?.aborted) {
+            outcome = "timeout";
+            error = `stopped after ${elapsed} ms: ${abortReasonText(ctx.signal.reason)}`;
+          } else if (timeout.aborted) {
             outcome = "timeout";
             error = `no answer within ${timeoutMs} ms`;
           } else {
             outcome = "network_error";
-            error = err instanceof Error ? err.message : String(err);
+            error = scrubSecrets(err instanceof Error ? err.message : String(err), secrets);
           }
           break;
         }
         if (this.isRateLimited(status, body)) {
-          if (attempts > maxRetries) {
-            outcome = "rate_limited";
-            error = `rate limited after ${attempts} attempts: ${describeError(body)}`;
-            break;
-          }
+          if (attempts > maxRetries) break;
           try {
             await this.sleep(this.retryDelayMs(attempts, resHeaders, body), ctx.signal);
           } catch {
-            outcome = "timeout";
-            error = "step deadline passed while backing off";
+            outcome = "rate_limited";
+            error = `rate limited, and stopped backing off: ${abortReasonText(ctx.signal?.reason)}`;
             break;
           }
           continue;
@@ -346,65 +370,55 @@ export abstract class SubnetAdapter {
       }
     }
 
+    // Everything below works on the scrubbed response, so parsed data and error text cannot carry a key.
+    const safeHeaders = scrubSecretsDeep(resHeaders, secrets);
+    body = scrubSecretsDeep(body, secrets, redactions, "response.body");
+
     let data: T | undefined;
     if (outcome === "ok" && status !== null) {
       if (this.isPaymentRequired(status, body)) {
         outcome = "payment_required";
-        error = `out of credits (HTTP ${status}): ${describeError(body)}`;
+        error = `out of credits (HTTP ${status}): ${describeError(body, secrets)}`;
       } else if (this.isRateLimited(status, body)) {
         outcome = "rate_limited";
-        error = describeError(body);
+        error = `rate limited after ${attempts} attempt${attempts === 1 ? "" : "s"}: ${describeError(body, secrets)}`;
       } else if (status < 200 || status >= 300) {
         outcome = "http_error";
-        error = `HTTP ${status}: ${describeError(body)}`;
+        error = `HTTP ${status}: ${describeError(body, secrets)}`;
       } else {
         const parsed = schema.safeParse(body);
         if (parsed.success) data = parsed.data;
         else {
           outcome = "schema_error";
-          error = `response did not match the documented shape: ${parsed.error.message.slice(0, 300)}`;
+          error = `response did not match the documented shape: ${scrubSecrets(parsed.error.message, secrets).slice(0, 300)}`;
         }
       }
     }
 
-    const secrets = this.options.apiKey ? [this.options.apiKey] : [];
-    const rawDoc: RawDocument = JSON.parse(
-      scrubSecrets(
-        JSON.stringify({
-          call_id: callId,
-          receipt_id: ctx.receiptId,
-          subnet: this.subnet,
-          netuid: this.netuid,
-          mode: this.mode,
-          fixture_source: fixtureSource,
-          recorded_at: now().toISOString(),
-          request: redactedRequest,
-          response: status === null ? null : { status, headers: redactHeaders(resHeaders), body: redactBody(body) },
-          error,
-        } satisfies RawDocument),
-        secrets,
-      ),
-    ) as RawDocument;
+    const response =
+      status === null
+        ? null
+        : {
+            status,
+            headers: scrubSecretsDeep(redactHeaders(resHeaders, redactions, "response.headers"), secrets, redactions, "response.headers"),
+            body,
+          };
+    const rawDoc: RawDocument = {
+      call_id: callId,
+      receipt_id: ctx.receiptId,
+      subnet: this.subnet,
+      netuid: this.netuid,
+      mode: this.mode,
+      fixture_source: fixtureSource,
+      recorded_at: now().toISOString(),
+      request: redactedRequest,
+      response,
+      error,
+      redactions,
+    };
     const { url: rawUrl } = await ctx.rawStore.put(rawDoc);
 
-    let costUsd: number | null = null;
-    let costSource: CallRecord["cost_source"] = null;
-    const headerCost = Number(resHeaders["x-desearch-cost-usd"]);
-    const bodyCost = (body as { cost_usd?: unknown } | null)?.cost_usd;
-    if (resHeaders["x-desearch-cost-usd"] !== undefined && Number.isFinite(headerCost)) {
-      costUsd = headerCost;
-      costSource = "x_desearch_cost_usd_header";
-    } else if (body && !Array.isArray(body) && typeof bodyCost === "number") {
-      costUsd = bodyCost;
-      costSource = "body_cost_usd";
-    } else if (outcome === "ok") {
-      const estimate = this.estimateCostUsd(spec, body);
-      if (estimate !== null) {
-        costUsd = estimate;
-        costSource = "estimate_from_list_price";
-      }
-    }
-
+    const { costUsd, costSource } = this.costOf(spec, safeHeaders, body, outcome);
     const call: CallRecord = {
       call_id: callId,
       subnet: this.subnet,
@@ -420,6 +434,7 @@ export abstract class SubnetAdapter {
       cost_source: costSource,
       mode: this.mode,
       fixture_source: fixtureSource,
+      fixture_kind: fixtureKind,
       raw_response_url: rawUrl,
       error,
     };
@@ -428,6 +443,37 @@ export abstract class SubnetAdapter {
     if (outcome !== "ok") {
       throw new AdapterCallError(ERROR_KIND[outcome], this.subnet, error ?? outcome, call);
     }
-    return { status: status ?? 0, headers: resHeaders, body, data: data as T, call };
+    return { status: status ?? 0, headers: safeHeaders, body, data: data as T, call };
+  }
+
+  /**
+   * Live calls: the cost Desearch reports (header, then body), else a list-price estimate.
+   * Fixture calls: the same arithmetic on replayed data, labelled `fixture` so it never counts as spend.
+   */
+  private costOf(
+    spec: HttpRequestSpec,
+    headers: Record<string, string>,
+    body: unknown,
+    outcome: CallOutcome,
+  ): { costUsd: number | null; costSource: CallRecord["cost_source"] } {
+    let costUsd: number | null = null;
+    let costSource: CallRecord["cost_source"] = null;
+    const headerCost = Number(headers["x-desearch-cost-usd"]);
+    const bodyCost = (body as { cost_usd?: unknown } | null)?.cost_usd;
+    if (headers["x-desearch-cost-usd"] !== undefined && Number.isFinite(headerCost)) {
+      costUsd = headerCost;
+      costSource = "x_desearch_cost_usd_header";
+    } else if (body && !Array.isArray(body) && typeof bodyCost === "number") {
+      costUsd = bodyCost;
+      costSource = "body_cost_usd";
+    } else if (outcome === "ok") {
+      const estimate = this.estimateCostUsd(spec, body);
+      if (estimate !== null) {
+        costUsd = estimate;
+        costSource = "estimate_from_list_price";
+      }
+    }
+    if (this.mode === "fixture" && costUsd !== null) costSource = "fixture";
+    return { costUsd, costSource };
   }
 }

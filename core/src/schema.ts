@@ -71,17 +71,50 @@ export const ReceiptInput = z.discriminatedUnion("kind", [
 ]);
 export type ReceiptInput = z.infer<typeof ReceiptInput>;
 
-export const MatchMethod = z.enum(["exact_bytes", "phash", "keypoint_ransac", "text_exact", "unavailable"]);
+/**
+ * What the matcher package returns (`MatchEvidence` in matcher/src/verify.ts). Core validates every
+ * answer against this before using it.
+ */
+export const MatcherEvidence = z
+  .object({
+    method: z.enum(["perceptual_hash", "orb_ransac", "none"]),
+    phash_distance: z.number().int().min(0).max(64),
+    dhash_distance: z.number().int().min(0).max(64),
+    inliers: z.number().int().nonnegative(),
+    inlier_ratio: z.number().min(0).max(1),
+    verified: z.boolean(),
+    reason: z.string(),
+  })
+  .refine((m) => m.verified === (m.method !== "none"), {
+    message: "verified must be true exactly when method is perceptual_hash or orb_ransac",
+    path: ["verified"],
+  });
+export type MatcherEvidence = z.infer<typeof MatcherEvidence>;
+
+/**
+ * `perceptual_hash`, `orb_ransac`: the matcher confirmed a copy. `none`: the matcher compared and rejected it.
+ * `text_exact`: text input, checked by exact substring. `not_compared`: the candidate could not be checked.
+ */
+export const MatchMethod = z.enum(["perceptual_hash", "orb_ransac", "none", "text_exact", "not_compared"]);
 export type MatchMethod = z.infer<typeof MatchMethod>;
 
-export const MatchEvidence = z.object({
-  method: MatchMethod,
-  phash_distance: z.number().nullable(),
-  inliers: z.number().int().nullable(),
-  inlier_ratio: z.number().min(0).max(1).nullable(),
-  verified: z.boolean(),
-  detail: z.string().nullable().default(null),
-});
+/** The only methods that may confirm a copy. See "Confirmed match" in core/README.md. */
+export const CONFIRMING_METHODS: readonly MatchMethod[] = ["perceptual_hash", "orb_ransac", "text_exact"];
+
+export const MatchEvidence = z
+  .object({
+    method: MatchMethod,
+    phash_distance: z.number().nullable(),
+    dhash_distance: z.number().nullable(),
+    inliers: z.number().int().nullable(),
+    inlier_ratio: z.number().min(0).max(1).nullable(),
+    verified: z.boolean(),
+    reason: z.string(),
+  })
+  .refine((m) => !m.verified || CONFIRMING_METHODS.includes(m.method), {
+    message: "only perceptual_hash, orb_ransac or text_exact can confirm a copy",
+    path: ["verified"],
+  });
 export type MatchEvidence = z.infer<typeof MatchEvidence>;
 
 export const ViralPost = z
@@ -193,6 +226,10 @@ export const MentionBucket = z.object({
 export const Amplifiers = z
   .object({
     ...rowFields,
+    /** The spread window searched: the viral post's time through up to three days after it. Null when the post is under an hour old. */
+    window: z.object({ start: IsoTime, end: IsoTime }).nullable(),
+    /** Accounts are matched by text query; their images are not compared. Always false for now; the UI must say so. */
+    images_verified: z.boolean(),
     accounts: z.array(AmplifierAccount),
     mention_curve: z.array(MentionBucket),
   })
@@ -212,8 +249,11 @@ export const SearchedSource = z.object({
   netuid: z.number().int().nullable(),
   platform: Platform,
   endpoint: z.string(),
+  /** Requests actually sent, and how many of those failed. */
   calls: z.number().int(),
   failed_calls: z.number().int(),
+  /** Planned requests never sent because a deadline passed, the trace was cancelled or the budget ran out. */
+  not_sent: z.number().int(),
   state: RowState,
   reason: z.string().nullable(),
 });
@@ -226,7 +266,12 @@ export const Searched = z.object({
   candidates: z.object({
     found: z.number().int(),
     earlier_than_viral: z.number().int(),
+    /** Earlier candidates that could be compared at all (have an image, or text for a text input). */
+    comparable: z.number().int(),
+    /** Compared by the matcher (or the exact text check) and given a verdict. */
     compared: z.number().int(),
+    /** Comparable but never given a verdict: matcher unavailable, deadline, unreadable image, or over the limit. */
+    not_compared: z.number().int(),
     verified: z.number().int(),
   }),
 });
@@ -264,10 +309,13 @@ export const CallRecord = z.object({
   started_at: IsoTime,
   duration_ms: z.number().nonnegative(),
   cost_usd: z.number().nonnegative().nullable(),
-  cost_source: z.enum(["x_desearch_cost_usd_header", "body_cost_usd", "estimate_from_list_price"]).nullable(),
+  /** `fixture` means the number came from replayed data: shown for reference, never counted as spend. */
+  cost_source: z.enum(["x_desearch_cost_usd_header", "body_cost_usd", "estimate_from_list_price", "fixture"]).nullable(),
   /** `local` marks work done by Headwater itself (upload hashing), never a subnet call. */
   mode: z.enum(["live", "fixture", "local"]),
   fixture_source: z.string().nullable(),
+  /** Fixture calls only: replayed from a recorded live response, or hand-written from the docs. */
+  fixture_kind: z.enum(["hand_written", "recorded"]).nullable().default(null),
   raw_response_url: z.string().nullable(),
   error: z.string().nullable(),
 });
@@ -283,7 +331,12 @@ export const Receipt = z.object({
   schema_version: z.literal(RECEIPT_SCHEMA_VERSION),
   receipt_id: z.string(),
   created_at: IsoTime,
-  mode: z.enum(["live", "fixture", "mixed"]),
+  /** From the subnet calls actually made: `local` when none was made, `mixed` when live and fixture calls are both present. */
+  mode: z.enum(["live", "fixture", "mixed", "local"]),
+  /** True when any subnet answer here was replayed from a fixture. The UI must badge such a receipt. */
+  fixture: z.boolean(),
+  /** Which kinds of fixture were replayed, for the badge text. Empty for a fully live receipt. */
+  fixture_kinds: z.array(z.enum(["hand_written", "recorded"])),
   reference_time: IsoTime,
   input: ReceiptInput,
   viral_post: ViralPost,
@@ -299,8 +352,13 @@ export const Receipt = z.object({
   calls: z.array(CallRecord),
   timings: z.object({ total_ms: z.number().nonnegative(), steps: z.array(StepTiming) }),
   cost: z.object({
+    /** Live calls only: what the subnet reported (Desearch header or body). */
     reported_usd: z.number().nonnegative(),
+    /** Live calls only: list-price estimates where no cost was reported. */
     estimated_usd: z.number().nonnegative(),
+    /** Fixture calls: the same arithmetic on replayed data. Never spend; never add it to the two above. */
+    fixture_usd: z.number().nonnegative(),
+    /** Successful live calls with no reported or estimated cost. */
     unpriced_calls: z.number().int(),
   }),
 });

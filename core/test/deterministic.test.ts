@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildWindows, compareByTime, parseTimestamp, selectEarliestVerified } from "../src/dates.ts";
 import { keywordQueries } from "../src/keywords.ts";
 import { normalizeForQuote, quoteAppearsIn } from "../src/quoteCheck.ts";
+import type { MatchMethod } from "../src/schema.ts";
 
 describe("quote check", () => {
   const source = "Made this composite for my storm‑surge art series.\nDigital art, “not a real photo.”  It’s mine.";
@@ -69,12 +70,13 @@ describe("date windows", () => {
 
 describe("earliest verified copy", () => {
   const ref = new Date("2026-11-20T14:05:00Z");
-  const copy = (url: string, posted_at: string, verified: boolean, platform: "x" | "reddit" = "x") => ({
-    url,
-    posted_at,
-    platform,
-    match: { verified },
-  });
+  const copy = (
+    url: string,
+    posted_at: string,
+    verified: boolean,
+    platform: "x" | "reddit" = "x",
+    method: MatchMethod = verified ? "orb_ransac" : "none",
+  ) => ({ url, posted_at, platform, match: { verified, method } });
 
   it("picks the earliest verified copy and ignores unverified ones, however early", () => {
     const copies = [
@@ -102,6 +104,13 @@ describe("earliest verified copy", () => {
 
   it("returns null when nothing is verified", () => {
     expect(selectEarliestVerified([copy("https://x.com/a", "2026-01-01T00:00:00Z", false)], ref)).toBeNull();
+  });
+
+  it("accepts only confirming methods, whatever the verified flag says", () => {
+    const early = copy("https://x.com/a", "2025-01-01T00:00:00Z", true, "x", "not_compared");
+    const late = copy("https://x.com/b", "2026-01-01T00:00:00Z", true, "x", "perceptual_hash");
+    expect(selectEarliestVerified([early, late], ref)?.url).toBe("https://x.com/b");
+    expect(selectEarliestVerified([copy("https://x.com/c", "2025-01-01T00:00:00Z", true, "x", "none")], ref)).toBeNull();
   });
 });
 

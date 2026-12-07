@@ -177,17 +177,23 @@ export class DesearchAdapter extends SubnetAdapter {
     };
   }
 
-  /** GET /desearch/reddit/post/{id}: ingest a Reddit link through SN22 rather than scraping Reddit. */
-  async redditPost(ctx: CallContext, idOrUrl: string): Promise<{ post: SocialPost; result: HttpResult }> {
+  /**
+   * GET /desearch/reddit/post/{id}: ingest a Reddit link through SN22 rather than scraping Reddit.
+   * The path takes the bare post id (the spec also allows `t3_<id>` or a full URL, but an encoded URL
+   * in a path segment is fragile behind routers that decode `%2F`).
+   */
+  async redditPost(ctx: CallContext, ref: { id: string; url: string }): Promise<{ post: SocialPost; result: HttpResult }> {
+    const id = ref.id.replace(/^t3_/i, "");
+    if (!/^[a-z0-9]+$/i.test(id)) throw new Error(`not a Reddit post id: ${ref.id}`);
     const result = await this.send(
       ctx,
       {
         endpoint: "GET /desearch/reddit/post/{id}",
         budgetKey: "desearch.reddit_post",
         method: "GET",
-        path: `desearch/reddit/post/${encodeURIComponent(idOrUrl)}`,
+        path: `desearch/reddit/post/${id}`,
         fixtureName: "reddit-post",
-        fixtureParams: { id: idOrUrl },
+        fixtureParams: { id },
       },
       RedditPost,
     );
@@ -197,8 +203,8 @@ export class DesearchAdapter extends SubnetAdapter {
     return {
       post: {
         platform: "reddit",
-        id: r.id ?? idOrUrl,
-        url: r.url ?? idOrUrl,
+        id: r.id ?? id,
+        url: r.url ?? ref.url,
         author: r.author ?? null,
         author_followers: null,
         posted_at: parseTimestamp(r.createdAt),

@@ -1,9 +1,14 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Redaction } from "./redact.ts";
 import type { RedactedRequest, SubnetName } from "./schema.ts";
 
-/** What gets persisted for every subnet call: the redacted request and the response as received. */
+/**
+ * What gets persisted for every subnet call: the redacted request and the response as received.
+ * The response body is changed only where it contained one of our API keys; every change made to
+ * the document is listed in `redactions`.
+ */
 export interface RawDocument {
   call_id: string;
   receipt_id: string;
@@ -19,6 +24,7 @@ export interface RawDocument {
     body: unknown;
   } | null;
   error: string | null;
+  redactions: Redaction[];
 }
 
 /**
