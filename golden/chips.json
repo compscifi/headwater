@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "chips": [
+    {
+      "id": "utk-rally-crowd-2026",
+      "label": "London crowd photo",
+      "why": "Went viral on X three times in 2026 with new claims each time; the February copy sits well inside any likely search window."
+    },
+    {
+      "id": "hegseth-oval-office-ai-2026",
+      "label": "Trump yelling Hegseth",
+      "why": "A cropped AI thumbnail recast as a real photo; earliest covered copy is on Reddit, three months before the viral X post."
+    },
+    {
+      "id": "malibu-1965-ai-2026",
+      "label": "Malibu, 1965",
+      "why": "Recent and real; the honest answer is 'nothing earlier on X, Reddit or the web, Facebook not searched', which shows the negative path."
+    },
+    {
+      "id": "trump-1300-check-2024",
+      "label": "$1,300 check",
+      "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X. Strong OCR keywords and a quotable drift."
+    },
+    {
+      "id": "tel-aviv-missiles-ai-2025",
+      "label": "Tel Aviv missiles",
+      "why": "Creator's watermark cropped off, then captioned 'This is not AI'; tests crop-tolerant matching and the 'Facebook not covered' line."
+    },
+    {
+      "id": "negative-commons-taitung-scale-2026",
+      "label": "Fresh photo",
+      "why": "A CC0 photo uploaded today; the receipt should say no earlier copy was found and list what was searched."
+    }
+  ]
+}
