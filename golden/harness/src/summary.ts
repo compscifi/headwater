@@ -1,28 +1,65 @@
-import type { Receipt } from "./receipt.js";
-import type { CaseScore } from "./score.js";
-import { SCORED_POSITIVE_KINDS } from "./score.js";
-import type { Category, ScoringKind } from "./schema.js";
+import type { CallRecord, Receipt } from "./receipt.js";
+import type { CaseScore, Outcome } from "./score.js";
+import type { Category, ScoringKind, TraceInput } from "./schema.js";
+
+export interface ReceiptCost {
+  /** Costs the subnets themselves reported on live calls (Desearch `X-Desearch-Cost-Usd`, or a cost in the body). */
+  reported_usd: number;
+  /** List-price estimates on live calls; never added to the reported figure. */
+  estimated_usd: number;
+  /** Live calls with no cost at all. */
+  unpriced_calls: number;
+  live_calls: number;
+}
 
 export interface CaseResult {
   id: string;
   category: Category;
   kind: ScoringKind;
+  input_kind: TraceInput["kind"];
   status: "done" | "error";
   score: CaseScore | null;
+  /** Harness wall-clock time for the whole receipt. */
   latency_ms: number | null;
-  cost_usd: number | null;
-  calls_total: number;
-  calls_with_cost: number;
+  receipt_mode: Receipt["mode"] | null;
+  timings: Receipt["timings"] | null;
+  cost: ReceiptCost | null;
+  /** The drift row as the receipt gave it. Recorded for review; drift is not scored yet. */
+  drift: { state: Receipt["drift"]["state"]; label: Receipt["drift"]["label"] } | null;
   error: string | null;
   receipt: Receipt | null;
+  /** What came back when it failed core's Receipt schema, kept for debugging. */
+  invalid_receipt?: unknown;
+}
+
+export interface Rate {
+  scored: number;
+  hits: number;
+  /** Only in a live run. */
+  hit_rate: number | null;
+  /** Only in a rehearsal run; never a measured result. */
+  rehearsal_hit_rate: number | null;
 }
 
 export interface RunSummary {
-  positives: { scored: number; hits: number; misses: number; errors: number; hit_rate: number | null };
-  negatives: { scored: number; passes: number; fails: number; errors: number; pass_rate: number | null };
-  recorded: number;
+  /** "live" only when every receipt came back with `mode: "live"`. */
+  label: "live" | "rehearsal";
+  positives: Rate & { misses: number; errors: number };
+  by_category: Partial<Record<Category, Rate>>;
+  by_kind: Partial<Record<ScoringKind, Rate>>;
+  negatives: { scored: number; passes: number; fails: number; inconclusive: number; errors: number; pass_rate: number | null };
+  review: { id: string; url: string | null; posted_at: string | null; reason: string }[];
+  recorded: string[];
+  not_covered: { checked: number; named: number; missing: string[] };
   latency_ms: { p50: number | null; p95: number | null; max: number | null };
-  cost_usd: { total_known: number; mean_per_receipt: number | null; calls_without_cost: number };
+  receipt_total_ms: { p50: number | null; p95: number | null };
+  step_p95_ms: Record<string, number | null>;
+  cost_usd: {
+    reported_total: number;
+    reported_mean_per_receipt: number | null;
+    estimated_total: number;
+    unpriced_calls: number;
+  };
 }
 
 /** Nearest-rank percentile. */
@@ -33,74 +70,143 @@ export function percentile(values: number[], p: number): number | null {
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? null;
 }
 
-/** Sum of the costs the subnets reported; null when no call reported one. */
-export function receiptCost(receipt: Receipt): { cost: number | null; withCost: number } {
-  const known = receipt.calls.map((c) => c.cost_usd).filter((c): c is number => c !== null);
-  return { cost: known.length ? known.reduce((a, b) => a + b, 0) : null, withCost: known.length };
+const REPORTED_SOURCES: ReadonlySet<string> = new Set(["x_desearch_cost_usd_header", "body_cost_usd"]);
+const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+/**
+ * Cost from the call records, live calls only. Core's own `receipt.cost` is kept in the
+ * receipt, but a fixture call's replayed header must never count as a reported cost.
+ */
+export function receiptCost(receipt: Receipt): ReceiptCost {
+  const live = receipt.calls.filter((c: CallRecord) => c.mode === "live");
+  const sum = (calls: CallRecord[]) => round6(calls.reduce((n, c) => n + (c.cost_usd ?? 0), 0));
+  return {
+    reported_usd: sum(live.filter((c) => c.cost_usd !== null && c.cost_source !== null && REPORTED_SOURCES.has(c.cost_source))),
+    estimated_usd: sum(live.filter((c) => c.cost_usd !== null && c.cost_source === "estimate_from_list_price")),
+    unpriced_calls: live.filter((c) => c.cost_usd === null).length,
+    live_calls: live.length,
+  };
+}
+
+const POSITIVE_KINDS: readonly ScoringKind[] = ["exact", "upper_bound", "event_date"];
+const rateOf = (n: number, d: number): number | null => (d === 0 ? null : Math.round((n / d) * 1000) / 1000);
+const outcomeOf = (r: CaseResult): Outcome | "error" => (r.status === "error" ? "error" : (r.score?.outcome ?? "error"));
+
+/** Cases that count toward the hit rate: hits, misses and errors. Review and recorded cases are left out. */
+function inHitRate(r: CaseResult): boolean {
+  if (!POSITIVE_KINDS.includes(r.kind) || r.input_kind === "text") return false;
+  const o = outcomeOf(r);
+  return o === "hit" || o === "miss" || o === "error";
+}
+
+function rate(rs: CaseResult[], live: boolean): Rate {
+  const scored = rs.filter(inHitRate);
+  const hits = scored.filter((r) => outcomeOf(r) === "hit").length;
+  const value = rateOf(hits, scored.length);
+  return { scored: scored.length, hits, hit_rate: live ? value : null, rehearsal_hit_rate: live ? null : value };
+}
+
+function groupRates<K extends string>(rs: CaseResult[], key: (r: CaseResult) => K, live: boolean): Partial<Record<K, Rate>> {
+  const groups = new Map<K, CaseResult[]>();
+  for (const r of rs.filter(inHitRate)) groups.set(key(r), [...(groups.get(key(r)) ?? []), r]);
+  return Object.fromEntries([...groups].map(([k, g]) => [k, rate(g, live)])) as Partial<Record<K, Rate>>;
 }
 
 export function summarize(results: CaseResult[]): RunSummary {
-  const positives = results.filter((r) => SCORED_POSITIVE_KINDS.includes(r.kind));
+  const receipts = results.flatMap((r) => (r.receipt ? [r.receipt] : []));
+  const live = receipts.length > 0 && receipts.every((r) => r.mode === "live");
+  const positives = results.filter(inHitRate);
   const negatives = results.filter((r) => r.kind === "nothing_earlier");
-  const count = (rs: CaseResult[], outcome: string) => rs.filter((r) => r.score?.outcome === outcome).length;
-  const errors = (rs: CaseResult[]) => rs.filter((r) => r.status === "error").length;
-  const rate = (n: number, d: number) => (d === 0 ? null : Math.round((n / d) * 1000) / 1000);
+  const count = (rs: CaseResult[], o: Outcome | "error") => rs.filter((r) => outcomeOf(r) === o).length;
+  const negScored = negatives.filter((r) => outcomeOf(r) !== "review");
+  const notCovered = results.filter((r) => r.score?.not_covered_named != null);
 
-  const hits = count(positives, "hit");
-  const passes = count(negatives, "pass");
   const latencies = results.map((r) => r.latency_ms).filter((l): l is number => l !== null);
-  const costs = results.map((r) => r.cost_usd).filter((c): c is number => c !== null);
-  const totalKnown = costs.reduce((a, b) => a + b, 0);
+  const totals = results.map((r) => r.timings?.total_ms).filter((t): t is number => t !== undefined);
+  const stepDurations = new Map<string, number[]>();
+  for (const r of results) {
+    for (const s of r.timings?.steps ?? []) stepDurations.set(s.step, [...(stepDurations.get(s.step) ?? []), s.duration_ms]);
+  }
+  const costs = results.flatMap((r) => (r.cost ? [r.cost] : []));
+  const reportedTotal = round6(costs.reduce((n, c) => n + c.reported_usd, 0));
 
   return {
-    positives: {
-      scored: positives.length,
-      hits,
-      misses: count(positives, "miss"),
-      errors: errors(positives),
-      hit_rate: rate(hits, positives.length),
-    },
+    label: live ? "live" : "rehearsal",
+    positives: { ...rate(positives, live), misses: count(positives, "miss"), errors: count(positives, "error") },
+    by_category: groupRates(results, (r) => r.category, live),
+    by_kind: groupRates(results, (r) => r.kind, live),
     negatives: {
-      scored: negatives.length,
-      passes,
-      fails: count(negatives, "fail"),
-      errors: errors(negatives),
-      pass_rate: rate(passes, negatives.length),
+      scored: negScored.length,
+      passes: count(negScored, "pass"),
+      fails: count(negScored, "fail"),
+      inconclusive: count(negScored, "inconclusive"),
+      errors: count(negScored, "error"),
+      pass_rate: rateOf(count(negScored, "pass"), negScored.length),
     },
-    recorded: results.filter((r) => r.kind === "origin_unknown").length,
+    review: results
+      .filter((r) => outcomeOf(r) === "review")
+      .map((r) => ({
+        id: r.id,
+        url: r.score?.found?.url ?? null,
+        posted_at: r.score?.found?.posted_at ?? null,
+        reason: r.score?.reason ?? "",
+      })),
+    recorded: results.filter((r) => outcomeOf(r) === "recorded").map((r) => r.id),
+    not_covered: {
+      checked: notCovered.length,
+      named: notCovered.filter((r) => r.score?.not_covered_named === true).length,
+      missing: notCovered.filter((r) => r.score?.not_covered_named === false).map((r) => r.id),
+    },
     latency_ms: { p50: percentile(latencies, 50), p95: percentile(latencies, 95), max: percentile(latencies, 100) },
+    receipt_total_ms: { p50: percentile(totals, 50), p95: percentile(totals, 95) },
+    step_p95_ms: Object.fromEntries([...stepDurations].map(([step, ds]) => [step, percentile(ds, 95)])),
     cost_usd: {
-      total_known: Math.round(totalKnown * 1e6) / 1e6,
-      mean_per_receipt: costs.length ? Math.round((totalKnown / costs.length) * 1e6) / 1e6 : null,
-      calls_without_cost: results.reduce((n, r) => n + (r.calls_total - r.calls_with_cost), 0),
+      reported_total: reportedTotal,
+      reported_mean_per_receipt: costs.length ? round6(reportedTotal / costs.length) : null,
+      estimated_total: round6(costs.reduce((n, c) => n + c.estimated_usd, 0)),
+      unpriced_calls: costs.reduce((n, c) => n + c.unpriced_calls, 0),
     },
   };
 }
 
-const fmt = (v: number | null, digits = 2): string => (v === null ? "–" : v.toFixed(digits));
+const fmt = (v: number | null | undefined, digits = 2): string => (v == null ? "–" : v.toFixed(digits));
 const pct = (v: number | null): string => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
-const secs = (ms: number | null): string => fmt(ms === null ? null : ms / 1000, 1);
+const secs = (ms: number | null | undefined): string => fmt(ms == null ? null : ms / 1000, 1);
+
+function rateLine(r: Rate): string {
+  const value = r.hit_rate ?? r.rehearsal_hit_rate;
+  return `${r.hits}/${r.scored} (${pct(value)})`;
+}
 
 export function toMarkdown(runId: string, toleranceDays: number, results: CaseResult[], s: RunSummary): string {
+  const rehearsal = s.label === "rehearsal";
   const lines = [
-    `# Golden set run ${runId}`,
+    `# Golden set run ${runId}${rehearsal ? " (rehearsal)" : ""}`,
     "",
-    `Tolerance: at most ${toleranceDays} days after the known earliest copy, and never more than half the way to the input post.`,
+    rehearsal
+      ? "**Rehearsal, not a measured result.** At least one receipt was not `mode: \"live\"`, so no hit rate is published from this run."
+      : "Every receipt in this run came from live subnet calls.",
     "",
-    `- Trace hit rate: ${s.positives.hits}/${s.positives.scored} (${pct(s.positives.hit_rate)}); errors count as misses (${s.positives.errors} errors).`,
-    `- Honest negatives: ${s.negatives.passes}/${s.negatives.scored} said "no earlier copy found" (${s.negatives.errors} errors).`,
-    `- Origin-unknown cases recorded for review: ${s.recorded}.`,
-    `- Latency p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s.`,
-    `- Reported cost: $${s.cost_usd.total_known.toFixed(4)} total, $${fmt(s.cost_usd.mean_per_receipt, 4)} mean per receipt; ${s.cost_usd.calls_without_cost} calls reported no cost.`,
+    `A hit needs a verified image match dated no earlier than the known earliest copy and no later than ${toleranceDays} days after it, and never more than halfway to the input post. Older verified copies go to review.`,
     "",
-    "| Case | Kind | Result | Gap (days) | Earliest found | Latency (s) | Cost (USD) | Note |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    `- ${rehearsal ? "Rehearsal hit rate" : "Trace hit rate"}: ${rateLine(s.positives)}; errors count as misses (${s.positives.errors} errors).`,
+    ...Object.entries(s.by_category).map(([k, r]) => `  - ${k}: ${rateLine(r as Rate)}`),
+    `- By scoring kind: ${Object.entries(s.by_kind).map(([k, r]) => `${k} ${rateLine(r as Rate)}`).join(", ") || "–"}.`,
+    `- Honest negatives: ${s.negatives.passes}/${s.negatives.scored} said "no earlier copy found" (${s.negatives.inconclusive} not fully checked, ${s.negatives.errors} errors).`,
+    `- Review (left out of every rate until a human checks): ${s.review.map((r) => r.id).join(", ") || "none"}.`,
+    `- Recorded, not scored: ${s.recorded.join(", ") || "none"}.`,
+    `- Uncovered origin platform named in "not covered": ${s.not_covered.named}/${s.not_covered.checked}${s.not_covered.missing.length ? ` (missing: ${s.not_covered.missing.join(", ")})` : ""}.`,
+    `- Latency, harness wall clock, p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s. Receipt total p95: ${secs(s.receipt_total_ms.p95)} s.`,
+    `- Step p95: ${Object.entries(s.step_p95_ms).map(([k, v]) => `${k} ${secs(v)} s`).join(", ") || "–"}.`,
+    `- Cost reported by the subnets: $${s.cost_usd.reported_total.toFixed(4)} total, $${fmt(s.cost_usd.reported_mean_per_receipt, 4)} mean per receipt. List-price estimates, not reported: $${s.cost_usd.estimated_total.toFixed(4)}. ${s.cost_usd.unpriced_calls} live calls carried no cost.`,
+    "",
+    "| Case | Kind | Result | Gap (days) | Earliest found | Drift (not scored) | Latency (s) | Reported cost (USD) | Note |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const r of results) {
-    const result = r.status === "error" ? "error" : (r.score?.outcome ?? "–");
     const note = (r.error ?? r.score?.reason ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").slice(0, 120);
     lines.push(
-      `| ${r.id} | ${r.kind} | ${result} | ${fmt(r.score?.gap_days ?? null)} | ${r.score?.earliest_found_at ?? "–"} | ${secs(r.latency_ms)} | ${fmt(r.cost_usd, 4)} | ${note} |`,
+      `| ${r.id} | ${r.kind} | ${outcomeOf(r)} | ${fmt(r.score?.gap_days)} | ${r.score?.found?.posted_at ?? "–"} | ${r.drift?.label ?? r.drift?.state ?? "–"} | ${secs(r.latency_ms)} | ${fmt(r.cost?.reported_usd, 4)} | ${note} |`,
     );
   }
   lines.push("");

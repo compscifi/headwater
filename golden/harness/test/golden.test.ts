@@ -1,10 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { goldenSetJsonSchema } from "../src/json-schema.js";
-import { GOLDEN_SET_PATH, SCHEMA_PATH, loadChips, loadGoldenSet } from "../src/load.js";
+import { CHIPS_PATH, GOLDEN_DIR, GOLDEN_SET_PATH, SCHEMA_PATH, checkChips, loadChips, loadGoldenSet } from "../src/load.js";
 import { COVERED_PLATFORMS, GoldenSet, wordCount } from "../src/schema.js";
+import { deadlineMs, isScoredPositive, toMs } from "../src/score.js";
 
 const set = loadGoldenSet();
+
+/** The private accounts and creators critique/golden-set-verdict.md (blocker 6) says must never be published. */
+const PRIVATE_FROM_VERDICT = [
+  "private_acct_38", "private_acct_09", "private_acct_27", "private_acct_49", "private_acct_10", "private_acct_41", "private_acct_34",
+  "private_acct_23", "private_acct_50", "private_acct_33", "private_acct_37", "private_acct_39", "private_acct_46",
+  "private_acct_30", "private_acct_02", "private_acct_11", "private_acct_03", "private_acct_51", "private_acct_07", "private_acct_29", "private_acct_05",
+];
 const chips = loadChips();
 const raw = JSON.parse(readFileSync(GOLDEN_SET_PATH, "utf8")) as { cases: Record<string, unknown>[] };
 
@@ -73,11 +81,30 @@ describe("golden-set.json", () => {
   });
 
   it("puts the known earliest copy no later than the input", () => {
-    for (const c of set.cases) {
-      const target = Date.parse(c.scoring.target_date.length === 10 ? `${c.scoring.target_date}T00:00:00Z` : c.scoring.target_date);
-      const input = Date.parse(c.scoring.input_date.length === 10 ? `${c.scoring.input_date}T00:00:00Z` : c.scoring.input_date);
-      expect(target, c.id).toBeLessThanOrEqual(input);
+    for (const c of set.cases) expect(toMs(c.scoring.target_date), c.id).toBeLessThanOrEqual(toMs(c.scoring.input_date));
+  });
+
+  it("keeps every scored case's hit deadline before its input, at any tolerance", () => {
+    const scored = set.cases.filter(isScoredPositive);
+    expect(scored.length).toBeGreaterThanOrEqual(8);
+    for (const c of scored) {
+      for (const tol of [0, 7, 365]) expect(deadlineMs(c, tol), `${c.id} tol ${tol}`).toBeLessThan(toMs(c.scoring.input_date));
     }
+  });
+
+  it("records text-input cases instead of scoring them", () => {
+    for (const c of set.cases.filter((c) => c.trace_input.kind === "text")) expect(isScoredPositive(c), c.id).toBe(false);
+  });
+
+  it("does not score hollywood-sign-grok-2025 against an image it was never tied to", () => {
+    const c = set.cases.find((c) => c.id === "hollywood-sign-grok-2025");
+    expect(c?.scoring.kind).toBe("origin_unknown");
+    expect(c?.category).toBe("ai_presented_as_real");
+  });
+
+  it("lists every private account named in the verdict under publication_limits", () => {
+    const limited = new Set(set.cases.flatMap((c) => c.publication_limits.map((l) => l.value.toLowerCase())));
+    for (const h of PRIVATE_FROM_VERDICT) expect(limited.has(h.toLowerCase()), h).toBe(true);
   });
 
   it("never stores media files, only links", () => {
@@ -86,13 +113,38 @@ describe("golden-set.json", () => {
 });
 
 describe("chips.json", () => {
-  it("references existing cases with labels of at most 3 words", () => {
-    const ids = new Set(set.cases.map((c) => c.id));
-    for (const chip of chips.chips) {
-      expect(ids.has(chip.id), chip.id).toBe(true);
-      expect(wordCount(chip.label)).toBeLessThanOrEqual(3);
+  it("agrees with golden-set.json: link, source, at most one political chip", () => {
+    expect(checkChips(chips, set)).toEqual([]);
+    for (const chip of chips.chips) expect(wordCount(chip.label)).toBeLessThanOrEqual(3);
+  });
+
+  it("stays provisional until a recorded live run", () => {
+    for (const chip of chips.chips) expect(chip.provisional, chip.id).toBe(true);
+  });
+
+  it("includes a genuine photo from an earlier event", () => {
+    const recycled = chips.chips.filter((chip) => set.cases.find((c) => c.id === chip.id)?.tags.includes("real_photo"));
+    expect(recycled.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("public copy", () => {
+  const limits = set.cases.flatMap((c) => c.publication_limits.filter((l) => l.kind !== "visual"));
+  const publicTexts: [string, string][] = [
+    ["golden/README.md", readFileSync(`${GOLDEN_DIR}/README.md`, "utf8")],
+    ...loadChips(CHIPS_PATH).chips.map((chip): [string, string] => [`chip ${chip.id}`, `${chip.label}\n${chip.why}`]),
+  ];
+
+  it("never names a do-not-publish account or creator", () => {
+    expect(limits.length).toBeGreaterThan(15);
+    for (const [where, text] of publicTexts) {
+      const lower = text.toLowerCase();
+      for (const l of limits) expect(lower.includes(l.value.toLowerCase()), `${where} names ${l.value}`).toBe(false);
     }
-    expect(new Set(chips.chips.map((c) => c.id)).size).toBe(chips.chips.length);
+  });
+
+  it("never characterises an account", () => {
+    for (const [where, text] of publicTexts) expect(text, where).not.toMatch(/\b(spreaders?|bots?|fabricators?)\b/i);
   });
 });
 

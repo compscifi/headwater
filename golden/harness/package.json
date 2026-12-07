@@ -5,7 +5,7 @@
   "description": "Runs the Headwater trace pipeline over the golden set and records hit rate, time gap, latency and cost.",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "scripts": {
     "dry-run": "tsx src/run.ts --dry-run",
@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@headwater/core": "file:../../core",
     "zod": "^4.6.7"
   },
   "devDependencies": {

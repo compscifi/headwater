@@ -54,3 +54,23 @@ export function htmlToText(html: string): string {
 export function containsQuote(pageText: string, quote: string): boolean {
   return normalizeForQuote(pageText).includes(normalizeForQuote(quote));
 }
+
+/**
+ * The part of a cited URL that a fact-check page must contain for the citation to count:
+ * an X status ID, a Reddit post ID, a Wayback timestamp, a Facebook fbid, or else the
+ * longest path segment (archive.is code, Getty ID, NASA slug).
+ */
+export function citationId(url: string): string {
+  const u = new URL(url);
+  const host = u.hostname.replace(/^www\./, "");
+  const path = u.pathname;
+  const pick = (re: RegExp): string | undefined => re.exec(path)?.[1];
+  const id =
+    (["x.com", "twitter.com"].includes(host) ? pick(/\/status\/(\d+)/) : undefined) ??
+    (host.endsWith("reddit.com") ? pick(/\/(?:comments|gallery)\/([a-z0-9]+)/i) : undefined) ??
+    (host === "web.archive.org" ? pick(/^\/web\/(\d{14})/) : undefined) ??
+    u.searchParams.get("fbid") ??
+    path.split("/").reduce((a, b) => (b.length > a.length ? b : a), "");
+  if (!id) throw new Error(`no citation id in ${url}`);
+  return id;
+}
