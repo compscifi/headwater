@@ -176,8 +176,8 @@ function combine(forward: Direction, reverse: Direction, phash: number, dhash: n
           verified: false,
           reason:
             `not confirmed as a copy: pHash ${phash}/64, dHash ${dhash}/64; ${keypointSummary(forward.kp)}; ` +
-            `the matched region spans ${pct(spreadA)} and ${pct(spreadB)} of the two photos, need ${pct(min)} of one ` +
-            "(a crop pasted into another photo looks like this)",
+            `the matching area covers too little of the photo: ${pct(spreadA)} and ${pct(spreadB)} of the two photos, need ${pct(min)} of one. ` +
+            "This happens when a crop is pasted into another photo, or when the photo's detail fills only part of its frame",
         };
       }
     }

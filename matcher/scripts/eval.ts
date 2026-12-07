@@ -61,7 +61,7 @@ function printMargins(results: PairResult[]): void {
     return Math.max(f.photoSpreadViral, f.photoSpreadCandidate, b.photoSpreadViral, b.photoSpreadCandidate);
   };
   if (orbPos.length) console.log(`  min photo-region spread over keypoint-decided positives: ${Math.min(...orbPos.map(photoSpread)).toFixed(3)}`);
-  const negSpread = neg.filter((r) => r.details.reason.includes("matched region spans"));
+  const negSpread = neg.filter((r) => r.details.reason.includes("the matching area covers too little of the photo"));
   if (negSpread.length) console.log(`  max photo-region spread over negatives stopped only by it: ${Math.max(...negSpread.map(photoSpread)).toFixed(3)} (${negSpread.length} pairs)`);
   const negAligned = neg.filter((r) => r.details.keypoints.photometric.cellsCompared > 0 && r.details.keypoints_reverse.photometric.cellsCompared > 0);
   if (negAligned.length) {

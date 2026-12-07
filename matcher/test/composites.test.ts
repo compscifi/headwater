@@ -17,9 +17,12 @@ describe("composites, stickers and meme text", () => {
   });
 
   it("says why when only the pasted crop matches", () => {
-    const spread = results.filter((r) => r.expected === false && /matched region spans/.test(r.details.reason));
+    const spread = results.filter((r) => r.expected === false && /the matching area covers too little of the photo/.test(r.details.reason));
     expect(spread.length).toBeGreaterThan(0);
-    for (const r of spread) expect(r.details.reason).toMatch(/of the two photos, need 45% of one/);
+    for (const r of spread) {
+      expect(r.details.reason).toMatch(/of the two photos, need 45% of one\./);
+      expect(r.details.reason).toMatch(/when a crop is pasted into another photo, or when the photo's detail fills only part of its frame$/);
+    }
   });
 
   it("verifies stickers, meme text and a whole photo inset into another", () => {
