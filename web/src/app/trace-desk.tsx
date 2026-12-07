@@ -131,21 +131,22 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
               aria-describedby={shownError ? `${hintId} ${errorId}` : hintId}
             />
           )}
-          <button type="submit" className={styles.primary} disabled={running}>
+          <button type="submit" className={styles.primary} data-sample={mode === "sample" || undefined} disabled={running}>
             {running ? "Tracing…" : "Trace"}
           </button>
         </div>
         <p id={hintId} className={styles.hint}>
-          {mode === "live" ? "An X or Reddit post, or an image link. " : "This deployment replays sample subnet data, so pasting needs live keys. Pick an example below. "}
-          {mode === "live" ? "Or " : "You can still try "}
-          <button
-            type="button"
-            className={`${styles.textButton} ${styles.inline}`}
-            onClick={() => fileRef.current?.click()}
-          >
-            {mode === "live" ? "choose an image" : "a link or an image"}
-          </button>
-          {mode === "live" ? " or drop one here, up to 4\u00a0MB." : "."}
+          {mode === "live" ? (
+            <>
+              An X or Reddit post, or an image link. Or{" "}
+              <button type="button" className={`${styles.textButton} ${styles.inline}`} onClick={() => fileRef.current?.click()}>
+                choose an image
+              </button>{" "}
+              or drop one here, up to 4&nbsp;MB.
+            </>
+          ) : (
+            "This deployment replays sample subnet data. Pick one of the first two examples."
+          )}
         </p>
         <input
           ref={fileRef}
@@ -173,6 +174,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
               <button
                 type="button"
                 className={styles.chip}
+                data-runnable={(mode === "sample" && chip.runnable) || undefined}
                 disabled={!chip.runnable || running}
                 title={chip.runnable ? chip.note : "Needs live subnet keys"}
                 onClick={() => {

@@ -2,7 +2,7 @@
 
 import type { Receipt as ReceiptData } from "@headwater/core";
 
-import { buildList, formatWhen, headline, type ListRow } from "@/lib/receipt-list";
+import { buildModel, formatWhen, timingLine, type Headline as HeadlineData, type ListRow, type SearchLine } from "@/lib/receipt-list";
 import { foldEvents, type ReceiptView, type RowView } from "@/lib/receipt-view";
 
 import styles from "./receipt.module.css";
@@ -54,12 +54,25 @@ function Tag({ children }: { children: React.ReactNode }) {
   return <span className={styles.tag}>{children}</span>;
 }
 
+/** One link to a stored raw response. Every subnet call on the receipt is opened through one of these. */
+function CallLink({ receipt, raws, callId, label, detail }: { receipt: ReceiptData; raws: Record<string, unknown>; callId: string; label: string; detail?: string }) {
+  const call = receipt.calls.find((c) => c.call_id === callId);
+  if (!call?.raw_response_url) return null;
+  return (
+    <p className={styles.rawLink}>
+      <RawLink url={call.raw_response_url} doc={raws[call.call_id]}>
+        {label}
+      </RawLink>{" "}
+      <Tag>{detail ?? call.endpoint}</Tag>
+    </p>
+  );
+}
+
 function ListItem({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData; raws: Record<string, unknown> }) {
-  const call = row.callId ? receipt.calls.find((c) => c.call_id === row.callId) : undefined;
-  const sample = call?.mode === "fixture";
+  const sample = row.callIds.some((id) => receipt.calls.find((c) => c.call_id === id)?.mode === "fixture");
   const quiet = row.state !== "result";
   return (
-    <li className={styles.item} data-headwater={row.isHeadwater || undefined}>
+    <li id={`row-${row.key}`} className={styles.item} data-headwater={row.isHeadwater || undefined} data-rejected={row.rejected || undefined}>
       <p className={styles.rowLabel}>
         {row.title}
         {row.platform ? <Tag>{row.platform}</Tag> : null}
@@ -71,7 +84,7 @@ function ListItem({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData; 
         <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p>
       ) : null}
       {row.match ? (
-        <p className={styles.match} data-confirmed={row.match.confirmed || undefined}>
+        <p className={styles.match}>
           <span className={styles.matchTag}>Image match, run locally</span> {row.match.text}
         </p>
       ) : null}
@@ -81,20 +94,20 @@ function ListItem({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData; 
         </p>
       ))}
       {quiet && row.reason ? <p className={styles.reason}>{row.reason}</p> : null}
-      {call?.raw_response_url ? (
-        <p className={styles.rawLink}>
-          <RawLink url={call.raw_response_url} doc={raws[call.call_id]}>
-            Open raw response
-          </RawLink>{" "}
-          <Tag>{call.endpoint}</Tag>
-        </p>
-      ) : null}
+      {row.callIds.map((id, i) => (
+        <CallLink
+          key={id}
+          receipt={receipt}
+          raws={raws}
+          callId={id}
+          label={row.callIds.length > 1 ? `Open raw response ${i + 1} of ${row.callIds.length}` : "Open raw response"}
+        />
+      ))}
     </li>
   );
 }
 
-function Headline({ receipt, raws }: { receipt: ReceiptData; raws: Record<string, unknown> }) {
-  const h = headline(receipt);
+function Headline({ h }: { h: HeadlineData }) {
   if (!h.found) {
     return (
       <div className={styles.headline}>
@@ -104,7 +117,6 @@ function Headline({ receipt, raws }: { receipt: ReceiptData; raws: Record<string
       </div>
     );
   }
-  const call = h.callId ? receipt.calls.find((c) => c.call_id === h.callId) : undefined;
   return (
     <div className={styles.headline}>
       <p className={styles.kicker}>Earliest copy found</p>
@@ -112,25 +124,37 @@ function Headline({ receipt, raws }: { receipt: ReceiptData; raws: Record<string
         {h.who ? `${h.who} on ${h.platform ?? "the web"}` : (h.platform ?? "An earlier post")}, {h.when}
       </p>
       {h.gap ? <p>{h.gap} before the post you traced.</p> : null}
-      {h.said ? <p className={styles.said}>{h.said}</p> : null}
-      {h.match ? (
-        <p className={styles.match} data-confirmed>
-          <span className={styles.matchTag}>Image match, run locally</span> {h.match}
-        </p>
-      ) : null}
-      {call?.raw_response_url ? (
-        <p className={styles.rawLink}>
-          <RawLink url={call.raw_response_url} doc={raws[call.call_id]}>
-            Open raw response
-          </RawLink>{" "}
-          {h.source ? <Tag>{h.source}</Tag> : null}
+      {h.copyId ? (
+        <p className={styles.meta}>
+          <a href={`#row-${h.copyId}`}>What it said and how it was matched</a>
         </p>
       ) : null}
     </div>
   );
 }
 
-function Searched({ receipt }: { receipt: ReceiptData }) {
+function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; receipt: ReceiptData; raws: Record<string, unknown> }) {
+  if (searches.length === 0) return null;
+  const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
+  const summary = `${searches.length} search${searches.length === 1 ? "" : "es"}, ${withHits} returned anything`;
+  return (
+    <details className={styles.searches} open={receipt.headwater.state !== "result"}>
+      <summary>{summary}. Show each one.</summary>
+      <ol className={styles.searchList}>
+        {searches.map((line) => (
+          <li key={line.callId}>
+            <p className={styles.meta}>
+              {line.platform} · {line.source} · {line.dates} · “{line.query}” · {line.outcome}
+            </p>
+            <CallLink receipt={receipt} raws={raws} callId={line.callId} label="Open raw response" detail={line.endpoint} />
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function Searched({ receipt, searches, raws }: { receipt: ReceiptData; searches: SearchLine[]; raws: Record<string, unknown> }) {
   const s = receipt.searched;
   const c = s.candidates;
   const sources = [...new Set(s.sources.filter((x) => x.calls > 0).map((x) => `${x.platform === "web" ? "the web" : x.platform === "x" ? "X" : "Reddit"} via ${x.subnet === "desearch" ? "Desearch (SN22)" : "Data Universe (SN13)"}`))];
@@ -142,6 +166,7 @@ function Searched({ receipt }: { receipt: ReceiptData }) {
           {sources.length > 0 ? `${sources.join(", ")}. ` : ""}
           Windows back from the post: {s.windows.map((w) => w.label).join(", ") || "none"}.
           {s.queries.length > 0 ? ` Queries: ${s.queries.slice(0, 4).join("; ")}.` : ""}
+          <SearchList searches={searches} receipt={receipt} raws={raws} />
         </dd>
       </div>
       <div>
@@ -160,20 +185,21 @@ function Searched({ receipt }: { receipt: ReceiptData }) {
 }
 
 function FinishedReceipt({ receipt, raws }: { receipt: ReceiptData; raws: Record<string, unknown> }) {
-  const list = buildList(receipt);
+  const model = buildModel(receipt, raws);
+  const timing = timingLine(receipt);
   return (
     <>
       <SampleBanner receipt={receipt} />
-      <Headline receipt={receipt} raws={raws} />
+      <Headline h={model.headline} />
       <div>
         <h3 className={styles.sub}>The trace</h3>
         <ol className={styles.rows}>
-          {list.map((row) => (
+          {model.list.map((row) => (
             <ListItem key={row.key} row={row} receipt={receipt} raws={raws} />
           ))}
         </ol>
       </div>
-      <Searched receipt={receipt} />
+      <Searched receipt={receipt} searches={model.searches} raws={raws} />
       {receipt.notes.length > 0 ? (
         <ul className={styles.notes}>
           {receipt.notes.map((note) => (
@@ -182,21 +208,21 @@ function FinishedReceipt({ receipt, raws }: { receipt: ReceiptData; raws: Record
         </ul>
       ) : null}
       <p className={styles.fine}>
-        Receipt {receipt.receipt_id}, {formatWhen(receipt.created_at)}. Finished in {(receipt.timings.total_ms / 1000).toFixed(1)} s.
+        Receipt {receipt.receipt_id}, {formatWhen(receipt.created_at)}.{timing ? ` ${timing}` : ""}
       </p>
       <p className={styles.fine}>A receipt says where a post came from, not whether it is true. Image matches are confirmed by local code, not by a model.</p>
     </>
   );
 }
 
-function Progress({ rows }: { rows: RowView[] }) {
+function Progress({ rows, sample }: { rows: RowView[]; sample: boolean }) {
   return (
     <ol className={styles.rows}>
       {rows.map((row) => (
         <li key={row.rowId} className={styles.item}>
           <p className={styles.rowLabel}>
             {row.label}
-            {row.subnet ? <Tag>{row.subnet.netuid !== null ? `SN${row.subnet.netuid} ` : ""}{row.subnet.name}</Tag> : null}
+            {sample ? <Tag>sample data</Tag> : row.subnet ? <Tag>{row.subnet.netuid !== null ? `SN${row.subnet.netuid} ` : ""}{row.subnet.name}</Tag> : null}
           </p>
           <p className={styles.meta}>{row.summary ?? "Waiting…"}</p>
         </li>
@@ -251,8 +277,8 @@ export function Receipt({ state }: { state: TraceState }) {
               <p>{IDLE.intro}</p>
             </>
           ) : null}
-          {phase === "running" ? <p className={styles.lead}>Tracing…</p> : null}
-          {phase === "running" && view.rows.length > 0 ? <Progress rows={view.rows} /> : null}
+          {phase === "running" ? <p className={styles.lead}>{view.source === "sample" ? "Replaying sample subnet data…" : "Tracing…"}</p> : null}
+          {phase === "running" && view.rows.length > 0 ? <Progress rows={view.rows} sample={view.source === "sample"} /> : null}
           {outcome.kind === "unavailable" ? (
             <>
               <p className={styles.lead}>Nothing was traced.</p>

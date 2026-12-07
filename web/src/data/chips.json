@@ -9,7 +9,7 @@
   {
     "id": "demo-fresh",
     "label": "A fresh photo, nothing upstream",
-    "note": "A new photo with no earlier copy. Shows the honest negative.",
+    "note": "A photo posted as new, on sample data. Shows the honest negative: what was searched, and nothing earlier.",
     "source": "sample",
     "scenario": "demo-fresh"
   },

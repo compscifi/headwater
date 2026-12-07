@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatGap, formatWhen, matchLine } from "./receipt-list";
+import { buildList, buildSearches, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
 
 describe("formatWhen", () => {
   it("prints UTC the same everywhere", () => {
@@ -29,5 +29,100 @@ describe("matchLine", () => {
     expect(matchLine({ ...base, method: "orb_ransac" })).toMatchObject({ confirmed: true, text: expect.stringContaining("800 RANSAC inliers") });
     expect(matchLine({ ...base, method: "none", verified: false, inliers: 4 })).toMatchObject({ confirmed: false, text: expect.stringMatching(/^Not the same image/) });
     expect(matchLine({ ...base, method: "not_compared", verified: false, reason: "Not compared: timeout" })).toEqual({ confirmed: false, text: "Not compared: timeout" });
+  });
+});
+
+describe("the receipt list", () => {
+  const base = { phash_distance: 4, dhash_distance: 5, inliers: 800, inlier_ratio: 0.81, verified: true, reason: "r" };
+  const copy = (id: string, match: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    platform: "x", subnet: "desearch", netuid: 22, call_id: `c_${id}`, raw_response_url: `/api/raw/r/c_${id}`, related_call_ids: [], state: "result", reason: null,
+    copy_id: id, url: null, author: id, posted_at: "2026-01-01T00:00:00.000Z", caption: "cap", media_url: null, match, ...extra,
+  });
+  const row = (subnet: string) => ({ platform: null, subnet, netuid: null, call_id: null, raw_response_url: null, related_call_ids: [] as string[], state: "not_applicable", reason: "No call was made" });
+  const receipt = (copies: unknown[], headwaterId: string | null) =>
+    ({
+      viral_post: { ...row("local"), author: null, posted_at: null, caption: null, url: null, media_url: null },
+      describe: { ...row("chutes"), scene: null, ocr_text: null, queries: [] },
+      copies,
+      headwater: { ...row("local"), copy_id: headwaterId },
+      drift: { ...row("chutes"), label: null, quotes: [], model: null },
+      amplifiers: { ...row("desearch"), accounts: [] },
+      calls: [],
+      searched: { windows: [], sources: [], queries: [], not_covered: [], candidates: {} },
+    }) as unknown as Parameters<typeof buildList>[0];
+
+  it("never titles a rejected or uncompared candidate an earlier copy, and lists it after the confirmed ones", () => {
+    const list = buildList(
+      receipt(
+        [
+          copy("lighthouse", { ...base, method: "none", verified: false, inliers: 4 }),
+          copy("scan", { ...base, method: "orb_ransac" }),
+          copy("slow", { ...base, method: "not_compared", verified: false }, { state: "not_checked", reason: "Timed out" }),
+          copy("origin", { ...base, method: "perceptual_hash" }),
+        ],
+        "origin",
+      ),
+    );
+    const copies = list.filter((r) => ["lighthouse", "scan", "slow", "origin"].includes(r.key));
+    expect(copies.map((r) => r.key)).toEqual(["scan", "origin", "lighthouse", "slow"]);
+    expect(copies.map((r) => r.title)).toEqual(["Earlier copy", "Earliest confirmed copy", "Earlier post, not the same image", "Earlier post, not compared"]);
+    expect(copies.filter((r) => r.rejected).every((r) => !r.title.startsWith("Earlier copy"))).toBe(true);
+    expect(list.find((r) => r.key === "slow")?.reason).toBe("Timed out.");
+  });
+
+  it("links every call behind a row, and tags a subnet only on a row that made a call", () => {
+    const list = buildList(receipt([copy("a", { ...base, method: "orb_ransac" }, { related_call_ids: ["c_b", "c_a"] })], "a"));
+    expect(list.find((r) => r.key === "a")?.callIds).toEqual(["c_a", "c_b"]);
+    expect(list.find((r) => r.key === "drift")).toMatchObject({ source: null, callIds: [] });
+  });
+
+  it("shows only quotes that were found word for word", () => {
+    const r = receipt([], null);
+    r.drift = { ...r.drift, state: "result", label: "context_added", call_id: "c9", quotes: [{ side: "viral", text: "said this", verified: true }, { side: "viral", text: "invented", verified: false }] } as typeof r.drift;
+    const details = buildList(r).find((x) => x.key === "drift")?.details ?? [];
+    expect(details).toHaveLength(1);
+    expect(details[0]).toContain("said this");
+    expect(details.join(" ")).not.toContain("invented");
+  });
+});
+
+describe("headline", () => {
+  it("says the searched dates once", () => {
+    const r = {
+      headwater: { state: "none_found", reason: "No earlier copy found in the searched window (2025-12-07 to 2026-12-07)." },
+      searched: { windows: [{ label: "1d", start: "2026-12-06T07:00:00Z", end: "2026-12-07T07:00:00Z" }, { label: "365d", start: "2025-12-07T07:00:00Z", end: "2026-06-10T07:00:00Z" }] },
+    } as unknown as Parameters<typeof headline>[0];
+    expect(headline(r)).toEqual({ found: false, text: "No earlier copy found between 7 Dec 2025 and 7 Dec 2026.", reason: null });
+  });
+});
+
+describe("timingLine", () => {
+  const r = (fixture: boolean, verifyMs: number, compared: number) =>
+    ({ fixture, timings: { total_ms: 1500, steps: [{ step: "verify", duration_ms: verifyMs }] }, searched: { candidates: { compared } } }) as unknown as Parameters<typeof timingLine>[0];
+  it("never presents replay time as speed", () => {
+    expect(timingLine(r(false, 100, 2))).toBe("Finished in 1.5 s.");
+    expect(timingLine(r(true, 1234, 3))).toMatch(/^Image matching took 1\.2 s on this server\..*replayed/);
+    expect(timingLine(r(true, 0, 0))).toBeNull();
+  });
+});
+
+describe("searches", () => {
+  const call = (id: string, request: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ call_id: id, subnet: "desearch", endpoint: "GET /twitter", outcome: "ok", request, ...extra });
+  it("lists each search with its dates, query and result count, and skips lookups", () => {
+    const r = {
+      calls: [
+        call("c1", { url: "https://api.desearch.ai/twitter/urls?urls=x", body: null }),
+        call("c2", { url: "https://api.desearch.ai/twitter?query=eiffel+tower&start_date=2026-11-19T14%3A05%3A00Z&end_date=2026-11-20T14%3A05%3A00Z", body: null }),
+        call("c3", { url: "https://x", body: { source: "Reddit", keywords: ["r/all", "eiffel"], start_date: "2026-05-24T14:05:00Z", end_date: "2026-10-21T14:04:59Z" } }, { subnet: "data_universe", endpoint: "POST OnDemandData" }),
+        call("c4", { url: "https://api.desearch.ai/web?query=eiffel", body: null }, { endpoint: "GET /web", outcome: "timeout" }),
+        call("c5", { url: "https://llm.chutes.ai/v1/chat/completions", body: {} }, { subnet: "chutes" }),
+      ],
+    } as unknown as Parameters<typeof buildSearches>[0];
+    const raws = { c2: { response: { body: [{}, {}] } }, c3: { response: { body: { data: [] } } } };
+    const lines = buildSearches(r, raws);
+    expect(lines.map((l) => l.callId)).toEqual(["c2", "c3", "c4"]);
+    expect(lines[0]).toMatchObject({ platform: "X", query: "eiffel tower", dates: "19 Nov 2026 to 20 Nov 2026", outcome: "2 posts" });
+    expect(lines[1]).toMatchObject({ platform: "Reddit", query: "eiffel", outcome: "0 posts" });
+    expect(lines[2]).toMatchObject({ platform: "Web", dates: "any date", outcome: "failed (timeout)" });
   });
 });

@@ -4,6 +4,9 @@ import type { Receipt } from "@headwater/core";
 
 import type { TraceEvent } from "@/lib/trace-events";
 
+import { buildModel, reachableCallIds } from "@/lib/receipt-list";
+import { foldEvents } from "@/lib/receipt-view";
+
 import { sharedMatcherPool } from "./matcher";
 import { planTrace } from "./plan";
 import { RawCache } from "./raw-cache";
@@ -49,6 +52,21 @@ describe("the demo trace runs the real pipeline and the real matcher on sample s
       expect(cache.get(r.receipt_id, row.call_id!)).not.toBeNull();
     }
     expect(JSON.stringify([...streamed.values()])).toMatch(/hand-written/);
+
+    // The three re-uploads are three different files, so the matcher returns three different results.
+    const scores = r.copies.filter((c) => c.match.method === "orb_ransac").map((c) => c.match.inliers);
+    expect(scores.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(scores).size).toBe(scores.length);
+  }, 60_000);
+
+  it.each(["demo-eiffel", "demo-fresh"])("%s: every recorded call can be opened from the rendered receipt", async (chip) => {
+    const { events, receipt } = await collect(chip);
+    const recorded = events.flatMap((e) => (e.type === "call_recorded" ? [e.callId] : []));
+    expect(recorded.length).toBeGreaterThan(0);
+    const view = foldEvents(events);
+    const reachable = reachableCallIds(buildModel(receipt!, view.raws));
+    expect(recorded.filter((id) => !reachable.has(id))).toEqual([]);
+    expect(receipt!.calls.map((c) => c.call_id).filter((id) => !reachable.has(id))).toEqual([]);
   }, 60_000);
 
   it("demo-fresh: nothing upstream, and the receipt says what was searched", async () => {
