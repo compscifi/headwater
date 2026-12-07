@@ -421,3 +421,65 @@ export function timingLine(receipt: Receipt): string | null {
   if (!verify || receipt.searched.candidates.compared === 0 || verify.duration_ms <= 0) return null;
   return `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s on this server. The subnet answers were replayed, so no total time is shown.`;
 }
+
+/** The receipt drawn as a line: the earliest confirmed copy at the top, later confirmed copies below it, the traced post at the bottom. */
+export type Upstream = {
+  headwater: ListRow | null;
+  /** Confirmed copies other than the earliest, oldest first. */
+  between: ListRow[];
+  traced: ListRow;
+  /** Candidates the matcher rejected or never compared: shown off the line. */
+  setAside: ListRow[];
+  describe: ListRow;
+  drift: ListRow;
+  amplifiers: ListRow;
+};
+
+export function upstream(receipt: Receipt, list: readonly ListRow[]): Upstream {
+  const byKey = (key: string) => list.find((r) => r.key === key)!;
+  const postedAt = new Map(receipt.copies.map((c) => [c.copy_id, Date.parse(c.posted_at ?? "")]));
+  const time = (row: ListRow) => postedAt.get(row.key) ?? Number.NaN;
+  const copyKeys = new Set(receipt.copies.map((c) => c.copy_id));
+  const copies = list.filter((r) => copyKeys.has(r.key));
+  const confirmed = copies.filter((r) => !r.rejected);
+  return {
+    headwater: confirmed.find((r) => r.isHeadwater) ?? null,
+    between: confirmed
+      .filter((r) => !r.isHeadwater)
+      .sort((a, b) => (Number.isNaN(time(a)) ? 1 : Number.isNaN(time(b)) ? -1 : time(a) - time(b))),
+    traced: byKey("viral_post"),
+    setAside: copies.filter((r) => r.rejected),
+    describe: byKey("describe"),
+    drift: byKey("drift"),
+    amplifiers: byKey("amplifiers"),
+  };
+}
+
+/** "Then" and "now" for the answer: the drift quotes that were found word for word, else the two full captions. */
+export function thenAndNow(receipt: Receipt): { then: string | null; now: string | null; quoted: boolean } {
+  const quote = (side: "headwater" | "viral") => receipt.drift.quotes.find((q) => q.side === side && q.verified)?.text ?? null;
+  const thenQuote = quote("headwater");
+  const nowQuote = quote("viral");
+  if (thenQuote && nowQuote) return { then: thenQuote, now: nowQuote, quoted: true };
+  const head = receipt.copies.find((c) => c.copy_id === receipt.headwater.copy_id);
+  return { then: head?.caption ?? null, now: receipt.viral_post.caption, quoted: false };
+}
+
+/** One searched window, oldest first: the dates it covered and what the searches in it returned. */
+export type WindowLine = { label: string; from: string | null; to: string | null; searches: number; results: number; failed: number };
+
+export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): WindowLine[] {
+  return [...receipt.searched.windows]
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+    .map((w) => {
+      const inWindow = searches.filter((s) => s.start !== null && Date.parse(s.start) === Date.parse(w.start));
+      return {
+        label: w.label,
+        from: formatDay(w.start),
+        to: formatDay(w.end),
+        searches: inWindow.length,
+        results: inWindow.reduce((n, s) => n + (Number.parseInt(s.outcome, 10) || 0), 0),
+        failed: inWindow.filter((s) => s.outcome.startsWith("failed")).length,
+      };
+    });
+}

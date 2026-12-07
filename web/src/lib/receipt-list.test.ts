@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildList, buildSearches, groupSearches, unsentLines, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
+import { buildList, buildSearches, groupSearches, unsentLines, formatGap, formatWhen, headline, matchLine, thenAndNow, timingLine, upstream, windowLines } from "./receipt-list";
 
 describe("formatWhen", () => {
   it("prints UTC the same everywhere", () => {
@@ -166,6 +166,71 @@ describe("searches", () => {
     expect(unsentLines(r)).toEqual([
       "1 query was not sent, to stay inside the per-window search budget.",
       "2 queries were not sent, because the search step ran out of time.",
+    ]);
+  });
+});
+
+describe("the upstream line", () => {
+  const match = { phash_distance: 2, dhash_distance: 2, inliers: 0, inlier_ratio: null, verified: true, reason: "r", method: "perceptual_hash" };
+  const copy = (id: string, at: string, extra: Record<string, unknown> = {}) => ({
+    platform: "x", subnet: "desearch", netuid: 22, call_id: `c_${id}`, raw_response_url: `/api/raw/r/c_${id}`, related_call_ids: [], state: "result", reason: null,
+    copy_id: id, url: null, author: id, posted_at: at, caption: `caption ${id}`, media_url: null, match, ...extra,
+  });
+  const row = (subnet: string) => ({ platform: null, subnet, netuid: null, call_id: null, raw_response_url: null, related_call_ids: [] as string[], state: "not_applicable", reason: null });
+  const receipt = {
+    viral_post: { ...row("desearch"), author: "viral", posted_at: "2026-11-20T00:00:00Z", caption: "full viral caption", url: null, media_url: null },
+    describe: { ...row("chutes"), scene: null, ocr_text: null, queries: [] },
+    copies: [
+      copy("late", "2026-10-01T00:00:00Z"),
+      copy("rejected", "2026-09-01T00:00:00Z", { match: { ...match, method: "none", verified: false } }),
+      copy("origin", "2026-02-01T00:00:00Z"),
+      copy("middle", "2026-08-01T00:00:00Z"),
+    ],
+    headwater: { ...row("local"), state: "result", copy_id: "origin" },
+    drift: { ...row("chutes"), label: null, quotes: [] as { side: string; text: string; verified: boolean }[], model: null },
+    amplifiers: { ...row("desearch"), accounts: [] },
+    calls: [],
+    searched: { windows: [], sources: [], queries: [], queries_sent: [], queries_unsent: [], not_covered: [], candidates: {} },
+  } as unknown as Parameters<typeof buildList>[0];
+
+  it("puts the earliest copy on top, the rest oldest first, the traced post at the bottom and the rejected off the line", () => {
+    const line = upstream(receipt, buildList(receipt));
+    expect(line.headwater?.key).toBe("origin");
+    expect(line.between.map((r) => r.key)).toEqual(["middle", "late"]);
+    expect(line.traced.key).toBe("viral_post");
+    expect(line.setAside.map((r) => r.key)).toEqual(["rejected"]);
+  });
+
+  it("leaves no row behind: every row of the list is on the line, set aside, or a section", () => {
+    const list = buildList(receipt);
+    const line = upstream(receipt, list);
+    const shown = [line.headwater, ...line.between, line.traced, ...line.setAside, line.describe, line.drift, line.amplifiers].filter(Boolean).map((r) => r!.key);
+    expect(new Set(shown)).toEqual(new Set(list.map((r) => r.key)));
+  });
+
+  it("answers then and now with verified quotes, else with the two captions", () => {
+    expect(thenAndNow(receipt)).toEqual({ then: "caption origin", now: "full viral caption", quoted: false });
+    const quoted = {
+      ...receipt,
+      drift: { ...receipt.drift, quotes: [{ side: "headwater", text: "not from this week", verified: true }, { side: "viral", text: "made up", verified: false }, { side: "viral", text: "tonight", verified: true }] },
+    } as typeof receipt;
+    expect(thenAndNow(quoted)).toEqual({ then: "not from this week", now: "tonight", quoted: true });
+  });
+
+  it("lists the searched windows oldest first with what came back in each", () => {
+    const r = {
+      searched: {
+        windows: [
+          { label: "1d", start: "2026-12-06T00:00:00Z", end: "2026-12-07T00:00:00Z" },
+          { label: "365d", start: "2025-12-07T00:00:00Z", end: "2026-06-10T00:00:00Z" },
+        ],
+      },
+    } as unknown as Parameters<typeof windowLines>[0];
+    const s = (start: string, outcome: string) => ({ callId: start + outcome, platform: "X", source: "SN22 Desearch", endpoint: "GET /twitter", dates: "", query: "q", outcome, start, end: null });
+    const lines = windowLines(r, [s("2026-12-06T00:00:00Z", "0 posts"), s("2026-12-06T00:00:00Z", "failed (timeout)"), s("2025-12-07T00:00:00Z", "3 posts"), s("2026-01-01T00:00:00Z", "9 posts")]);
+    expect(lines).toEqual([
+      { label: "365d", from: "7 Dec 2025", to: "10 Jun 2026", searches: 1, results: 3, failed: 0 },
+      { label: "1d", from: "6 Dec 2026", to: "7 Dec 2026", searches: 2, results: 0, failed: 1 },
     ]);
   });
 });
