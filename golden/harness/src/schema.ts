@@ -75,6 +75,19 @@ export const Quote = z.object({
   establishes: z.string().min(1),
 });
 
+/**
+ * Something in a case that must never appear as static copy on a public page,
+ * chip, reel, screenshot or OG image. A live receipt may still show a handle a
+ * subnet returned; pre-written copy may not.
+ */
+export const PublicationLimit = z.object({
+  kind: z.enum(["private_handle", "private_creator", "visual"]),
+  value: z.string().min(1),
+  keep_private: z.literal(true),
+  reason: z.string().min(1),
+});
+export type PublicationLimit = z.infer<typeof PublicationLimit>;
+
 export const TraceInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("post_url"), url: HttpsUrl }),
   z.object({ kind: z.literal("image_url"), url: HttpsUrl }),
@@ -97,7 +110,9 @@ export type Category = z.infer<typeof Category>;
  * - exact: the fact check dates the earliest covered copy.
  * - upper_bound: the true earliest covered copy is on or before this date.
  * - event_date: the photo was taken or the event happened then; first upload came later.
- * - nothing_earlier: the correct receipt finds no copy older than the input.
+ * - nothing_earlier: the correct receipt finds no copy older than the input. When the
+ *   known origin is on a platform Headwater does not search, `target_date` is that
+ *   origin, and a verified covered copy between it and the input scores `review`.
  * - origin_unknown: fact checks do not establish an origin; recorded, never scored.
  * `input_date` is when the trace input itself was posted.
  */
@@ -110,6 +125,11 @@ export const Scoring = z.object({
   kind: ScoringKind,
   input_date: FullIsoDate,
   note: z.string().min(1),
+  /**
+   * Copies older than the known earliest that a human has checked and accepted.
+   * Until a URL is listed here, finding it scores `review`, not `hit`.
+   */
+  confirmed_older_copies: z.array(HttpsUrl),
 });
 export type Scoring = z.infer<typeof Scoring>;
 
@@ -136,6 +156,7 @@ export const GoldenCase = z.object({
   difficulty_notes: z.string().min(1),
   verified_by: z.array(Quote),
   unverified_fields: z.array(z.string()),
+  publication_limits: z.array(PublicationLimit),
 });
 export type GoldenCase = z.infer<typeof GoldenCase>;
 
@@ -172,17 +193,22 @@ export const GoldenSet = z
   });
 export type GoldenSet = z.infer<typeof GoldenSet>;
 
+export const Chip = z.object({
+  id: z.string().min(1),
+  label: z.string().refine((l) => wordCount(l) <= 3, { message: "label must be at most 3 words" }),
+  why: z.string().min(1),
+  /** The case's `trace_input.url`: what the web app traces when the chip is picked. */
+  link: HttpsUrl,
+  /** Where a judge can read why this example is known: the case's first fact check, or the Commons page for a negative proxy. */
+  source: z.object({ outlet: z.string().min(1), url: HttpsUrl }),
+  /** True until the chip's case hit (or passed) in a recorded live golden run. */
+  provisional: z.boolean(),
+});
+export type Chip = z.infer<typeof Chip>;
+
 export const Chips = z.object({
-  version: z.literal(1),
-  chips: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        label: z.string().refine((l) => wordCount(l) <= 3, { message: "label must be at most 3 words" }),
-        why: z.string().min(1),
-      }),
-    )
-    .min(4)
-    .max(6),
+  version: z.literal(2),
+  status: z.string().min(1),
+  chips: z.array(Chip).min(4).max(6),
 });
 export type Chips = z.infer<typeof Chips>;

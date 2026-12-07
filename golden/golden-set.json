@@ -25,6 +25,14 @@
           "published": "2023-03-27",
           "fetched_at_pt": "2026-12-06T15:46:57-08:00",
           "http_status": 200
+        },
+        {
+          "outlet": "CBS News",
+          "url": "https://www.cbsnews.com/news/pope-francis-puffer-jacket-fake-photos-deepfake-power-peril-of-ai/",
+          "title": "Fake photos of Pope Francis in a puffer jacket go viral, highlighting the power and peril of AI",
+          "published": "2023-03-28",
+          "fetched_at_pt": "2026-12-06T20:20:00-08:00",
+          "http_status": 200
         }
       ],
       "viral_post": {
@@ -57,7 +65,8 @@
         "target_date": "2023-03-24",
         "kind": "exact",
         "input_date": "2023-03-25T15:17:31Z",
-        "note": "Day precision. CBS News says the picture was first published 'Friday' on Reddit; the Friday before Snopes' 25 March viral date is 24 March 2023."
+        "note": "Day precision. CBS News (28 March 2023) says the picture was first published 'Friday' on Reddit; the Friday before Snopes' 25 March viral date is 24 March 2023.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["pope puffer jacket", "pope balenciaga", "pope drip midjourney", "pope white coat"],
       "subnet_depth_note": "March 2023: older than either subnet is likely to reach. Gate 0 measures real depth; expect this to test the honest 'searched window' line rather than a hit.",
@@ -69,19 +78,33 @@
           "url": "https://www.snopes.com/fact-check/not-real-photo-pope-in-puffy-coat/",
           "quote": "It originally appeared on Reddit in the r/midjourney subreddit.",
           "establishes": "Earliest copy: Reddit, r/midjourney."
+        },
+        {
+          "outlet": "CBS News",
+          "url": "https://www.cbsnews.com/news/pope-francis-puffer-jacket-fake-photos-deepfake-power-peril-of-ai/",
+          "quote": "The picture, first published Friday on Reddit along with several others, was in fact a fake.",
+          "establishes": "Earliest copy on Reddit on the Friday before CBS's Tuesday 28 March 2023 story: 24 March 2023."
         }
       ],
       "unverified_fields": [
-        "expected_earliest.date (inferred from CBS 'first published Friday'; the Reddit post timestamp was not fetched)",
+        "expected_earliest.date (inferred from CBS 'first published Friday' in a story dated Tue 28 March 2023; the Reddit post timestamp was not fetched)",
         "expected_earliest.caption_excerpt (Reddit not fetched; only the URL slug is known)",
         "viral_post.caption_excerpt (cited by Full Fact without quoting)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_38",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
       ]
     },
     {
       "id": "trump-arrest-higgins-2023",
       "title": "Trump 'arrest' pictures made in Midjourney",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "midjourney", "x_earliest", "caption_label_lost"],
+      "tags": ["ai_generated", "midjourney", "x_earliest", "caption_label_lost", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -114,9 +137,7 @@
         "type": "image",
         "description": "Photorealistic images of Donald Trump being grabbed and led away by several uniformed New York police officers on a street.",
         "transformations": ["individual frames lifted from a multi-image thread", "screenshots of the reposting tweet shared to Instagram"],
-        "reference_urls": [
-          "https://web.archive.org/web/20230322144836/https://twitter.com/EliotHiggins/status/1637927681734987777"
-        ]
+        "reference_urls": ["https://web.archive.org/web/20230322144836/https://twitter.com/EliotHiggins/status/1637927681734987777"]
       },
       "trace_input": { "kind": "post_url", "url": "https://twitter.com/private_acct_09/status/1638191345234857989" },
       "scoring": {
@@ -124,7 +145,8 @@
         "target_date": "2023-03-20T21:22:45Z",
         "kind": "exact",
         "input_date": "2023-03-21T14:50:27Z",
-        "note": "Both times decoded from the X status IDs (snowflake), which embed the post time."
+        "note": "Both times decoded from the X status IDs (snowflake), which embed the post time.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["trump arrested", "trump getting arrested", "making pictures of trump getting arrested", "trump arrest nypd"],
       "subnet_depth_note": "March 2023: likely older than the subnets reach. Kept because the earliest caption is quotable and states plainly what the image is.",
@@ -138,13 +160,21 @@
           "establishes": "Earliest copy: X, Eliot Higgins, 20 March 2023."
         }
       ],
-      "unverified_fields": ["X posts not fetched (X needs login); captions are as quoted by Lead Stories"]
+      "unverified_fields": ["X posts not fetched (X needs login); captions are as quoted by Lead Stories"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_09",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "hollywood-sign-grok-2025",
       "title": "Hollywood sign 'on fire' during the LA wildfires",
-      "category": "ai_label_lost",
-      "tags": ["ai_generated", "grok", "watermark_cropped", "x_earliest", "breaking_news"],
+      "category": "ai_presented_as_real",
+      "tags": ["ai_generated", "grok", "watermark_on_input", "several_distinct_images", "origin_not_established", "breaking_news"],
       "factcheck_urls": [
         {
           "outlet": "Full Fact",
@@ -186,54 +216,73 @@
         "date": "2025-01-07T22:47:51Z",
         "date_source": "x_snowflake_id",
         "caption_excerpt": "HOLLYWOOD SIGN IS ON FIRE!",
-        "said_it_was": "Presented as real, but the uncropped image carries a Grok watermark in the bottom-right corner."
+        "said_it_was": "Presented as real. Reference only: EBU says one image predated the fire but not which, so this post is not established as an earlier copy of the input image."
       },
       "earliest_on_covered_platforms": null,
       "media": {
         "type": "image",
         "description": "The Hollywood sign on Mount Lee engulfed in flames at night; the uncropped version has a Grok watermark bottom right and, per AAP, an extra letter D in HOLLYWOOD.",
         "transformations": ["watermark cropped out on Threads, Instagram and Facebook copies", "several distinct AI images of the same scene circulated"],
-        "reference_urls": [
-          "https://www.threads.net/@private_acct_04/post/DEmxUQQuXQO",
-          "https://www.instagram.com/p/DEnR-eXS7dD/"
-        ]
+        "reference_urls": ["https://www.threads.net/@private_acct_04/post/DEmxUQQuXQO", "https://www.instagram.com/p/DEnR-eXS7dD/"]
       },
       "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_27/status/1877210618257719784" },
       "scoring": {
         "target_platform": "x",
         "target_date": "2025-01-07T22:47:51Z",
-        "kind": "exact",
+        "kind": "origin_unknown",
         "input_date": "2025-01-09T04:27:42Z",
-        "note": "EBU says one image was shared before the Sunset Fire broke out (about 5:45 pm PT on 8 Jan). The only cited post whose status ID predates that is @private_acct_51; the mapping is ours, not EBU's."
+        "note": "Recorded, not scored. EBU shows three different AI images of the sign and says one was shared before the fire without saying which; nothing ties the @private_acct_51 image to the input. The target date is that post's, for reference only.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["hollywood sign on fire", "hollywood sign burning", "hollywood sign fire grok", "sunset fire hollywood sign"],
       "subnet_depth_note": "January 2025: about two years before Gate 0. Depth unknown until measured.",
       "difficulty": "medium",
-      "difficulty_notes": "Several different AI images of the same subject circulated, so caption search returns many near-misses that local matching must reject. The machine label (watermark) was lost by cropping, which tests crop-tolerant matching.",
+      "difficulty_notes": "Several different AI images of the same subject circulated, so caption search returns many near-misses that local matching must reject. Full Fact says the input itself is the uncropped copy with the Grok watermark, so this case does not test a lost label.",
       "verified_by": [
         {
           "outlet": "EBU Spotlight",
           "url": "https://spotlight.ebu.ch/p/photos-purporting-to-show-iconic",
           "quote": "One image of the Hollywood sign on fire had been shared before the outbreak of the fire.",
-          "establishes": "An image predates the fire; with the status-ID date this points to @private_acct_51."
+          "establishes": "An image of the sign predates the fire; EBU does not say which of the images it means."
         },
         {
           "outlet": "Full Fact",
           "url": "https://fullfact.org/us/hollyood-sign-la-burning-ai-generated/",
           "quote": "An uncropped version, posted on X, includes the watermark for 'Grok' in the right-hand corner",
-          "establishes": "The label existed on X and was cropped away elsewhere."
+          "establishes": "The input (an uncropped X copy) still carries the Grok watermark."
         }
       ],
       "unverified_fields": [
         "expected_earliest.url (inferred: EBU's sentence does not name the account; @private_acct_51 is the cited post whose ID dates before the outbreak)",
+        "image identity between @private_acct_51 and the input is unconfirmed (EBU shows three different AI images)",
         "viral_post.caption_excerpt (not quoted by Full Fact)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_27",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_51",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_04",
+          "keep_private": true,
+          "reason": "private individual's Threads account in reference_urls"
+        }
       ]
     },
     {
       "id": "pentagon-explosion-2023",
       "title": "'Explosion near the Pentagon'",
       "category": "ai_presented_as_real",
-      "tags": ["ai_generated", "x_earliest", "origin_not_established", "market_moving"],
+      "tags": ["ai_generated", "x_earliest", "origin_not_established", "market_moving", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -282,7 +331,8 @@
         "target_date": "2023-05-22T12:42:40Z",
         "kind": "upper_bound",
         "input_date": "2023-05-22T14:09:43Z",
-        "note": "Neither fact check names a first poster. Target is the earlier of the two posts Lead Stories cites (by status ID); the true origin may be earlier."
+        "note": "Neither fact check names a first poster. Target is the earlier of the two posts Lead Stories cites (by status ID); the true origin may be earlier.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["explosion near pentagon", "pentagon explosion", "BREAKING explosion near Pentagon"],
       "subnet_depth_note": "May 2023: likely older than the subnets reach.",
@@ -296,7 +346,24 @@
           "establishes": "A copy by @private_acct_10 on 22 May 2023 (its ID dates it before @private_acct_49)."
         }
       ],
-      "unverified_fields": ["expected_earliest is only the earliest copy the fact checks cite, not an established origin", "captions not quoted in fetched text"]
+      "unverified_fields": [
+        "expected_earliest is only the earliest copy the fact checks cite, not an established origin",
+        "captions not quoted in fetched text"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_49",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_10",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "helene-girl-puppy-2024",
@@ -367,7 +434,8 @@
         "target_date": "2024-10-03",
         "kind": "upper_bound",
         "input_date": "2024-10-03T17:31:01Z",
-        "note": "Snopes calls the Patriots Win post 'one of the earliest', not the first. Day precision."
+        "note": "Snopes calls the Patriots Win post 'one of the earliest', not the first. Day precision.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["girl puppy hurricane helene", "helene little girl boat puppy", "child puppy flood boat"],
       "subnet_depth_note": "October 2024: about two years before Gate 0.",
@@ -381,13 +449,21 @@
           "establishes": "An early copy on patriots.win on 3 October 2024."
         }
       ],
-      "unverified_fields": ["expected_earliest.date (Snopes gives the day popularity began, not the post timestamp)", "captions not quoted in fetched text"]
+      "unverified_fields": ["expected_earliest.date (Snopes gives the day popularity began, not the post timestamp)", "captions not quoted in fetched text"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_41",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "trump-1300-check-2024",
       "title": "Trump's '$1,300 hurricane relief' check",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "reddit_earliest", "parody_label_lost", "fake_tv_chyron"],
+      "tags": ["ai_generated", "reddit_earliest", "parody_label_lost", "fake_tv_chyron", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -428,7 +504,8 @@
         "target_date": "2024-10-13T17:34:07Z",
         "kind": "upper_bound",
         "input_date": "2024-10-14T00:58:27Z",
-        "note": "The Reddit post's time was not fetched. It must predate the earliest cited X copy (@private_acct_23, 2024-10-13T17:34:07Z by status ID), so that is the bound."
+        "note": "The Reddit post's time was not fetched. It must predate the earliest cited X copy (@private_acct_23, 2024-10-13T17:34:07Z by status ID), so that is the bound.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["trump $1300 hurricane relief", "trump donating 1300", "trump check hurricane fox news", "parody trump donating hurricanes"],
       "subnet_depth_note": "October 2024. The Reddit origin makes this a direct test of Data Universe Reddit recall.",
@@ -442,13 +519,33 @@
           "establishes": "Earliest copy: Reddit, r/EnoughTrumpSpam, labelled parody."
         }
       ],
-      "unverified_fields": ["expected_earliest.date (Reddit not fetched)", "viral_post.url mapping to the quoted caption follows Snopes' link placement"]
+      "unverified_fields": ["expected_earliest.date (Reddit not fetched)", "viral_post.url mapping to the quoted caption follows Snopes' link placement"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_34",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_23",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_07",
+          "keep_private": true,
+          "reason": "private individual's Reddit account (u/) named by Snopes"
+        }
+      ]
     },
     {
       "id": "tel-aviv-missiles-ai-2025",
       "title": "'This is not AI. This is Tel Aviv'",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "watermark_cropped", "facebook_origin_not_covered", "breaking_news"],
+      "tags": ["ai_generated", "watermark_cropped", "facebook_origin_not_covered", "breaking_news", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -505,7 +602,8 @@
         "target_date": "2025-06-17T06:57:25Z",
         "kind": "upper_bound",
         "input_date": "2025-06-18T11:21:22Z",
-        "note": "The true origin is on Facebook, which Headwater does not search. Target is the earliest cited X copy; the input is the cropped copy Snopes shows."
+        "note": "The true origin is on Facebook, which Headwater does not search. Target is the earliest cited X copy; the input is the cropped copy Snopes shows.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["tel aviv missiles", "this is not AI this is tel aviv", "missiles raining tel aviv night"],
       "subnet_depth_note": "June 2025: about 18 months before Gate 0.",
@@ -525,7 +623,27 @@
           "establishes": "The AI creator's label was lost by cropping."
         }
       ],
-      "unverified_fields": ["earliest_on_covered_platforms is the earliest X copy the fact checks cite; earlier X or Reddit copies may exist"]
+      "unverified_fields": ["earliest_on_covered_platforms is the earliest X copy the fact checks cite; earlier X or Reddit copies may exist"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_50",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_33",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_creator",
+          "value": "private_acct_29",
+          "keep_private": true,
+          "reason": "private Facebook creator named by Snopes"
+        }
+      ]
     },
     {
       "id": "milton-space-maysak-2024",
@@ -572,7 +690,8 @@
         "target_date": "2015-04-01",
         "kind": "exact",
         "input_date": "2024-10-09T14:18:50Z",
-        "note": "Scored on the third image only. The post also holds a genuine Milton clip, a second Maysak photo and an AI image; Headwater should treat each image separately."
+        "note": "Scored on the third image only. The post also holds a genuine Milton clip, a second Maysak photo and an AI image; Headwater should treat each image separately.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["typhoon maysak iss", "maysak space station", "hurricane milton from space", "milton category 5 space"],
       "subnet_depth_note": "Original is from 2015, far beyond any likely subnet depth on X or Reddit; only web search can plausibly reach it.",
@@ -592,13 +711,21 @@
           "establishes": "Transformations applied to the viral copy."
         }
       ],
-      "unverified_fields": ["NASA page not fetched by us; date as stated by Snopes"]
+      "unverified_fields": ["NASA page not fetched by us; date as stated by Snopes"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_37",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "super-bowl-middle-fingers-2025",
       "title": "Double middle fingers to Trump 'at the Super Bowl'",
       "category": "recycled_old_photo",
-      "tags": ["real_photo", "caption_drift", "reddit_viral"],
+      "tags": ["real_photo", "caption_drift", "reddit_viral", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -639,7 +766,8 @@
         "target_date": "2023-09-09",
         "kind": "event_date",
         "input_date": "2025-02-09T20:14:22Z",
-        "note": "Snopes dates the photo, not its first upload, and could not name the photographer. Any copy dated within the tolerance after 9 Sept 2023 counts."
+        "note": "Snopes dates the photo, not its first upload, and could not name the photographer. Any copy dated within the tolerance after 9 Sept 2023 counts.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["trump iowa state game middle finger", "trump ames football 2023", "man double middle finger trump"],
       "subnet_depth_note": "Original from September 2023; viral copy February 2025. Tests whether X search reaches back 15+ months.",
@@ -653,13 +781,30 @@
           "establishes": "When and where the photo was taken."
         }
       ],
-      "unverified_fields": ["expected_earliest.platform and url (first upload not identified)", "trace_input caption ('THIS TO THE LOUVRE NOW' or 'CACKLING'; Snopes' link placement is ambiguous)"]
+      "unverified_fields": [
+        "expected_earliest.platform and url (first upload not identified)",
+        "trace_input caption ('THIS TO THE LOUVRE NOW' or 'CACKLING'; Snopes' link placement is ambiguous)"
+      ],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_39",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "visual",
+          "value": "media",
+          "keep_private": true,
+          "reason": "obscene gesture; never use the image as a visual"
+        }
+      ]
     },
     {
       "id": "salvador-prison-cecot-2025",
       "title": "2020 Izalco prison photo captioned as CECOT",
       "category": "caption_drift",
-      "tags": ["real_photo", "reddit_intermediate", "press_photo"],
+      "tags": ["real_photo", "reddit_intermediate", "press_photo", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -700,9 +845,15 @@
         "target_date": "2020-04-25",
         "kind": "exact",
         "input_date": "2025-04-17",
-        "note": "Viral date is 'April 2025'; the Snopes publish date bounds it. A 2024 Reddit copy also exists with a different caption."
+        "note": "Viral date is 'April 2025'; the Snopes publish date bounds it. A 2024 Reddit copy also exists with a different caption. Recorded, not scored, while the input is text: the matcher has no image to confirm.",
+        "confirmed_older_copies": []
       },
-      "search_hints": ["izalco prison inmates", "el salvador prison inmates stripped", "a prison in el salvador highest incarceration rate", "cecot prison photo"],
+      "search_hints": [
+        "izalco prison inmates",
+        "el salvador prison inmates stripped",
+        "a prison in el salvador highest incarceration rate",
+        "cecot prison photo"
+      ],
       "subnet_depth_note": "Original April 2020 (web press photo); intermediate Reddit copy 2024; viral April 2025.",
       "difficulty": "hard",
       "difficulty_notes": "Text-only input, because the fact check cites the viral post only as an archive. A real run needs the image; swap in an image URL once one is confirmed public. Caption drift is two-step: 2020 press caption, 2024 Reddit caption, 2025 CECOT claim.",
@@ -720,13 +871,18 @@
           "establishes": "An intermediate Reddit copy from 2024."
         }
       ],
-      "unverified_fields": ["viral_post.platform (archive only)", "expected_earliest.url (press office release not located)", "Reddit 2024 post URL (cited only as archive.li/vbHGa)"]
+      "unverified_fields": [
+        "viral_post.platform (archive only)",
+        "expected_earliest.url (press office release not located)",
+        "Reddit 2024 post URL (cited only as archive.li/vbHGa)"
+      ],
+      "publication_limits": []
     },
     {
       "id": "atomic-shadow-nagasaki-2025",
       "title": "'Hiroshima atomic shadow' was taken in Nagasaki",
       "category": "caption_drift",
-      "tags": ["real_photo", "deep_history", "reddit_intermediate", "web_earliest"],
+      "tags": ["real_photo", "deep_history", "reddit_intermediate", "web_earliest", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -767,7 +923,8 @@
         "target_date": "2009-10-31",
         "kind": "upper_bound",
         "input_date": "2025-01-14T09:16:56Z",
-        "note": "Snopes gives 'October 2009' for the blog post; the end of that month is the bound. Copies on X (2020) and Reddit (2018) are much later than the target."
+        "note": "Snopes gives 'October 2009' for the blog post; the end of that month is the bound. Copies on X (2020) and Reddit (2018) are much later than the target. The target is when the claim first appeared; a verified copy of the 1945 photo older than that scores review, not hit.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["atomic shadow ladder", "hiroshima shadow ladder", "nagasaki shadow ladder", "flash burned shadow wall"],
       "subnet_depth_note": "Deep history (2009 web, 2018 Reddit). A miss is expected on X and Reddit; the receipt must say what window it searched.",
@@ -781,13 +938,21 @@
           "establishes": "Earliest known claim: a web blog, October 2009."
         }
       ],
-      "unverified_fields": ["expected_earliest.url (archive only; original blog URL not recorded)", "viral_post.caption_excerpt"]
+      "unverified_fields": ["expected_earliest.url (archive only; original blog URL not recorded)", "viral_post.caption_excerpt"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_46",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "utk-rally-crowd-2026",
       "title": "Old crowd image passed off as the 'Unite the Kingdom' rally",
       "category": "recycled_old_photo",
-      "tags": ["ai_edited", "caption_drift", "re_viral", "x_earliest_covered", "facebook_origin_not_covered"],
+      "tags": ["ai_edited", "caption_drift", "re_viral", "x_earliest_covered", "facebook_origin_not_covered", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -836,7 +1001,8 @@
         "target_date": "2026-02-27T07:09:11Z",
         "kind": "upper_bound",
         "input_date": "2026-05-17T00:04:10Z",
-        "note": "Earliest X copy Lead Stories cites. Lead Stories also found a 13 March 2025 Facebook copy (not covered) and says Google hints at an even older original."
+        "note": "Earliest X copy Lead Stories cites. Lead Stories also found a 13 March 2025 Facebook copy (not covered) and says Google hints at an even older original.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["unite the kingdom rally crowd", "london rally crowd 200000", "huge crowd street aerial"],
       "subnet_depth_note": "February to May 2026: within a year of Gate 0, so the best current candidate for a real hit.",
@@ -856,13 +1022,33 @@
           "establishes": "An older Facebook copy (not covered)."
         }
       ],
-      "unverified_fields": ["captions of the February and April copies not quoted", "the original (pre-2025) source is unknown"]
+      "unverified_fields": ["captions of the February and April copies not quoted", "the original (pre-2025) source is unknown"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_26",
+          "keep_private": true,
+          "reason": "individual's X account cited by the fact check; not needed in static copy"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_30",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_02",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "hegseth-oval-office-ai-2026",
       "title": "AI YouTube thumbnail shared as 'Trump yelling at Hegseth'",
       "category": "caption_drift",
-      "tags": ["ai_generated", "cropped", "youtube_origin", "reddit_earliest_covered"],
+      "tags": ["ai_generated", "cropped", "youtube_origin", "reddit_earliest_covered", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -911,7 +1097,8 @@
         "target_date": "2025-12-05",
         "kind": "exact",
         "input_date": "2026-03-01T20:03:52Z",
-        "note": "Snopes: copies go back to 5 Dec 2025 on Facebook, Reddit and Threads; the cited Reddit post is the covered one. Finding the 4 Dec YouTube thumbnail via web search also counts."
+        "note": "Snopes: copies go back to 5 Dec 2025 on Facebook, Reddit and Threads; the cited Reddit post is the covered one. Finding the 4 Dec YouTube thumbnail via web search also counts.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["trump yelling at hegseth", "trump hegseth oval office", "trump pointing hegseth"],
       "subnet_depth_note": "December 2025 to March 2026: within a year of Gate 0.",
@@ -931,13 +1118,27 @@
           "establishes": "Earliest covered copy: Reddit, 5 Dec 2025."
         }
       ],
-      "unverified_fields": ["expected_earliest.url (Snopes links only a perma.cc archive of the thumbnail)", "viral_post.caption_excerpt"]
+      "unverified_fields": ["expected_earliest.url (Snopes links only a perma.cc archive of the thumbnail)", "viral_post.caption_excerpt"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_12",
+          "keep_private": true,
+          "reason": "anonymous X account cited by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_22",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        }
+      ]
     },
     {
       "id": "iran-retribution-photo-2026",
       "title": "June 2025 Tehran strike photo posted as July 2026 'retribution'",
       "category": "recycled_old_photo",
-      "tags": ["real_photo", "news_photo", "truth_social_viral", "deleted_source"],
+      "tags": ["real_photo", "news_photo", "truth_social_viral", "deleted_source", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -972,16 +1173,14 @@
         "transformations": ["screenshot of an X post (@private_acct_32, since deleted) reposted on Truth Social"],
         "reference_urls": ["https://web.archive.org/web/20260709145514/https://x.com/private_acct_32"]
       },
-      "trace_input": {
-        "kind": "text",
-        "text": "This is in retribution for yesterday's bombing of ships by Iran. If it happens again, it will get much worse!"
-      },
+      "trace_input": { "kind": "text", "text": "This is in retribution for yesterday's bombing of ships by Iran. If it happens again, it will get much worse!" },
       "scoring": {
         "target_platform": "web",
         "target_date": "2025-06-15",
         "kind": "exact",
         "input_date": "2026-07-08",
-        "note": "The viral post is on Truth Social (not covered) and the X source was deleted, so the input is the caption text until a public image copy is confirmed."
+        "note": "The viral post is on Truth Social (not covered) and the X source was deleted, so the input is the caption text until a public image copy is confirmed. Recorded, not scored, while the input is text: the matcher has no image to confirm.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["shahran oil depot strike", "tehran oil depot fire june 2025", "israeli strike shahran"],
       "subnet_depth_note": "Original June 2025; viral July 2026. The 2025 copies circulated on Iranian accounts (per the source's correction), likely on X.",
@@ -995,7 +1194,15 @@
           "establishes": "Original event: 15 June 2025."
         }
       ],
-      "unverified_fields": ["Getty page not fetched by us (linked by Lead Stories via archive)", "exact first upload time of the photo"]
+      "unverified_fields": ["Getty page not fetched by us (linked by Lead Stories via archive)", "exact first upload time of the photo"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_32",
+          "keep_private": true,
+          "reason": "anonymous X account (deleted) cited by the fact check"
+        }
+      ]
     },
     {
       "id": "malibu-1965-ai-2026",
@@ -1024,7 +1231,7 @@
         "platform": "facebook",
         "url": "https://www.facebook.com/private_acct_05/posts/pfbid02Mm82n6yCwrzvnuAxn9sAAv9hwSeceMyCXbQyePsRFhnPH6c4hF1cZmsmGCCp7rxql",
         "url_status": "cited_in_factcheck",
-        "date": "2026-09-30",
+        "date": "2026-09-30T10:30:00Z",
         "date_source": "factcheck_text",
         "caption_excerpt": "Malibu, 1965 -- A Golden Afternoon by the Pacific",
         "said_it_was": "A post on a page that makes AI-generated nostalgic celebrity scenes (the page name ends in 'AI'); the caption itself does not say AI."
@@ -1042,22 +1249,21 @@
         "type": "image",
         "description": "Sunny vintage-looking photo of five 1960s film stars at a backyard barbecue overlooking the Pacific; SynthID watermark detected.",
         "transformations": ["reposted from Facebook to X the same day"],
-        "reference_urls": [
-          "https://web.archive.org/web/20261001150824/https://x.com/private_acct_11/status/2105346170675728736"
-        ]
+        "reference_urls": ["https://web.archive.org/web/20261001150824/https://x.com/private_acct_11/status/2105346170675728736"]
       },
       "trace_input": { "kind": "post_url", "url": "https://x.com/private_acct_11/status/2105346170675728736" },
       "scoring": {
-        "target_platform": "x",
-        "target_date": "2026-09-30T17:16:57Z",
+        "target_platform": "facebook",
+        "target_date": "2026-09-30T10:30:00Z",
         "kind": "nothing_earlier",
         "input_date": "2026-09-30T17:16:57Z",
-        "note": "The only earlier copy is on Facebook, which Headwater does not search. Correct receipt: no earlier copy on X, Reddit or the web, and Facebook named as not covered."
+        "note": "The known origin is the Facebook post (6:30 a.m. EDT = 10:30Z), which Headwater does not search. Correct receipt: no earlier copy on X, Reddit or the web, with Facebook named as not covered. A verified covered copy dated between 10:30Z and the input would be a correct find and scores review, not fail.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["malibu 1965 barbecue", "clint eastwood sean connery robert redford sophia loren barbecue", "claudia cardinale malibu 1965"],
       "subnet_depth_note": "September 2026: about two months before Gate 0, well inside any plausible window.",
       "difficulty": "easy",
-      "difficulty_notes": "Tests the honest negative on a real viral case: Headwater must not invent an origin, and must say Facebook was not searched. Lead Stories gives 6:30 a.m. (Facebook) and 1:16 p.m. (X), apparently US Eastern; the X status ID agrees with 1:16 p.m. ET.",
+      "difficulty_notes": "Tests the honest negative on a real viral case: Headwater must not invent an origin, and must say Facebook was not searched. Lead Stories gives 6:30 a.m. (Facebook) and 1:16 p.m. (X); the X status ID decodes to 17:16:57Z, so the page is on EDT (UTC-4) and the Facebook post is 10:30Z.",
       "verified_by": [
         {
           "outlet": "Lead Stories",
@@ -1066,13 +1272,27 @@
           "establishes": "Origin: Facebook, before the X post the same day."
         }
       ],
-      "unverified_fields": ["time zone of the Facebook timestamp (not stated)"]
+      "unverified_fields": ["Facebook time zone inferred as EDT from the X time Lead Stories gives on the same page (1:16 p.m. = status ID 17:16Z)"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_11",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "private_creator",
+          "value": "private_acct_05",
+          "keep_private": true,
+          "reason": "private Facebook creator page named by Lead Stories"
+        }
+      ]
     },
     {
       "id": "gaza-flooded-tents-ai-2026",
       "title": "AI image of flooded tents in Gaza",
       "category": "ai_presented_as_real",
-      "tags": ["ai_generated", "openai_watermark", "origin_not_established", "very_recent"],
+      "tags": ["ai_generated", "openai_watermark", "origin_not_established", "very_recent", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -1121,7 +1341,8 @@
         "target_date": "2026-11-06T21:52:06Z",
         "kind": "origin_unknown",
         "input_date": "2026-11-06T21:52:06Z",
-        "note": "Snopes says the origin is unclear. The input is the earliest X copy it cites; whatever Headwater finds earlier is recorded for human review, not scored."
+        "note": "Snopes says the origin is unclear. The input is the earliest X copy it cites; whatever Headwater finds earlier is recorded for human review, not scored.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["gaza flooded tents", "gaza flooding tents night", "gaza tents flood rain november"],
       "subnet_depth_note": "November 2026: weeks before Gate 0, the most recent case in the set.",
@@ -1135,7 +1356,21 @@
           "establishes": "No established origin."
         }
       ],
-      "unverified_fields": ["origin unknown by design"]
+      "unverified_fields": ["origin unknown by design"],
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_03",
+          "keep_private": true,
+          "reason": "private individual's X account cited by the fact check"
+        },
+        {
+          "kind": "visual",
+          "value": "media",
+          "keep_private": true,
+          "reason": "image of a humanitarian crisis; never use it as a visual"
+        }
+      ]
     },
     {
       "id": "negative-commons-taitung-scale-2026",
@@ -1171,14 +1406,16 @@
         "target_date": "2026-12-06T23:46:15Z",
         "kind": "nothing_earlier",
         "input_date": "2026-12-06T23:46:15Z",
-        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed."
+        "note": "Proxy for our own fresh photo until posting one is approved. Pass if no copy older than the upload is confirmed.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["taitung travel museum scale", "臺東旅行博物館 台秤"],
       "subnet_depth_note": "Uploaded the day the set was compiled.",
       "difficulty": "easy",
       "difficulty_notes": "Caveat: the photographer may also have posted it elsewhere before uploading, and mirrors of Commons appear quickly. Neither was checked. Similar photos of the same museum object would be genuine look-alikes the matcher must reject.",
       "verified_by": [],
-      "unverified_fields": ["absence of earlier copies anywhere (that is what the harness measures)", "EXIF capture time is camera-reported"]
+      "unverified_fields": ["absence of earlier copies anywhere (that is what the harness measures)", "EXIF capture time is camera-reported"],
+      "publication_limits": []
     },
     {
       "id": "negative-commons-clipper-card-2026",
@@ -1201,27 +1438,24 @@
         "type": "image",
         "description": "4032x3024 photo of a commemorative Clipper transit card for the new east span of the Bay Bridge. Commons SHA-1 86fa07f806ee5801111a1e1d79dd2416b74524b3.",
         "transformations": [],
-        "reference_urls": [
-          "https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg"
-        ]
+        "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg"]
       },
-      "trace_input": {
-        "kind": "image_url",
-        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg"
-      },
+      "trace_input": { "kind": "image_url", "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg" },
       "scoring": {
         "target_platform": "web",
         "target_date": "2026-12-06T23:52:18Z",
         "kind": "nothing_earlier",
         "input_date": "2026-12-06T23:52:18Z",
-        "note": "Proxy negative with a commonly photographed subject: other people's photos of the same card are likely on Reddit and X. A pass means the matcher rejected them."
+        "note": "Proxy negative with a commonly photographed subject: other people's photos of the same card are likely on Reddit and X. A pass means the matcher rejected them.",
+        "confirmed_older_copies": []
       },
       "search_hints": ["bay bridge clipper card", "commemorative clipper card east span"],
       "subnet_depth_note": "Captured 2 December 2026 per EXIF, uploaded 6 December 2026.",
       "difficulty": "medium",
       "difficulty_notes": "Same caveats as the other proxy. This one also probes false positives: the card design is identical across owners, so only geometry and background (not the card face) separate this photo from others.",
       "verified_by": [],
-      "unverified_fields": ["absence of earlier copies anywhere", "EXIF capture time is camera-reported"]
+      "unverified_fields": ["absence of earlier copies anywhere", "EXIF capture time is camera-reported"],
+      "publication_limits": []
     }
   ]
 }

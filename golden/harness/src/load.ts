@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { Chips, GoldenSet } from "./schema.js";
+import { Chips, type GoldenCase, GoldenSet } from "./schema.js";
 
 export const HARNESS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const GOLDEN_DIR = resolve(HARNESS_DIR, "..");
@@ -21,3 +21,39 @@ function parseFile<T extends z.ZodType>(schema: T, path: string): z.infer<T> {
 
 export const loadGoldenSet = (path = GOLDEN_SET_PATH): GoldenSet => parseFile(GoldenSet, path);
 export const loadChips = (path = CHIPS_PATH): Chips => parseFile(Chips, path);
+
+/** Where a chip's `source` must point: the case's first fact check, or the Commons page for a negative proxy. */
+export function chipSource(c: GoldenCase): { outlet: string; url: string | null } {
+  const fc = c.factcheck_urls[0];
+  if (fc) return { outlet: fc.outlet, url: fc.url };
+  return { outlet: "Wikimedia Commons", url: c.expected_earliest.url };
+}
+
+export const POLITICAL_TAG = "politics_or_war";
+
+/**
+ * chips.json is the one list the web app reads, so it must agree with golden-set.json:
+ * the link is the case's trace input, the source its fact check, and at most one chip is political.
+ */
+export function checkChips(chips: Chips, set: GoldenSet): string[] {
+  const byId = new Map(set.cases.map((c) => [c.id, c]));
+  const problems: string[] = [];
+  let political = 0;
+  for (const chip of chips.chips) {
+    const c = byId.get(chip.id);
+    if (!c) {
+      problems.push(`${chip.id}: no such case`);
+      continue;
+    }
+    if (c.trace_input.kind === "text") problems.push(`${chip.id}: a text-input case cannot be a chip`);
+    else if (chip.link !== c.trace_input.url) problems.push(`${chip.id}: link is not the case's trace_input.url`);
+    const source = chipSource(c);
+    if (chip.source.url !== source.url || chip.source.outlet !== source.outlet) {
+      problems.push(`${chip.id}: source must be ${source.outlet} ${source.url}`);
+    }
+    if (c.tags.includes(POLITICAL_TAG)) political++;
+  }
+  if (political > 1) problems.push(`${political} chips are tagged ${POLITICAL_TAG}; at most one`);
+  if (new Set(chips.chips.map((c) => c.id)).size !== chips.chips.length) problems.push("duplicate chip ids");
+  return problems;
+}

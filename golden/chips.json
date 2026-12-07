@@ -1,35 +1,52 @@
 {
-  "version": 1,
+  "version": 2,
+  "status": "Provisional until the first live golden run. A chip ships only if its case hit (or, for the fresh photo, passed) in a recorded live run; the political chip is picked after that run.",
   "chips": [
     {
-      "id": "utk-rally-crowd-2026",
-      "label": "London crowd photo",
-      "why": "Went viral on X three times in 2026 with new claims each time; the February copy sits well inside any likely search window."
+      "id": "milton-space-maysak-2024",
+      "label": "Milton from space",
+      "why": "A genuine 2015 NASA photo of Typhoon Maysak, flipped and cropped, posted as Hurricane Milton. Shows why provenance beats detection: a detector would pass it.",
+      "link": "https://x.com/private_acct_37/status/1844019698184409457",
+      "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/hurricane-milton-from-space/" },
+      "provisional": true
     },
     {
-      "id": "hegseth-oval-office-ai-2026",
-      "label": "Trump yelling Hegseth",
-      "why": "A cropped AI thumbnail recast as a real photo; earliest covered copy is on Reddit, three months before the viral X post."
+      "id": "pope-puffer-2023",
+      "label": "Pope in puffer",
+      "why": "The best-known AI image, first posted in a Midjourney subreddit. From 2023, so it also shows how far back the subnets reach.",
+      "link": "https://twitter.com/private_acct_38/status/1639647708154675200",
+      "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/not-real-photo-pope-in-puffy-coat/" },
+      "provisional": true
     },
     {
       "id": "malibu-1965-ai-2026",
       "label": "Malibu, 1965",
-      "why": "Recent and real; the honest answer is 'nothing earlier on X, Reddit or the web, Facebook not searched', which shows the negative path."
+      "why": "Recent; first posted on a Facebook AI-art page, so the honest answer is nothing earlier on X, Reddit or the web.",
+      "link": "https://x.com/private_acct_11/status/2105346170675728736",
+      "source": {
+        "outlet": "Lead Stories",
+        "url": "https://hoax-alert.leadstories.com/2026/10/fact-check-fake-image-of-movie-stars-enjoying-a-barbecue-in-1965-malibu.html"
+      },
+      "provisional": true
     },
     {
       "id": "trump-1300-check-2024",
       "label": "$1,300 check",
-      "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X. Strong OCR keywords and a quotable drift."
-    },
-    {
-      "id": "tel-aviv-missiles-ai-2025",
-      "label": "Tel Aviv missiles",
-      "why": "Creator's watermark cropped off, then captioned 'This is not AI'; tests crop-tolerant matching and the 'Facebook not covered' line."
+      "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X. The one political chip, kept only if it hits in the first live run.",
+      "link": "https://x.com/private_acct_34/status/1845630210655613030",
+      "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/trump-hurricane-relief-check/" },
+      "provisional": true
     },
     {
       "id": "negative-commons-taitung-scale-2026",
-      "label": "Fresh photo",
-      "why": "A CC0 photo uploaded today; the receipt should say no earlier copy was found and list what was searched."
+      "label": "Dec 6 photo",
+      "why": "A CC0 photo first posted on 6 Dec 2026; the receipt should say no earlier copy was found and list what was searched.",
+      "link": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg",
+      "source": {
+        "outlet": "Wikimedia Commons",
+        "url": "https://commons.wikimedia.org/wiki/File:%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg"
+      },
+      "provisional": true
     }
   ]
 }
