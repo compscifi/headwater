@@ -69,7 +69,7 @@ Each SSE frame is `event: <type>` plus `data: <json>`, where the JSON is one of:
 
 ### Raw responses on serverless
 
-Every receipt row links the stored raw response of the subnet call behind it. A serverless instance can be recycled between the stream and a later click, and a second instance cannot see the first one's memory, so a link served from memory alone would sometimes 404. Each `call_recorded` event therefore carries the redacted raw document, and the page opens it from that copy as a downloaded-in-the-browser JSON tab. `/api/raw/<receipt>/<call>` also serves the same document from a per-instance cache (30 minutes, 400 documents) for copied links and curl. No storage service is signed up for; a blob store implementing core's two-method `RawStore` would replace the cache if a permanent link is needed.
+Every subnet call on a receipt can be opened from the page: a row links each call behind it, and the Searched section lists every search request with its own link (a test checks that no recorded call is left out). A row that made no call says so and carries no subnet tag. A serverless instance can be recycled between the stream and a later click, and a second instance cannot see the first one's memory, so a link served from memory alone would sometimes 404. Each `call_recorded` event therefore carries the redacted raw document, and the page opens it from that copy as a downloaded-in-the-browser JSON tab. `/api/raw/<receipt>/<call>` also serves the same document from a per-instance cache (30 minutes, 400 documents) for copied links and curl. No storage service is signed up for; a blob store implementing core's two-method `RawStore` would replace the cache if a permanent link is needed.
 
 ### How the function is built
 

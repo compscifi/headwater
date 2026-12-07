@@ -157,7 +157,7 @@ export function buildList(receipt: Receipt): ListRow[] {
       key: c.copy_id,
       title: copyTitle(c, isHeadwater),
       platform: platformName(c.platform),
-      source: callIdsOf(c).length > 0 ? subnetName(c.subnet) : null,
+      source: subnetName(c.subnet),
       state: c.state,
       said: c.caption,
       who: c.author,

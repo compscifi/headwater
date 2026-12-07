@@ -86,9 +86,7 @@
 }
 
 .item[data-headwater] {
-  border-left: 3px solid var(--ink);
-  padding-left: 0.875rem;
-  margin-left: -1rem;
+  border-top: 2px solid var(--ink);
 }
 
 .calls {
@@ -109,7 +107,6 @@
 .banner {
   padding: 0.75rem 1rem;
   border: 1px solid var(--ink);
-  border-left-width: 4px;
   border-radius: var(--radius);
   background: #f6f6f1;
   font-size: var(--size-ui);

@@ -136,7 +136,8 @@ function Headline({ h }: { h: HeadlineData }) {
 function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; receipt: ReceiptData; raws: Record<string, unknown> }) {
   if (searches.length === 0) return null;
   const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
-  const summary = `${searches.length} search${searches.length === 1 ? "" : "es"}, ${withHits} returned anything`;
+  const total = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
+  const summary = withHits === 0 ? `${total}, none returned a result` : `${total}, ${withHits} returned a result`;
   return (
     <details className={styles.searches} open={receipt.headwater.state !== "result"}>
       <summary>{summary}. Show each one.</summary>
