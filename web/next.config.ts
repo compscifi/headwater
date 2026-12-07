@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import type { NextConfig } from "next";
 
 const securityHeaders = [
@@ -15,6 +17,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Trace from the repo root so server code imported from ../core and ../matcher is bundled.
+  outputFileTracingRoot: path.join(__dirname, ".."),
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
