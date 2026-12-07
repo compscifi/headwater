@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { AdapterCallError, type CallContext } from "../adapter.ts";
 import { CallBudget } from "../budget.ts";
 import type { TraceEvent } from "../events.ts";
+import { httpFetchImage } from "../fetchImage.ts";
 import type { CallRecord, RowState, SubnetName } from "../schema.ts";
 import { DEFAULT_LIMITS, DEFAULT_STEP_TIMEOUTS_MS, type StepName, type TraceLimits, type TraceOptions } from "./types.ts";
 
@@ -100,6 +101,8 @@ export class TraceRun {
   readonly receiptId: string;
   readonly now: () => Date;
   readonly createdAt: Date;
+  /** `opts.fetchImage`, or the guarded `httpFetchImage` when any adapter is live. Fixture runs pass URLs. */
+  readonly fetchImage: NonNullable<TraceOptions["fetchImage"]> | null;
   readonly calls: CallRecord[] = [];
   readonly notes: string[] = [];
   readonly steps: { step: string; started_at: string; duration_ms: number }[] = [];
@@ -115,6 +118,8 @@ export class TraceRun {
     this.receiptId = opts.receiptId ?? `rcpt_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
     this.createdAt = this.now();
     this.budget = new CallBudget(opts.budget);
+    const live = Object.values(opts.adapters).some((a) => a?.mode === "live");
+    this.fetchImage = opts.fetchImage === undefined ? (live ? httpFetchImage : null) : opts.fetchImage;
   }
 
   get adapters() {

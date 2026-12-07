@@ -1,6 +1,6 @@
 import { abortReasonText } from "../adapter.ts";
 import { compareByTime } from "../dates.ts";
-import type { ImageRef, SocialPost } from "../posts.ts";
+import { ImageInputError, type ImageRef, type SocialPost } from "../posts.ts";
 import { quoteAppearsIn } from "../quoteCheck.ts";
 import { MatcherEvidence, NETUID, type Copy, type MatchEvidence } from "../schema.ts";
 import { abortable, CANCELLED, mapPool, plural, type TraceRun } from "./run.ts";
@@ -22,6 +22,8 @@ export interface CandidateSelection {
   toCompare: (SocialPost & { posted_at: string })[];
   /** Comparable candidates beyond the limit. All are later than every candidate in `toCompare`. */
   overLimit: number;
+  /** Earlier candidates with nothing to compare: no image for an image input, no text for a text input. */
+  uncomparable: { count: number; missing: "image" | "text" };
 }
 
 export function selectCandidates(candidates: readonly SocialPost[], reference: Date, hasImage: boolean, maxVerify: number): CandidateSelection {
@@ -31,7 +33,13 @@ export function selectCandidates(candidates: readonly SocialPost[], reference: D
     .sort(compareByTime);
   const comparable = earlier.filter((p) => (hasImage ? p.media.length > 0 : p.text.trim().length > 0));
   const toCompare = comparable.slice(0, maxVerify);
-  return { earlier, comparable, toCompare, overLimit: comparable.length - toCompare.length };
+  return {
+    earlier,
+    comparable,
+    toCompare,
+    overLimit: comparable.length - toCompare.length,
+    uncomparable: { count: earlier.length - comparable.length, missing: hasImage ? "image" : "text" },
+  };
 }
 
 /** Why a candidate got no verdict. Only the matcher returning `verified: false` means "not a copy". */
@@ -127,9 +135,14 @@ async function judge(
     return { match: notCompared(skip.detail), skip };
   }
   if (v.image && media) {
+    if (run.fetchImage && !v.image.bytes) {
+      const skip: Unchecked = { kind: "image_unreadable", detail: "Not compared: the viral image could not be downloaded" };
+      return { match: notCompared(skip.detail), skip };
+    }
     const perCandidate = AbortSignal.any([signal, AbortSignal.timeout(verifyTimeoutMs)]);
     try {
-      const answer = MatcherEvidence.safeParse(await abortable(run.opts.verifyMatch(v.image, { url: media.url }, perCandidate), perCandidate));
+      const candidate = await loadCandidate(run, media.url, perCandidate);
+      const answer = MatcherEvidence.safeParse(await abortable(run.opts.verifyMatch(v.image, candidate, perCandidate), perCandidate));
       if (answer.success) return { match: answer.data, skip: null };
       const skip: Unchecked = { kind: "matcher_error", detail: "Not compared: the matcher answered in a shape core does not accept" };
       return { match: notCompared(skip.detail), skip };
@@ -151,6 +164,20 @@ async function judge(
     },
     skip: null,
   };
+}
+
+/**
+ * Downloads a candidate image through core's guarded fetch, so the matcher gets bytes and never a URL
+ * from a subnet response. With no fetcher (fixture runs) the candidate stays URL-only.
+ */
+async function loadCandidate(run: TraceRun, url: string, signal: AbortSignal): Promise<ImageRef> {
+  if (!run.fetchImage) return { url };
+  try {
+    return { url, ...(await abortable(run.fetchImage(url, signal), signal)) };
+  } catch (err) {
+    if (signal.aborted) throw signal.reason;
+    throw new ImageInputError(err instanceof Error ? err.message : String(err));
+  }
 }
 
 /** "image matcher unavailable", "verify deadline reached after 0 of 6", "2 images could not be loaded", … */

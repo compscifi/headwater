@@ -103,9 +103,9 @@ async function ingest(run: TraceRun, input: TraceInput, signal: AbortSignal): Pr
     viralKeys: new Set([url]),
   });
   const download = async (url: string, failure: (reason: string) => string): Promise<ImageRef> => {
-    if (!run.opts.fetchImage) return { url };
+    if (!run.fetchImage) return { url };
     try {
-      return { url, ...(await run.opts.fetchImage(url, signal)) };
+      return { url, ...(await run.fetchImage(url, signal)) };
     } catch (err) {
       run.note(failure(reasonFor(err)));
       return { url };

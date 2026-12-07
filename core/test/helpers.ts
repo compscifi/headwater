@@ -1,3 +1,5 @@
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { AdapterCallError, type CallContext } from "../src/adapter.ts";
 import { CallBudget, type BudgetCaps } from "../src/budget.ts";
 import { MemoryRawStore } from "../src/rawStore.ts";
@@ -53,4 +55,30 @@ export async function expectAdapterError(p: Promise<unknown>): Promise<AdapterCa
     throw err;
   }
   throw new Error("expected an AdapterCallError");
+}
+
+type Route = (req: IncomingMessage, res: ServerResponse) => void;
+
+/**
+ * A local HTTP server on every loopback address (IPv4, IPv6 and IPv4-mapped), recording each path it is
+ * asked for. Unknown paths answer 200 with an image content type and a secret body, so any request that
+ * gets through a guard would succeed and be visible.
+ */
+export async function loopbackServer(routes: Record<string, Route> = {}) {
+  const hits: string[] = [];
+  const server = http.createServer((req, res) => {
+    hits.push(req.url ?? "");
+    const route = routes[req.url ?? ""];
+    if (route) return route(req, res);
+    res.writeHead(200, { "content-type": "image/png" });
+    res.end("INTERNAL-SECRET");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "::", resolve));
+  const { port } = server.address() as AddressInfo;
+  const close = () =>
+    new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    });
+  return { port, hits, close };
 }

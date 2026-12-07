@@ -18,6 +18,7 @@ export { normalizeForQuote, quoteAppearsIn, MIN_QUOTE_LENGTH } from "./quoteChec
 export { keywordQueries, captionKeywords } from "./keywords.ts";
 export { redactBody, redactHeaders, redactUrl, scrubSecrets, scrubSecretsDeep, REDACTED } from "./redact.ts";
 export type { Redaction } from "./redact.ts";
+export { ImageInputError } from "./posts.ts";
 export type { ImageRef, SocialPost, WebResult } from "./posts.ts";
 export {
   createAdapters,
@@ -25,8 +26,9 @@ export {
   unavailableVerifyMatch,
   matcherVerifyMatch,
   MatcherUnavailableError,
-  httpFetchImage,
-  isPrivateAddress,
   KEY_ENV,
 } from "./setup.ts";
-export type { AdapterSetup, FetchImageOptions, MatcherModule } from "./setup.ts";
+export type { AdapterSetup, MatcherModule } from "./setup.ts";
+export { httpFetchImage } from "./fetchImage.ts";
+export type { FetchImageOptions } from "./fetchImage.ts";
+export { isPrivateAddress } from "./address.ts";

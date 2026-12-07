@@ -44,7 +44,7 @@ npm run -s trace -- --mode live --input https://x.com/<user>/status/<id> --event
 **Other flags:**
 - `--events` writes the event stream to stderr as NDJSON.
 - `--its-ai` turns on the It's AI adapter.
-- `--matcher <module>` loads the matcher package (or any module exporting its `verifyMatch`). Without it, live mode cannot compare any candidate, so every copy is `not_checked` and the headwater says "N earlier candidates were not compared: image matcher unavailable".
+- `--matcher <module>` loads the matcher package (or any module exporting its `verifyMatch`). It gets image bytes only, so it compares candidates in live mode, where core downloads them; in fixture mode every candidate stays `not_checked`. Without it, live mode cannot compare any candidate, so every copy is `not_checked` and the headwater says "N earlier candidates were not compared: image matcher unavailable".
 
 ### Scenarios
 
@@ -83,7 +83,7 @@ const receipt = await traceReceipt(
     adapters: createAdapters({ mode: "live" }),     // keys from process.env
     verifyMatch,                                     // from the matcher package
     rawStore: new FsRawStore({ dir: "/tmp/raw", urlFor: (r, c) => `/api/raw/${r}/${c}` }),
-    fetchImage: httpFetchImage,                      // optional; without it, image URLs are passed on
+    // fetchImage defaults to httpFetchImage when any adapter is live; pass null to keep images as URLs
     onEvent: (e: TraceEvent) => sse.send(e),
     signal: request.signal,                          // optional; cancels the trace when the client goes away
   },
@@ -103,7 +103,7 @@ const receipt = await traceReceipt(
 
 ```ts
 import * as matcher from "@headwater/matcher";
-const verifyMatch = matcherVerifyMatch(matcher);   // passes bytes when core has them, else the URL
+const verifyMatch = matcherVerifyMatch(matcher);   // hands the matcher image bytes only, never a URL
 
 type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) => Promise<MatcherAnswer>;
 // MatcherAnswer = matcher/src/verify.ts MatchEvidence:
@@ -111,17 +111,20 @@ type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) =
 //     inliers, inlier_ratio, verified, reason }
 ```
 
+**Images reach the matcher as bytes only.** Candidate media URLs come from subnet responses (Data Universe records are supplied by miners), so core downloads the viral image and every candidate itself, through `fetchImage` under the per-candidate limit, and hands the matcher bytes. `fetchImage` defaults to the guarded `httpFetchImage` (see "Image downloads") whenever any adapter is live, so going live stays a config change. `matcherVerifyMatch` throws `ImageInputError` for an `ImageRef` that has only a URL, so the matcher never fetches on core's behalf; a refused or failed download becomes a `not_checked` copy ("the image could not be loaded (refusing to fetch a private address ...)"). Fixture runs have no downloader and pass URLs, which only the fixture matcher reads.
+
 Every answer is validated (`MatcherEvidence` in `src/schema.ts`): `verified` must be true exactly when `method` is `perceptual_hash` or `orb_ransac`. An answer that fails validation is treated as "could not check".
 
-Each call runs under `limits.verifyTimeoutMs` (12 s: two downloads plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
+Each call runs under `limits.verifyTimeoutMs` (12 s: the candidate download plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
 
 ### Confirmed match
 
-A copy is confirmed if and only if the matcher says `verified: true`, which it does only when either:
-- **near duplicate:** pHash distance ≤ 10 **and** dHash distance ≤ 10 (out of 64), method `perceptual_hash`; or
-- **keypoint match:** ORB keypoints, a RANSAC homography that passes the matcher's geometry checks (≥ 25 inliers, inlier ratio ≥ 0.4, inliers spread over ≥ 5% of both images, sane scale and shear), and the photometric check (aligned pixels agree in ≥ 55% of at least 6 textured cells), method `orb_ransac`.
+A copy is confirmed if and only if the matcher says `verified: true`. **Hashes are only a prefilter: every verified match is confirmed by a local pixel or keypoint check**, never by a hash distance alone and never by a model. The matcher (`matcher/v2`) says `verified: true` only when the pair passes in both directions (each image taken as the viral one), each direction by one of these routes:
+- **near duplicate** (method `perceptual_hash`): pHash ≤ 10 and dHash ≤ 10 (out of 64) nominate the pair, and then a fine pixel check must pass: both images at the same pixel density, the candidate aligned onto the viral image, 16 px cells compared by normalised cross-correlation with text and UI included, no group of more than 2 adjacent cells disagreeing and at most 3% of cells disagreeing. A hash hit that fails the pixel check falls through to the keypoint rules;
+- **keypoint match** (method `orb_ransac`): ORB keypoints and a RANSAC homography under a fixed seed that passes the geometry checks (≥ 25 inliers, inlier ratio ≥ 0.4, inliers spread over ≥ 5% of both images, sane scale, shear and perspective), and the photometric check (aligned pixels agree in ≥ 55% of at least 6 textured cells); or
+- **low-texture keypoint match** (method `orb_ransac`, for smoke, sky and night shots): ≥ 50 inliers, ratio ≥ 0.8, a sane homography, and the fine pixel check over the overlap.
 
-The thresholds live in `matcher/src/config.ts` (`matcher/v1`). For a text input, the only confirming method is `text_exact`: the viral text appears verbatim in the candidate. `selectEarliestVerified` accepts only these three methods, whatever the `verified` flag says, and the schema rejects a copy that claims `verified` with any other method. No model output can confirm a copy.
+The receipt row shows which method confirmed each copy (`match.method`, with the distances, inliers and the matcher's `reason`). The thresholds and the measurements behind them live in `matcher/src/config.ts` and the matcher README. For a text input, the only confirming method is `text_exact`: the viral text appears verbatim in the candidate. `selectEarliestVerified` accepts only `perceptual_hash`, `orb_ransac` and `text_exact`, whatever the `verified` flag says, and the schema rejects a copy that claims `verified` with any other method. No model output can confirm a copy.
 
 ## The receipt
 
@@ -145,7 +148,7 @@ The schema lives in `src/schema.ts` (`Receipt`, version `headwater.receipt.v1`).
 **`copies[]`** holds every earlier candidate handed to the matcher, ordered by time: compared ones (confirmed or rejected) as `result`, ones that got no verdict as `not_checked` with the reason. A post found by several calls (for example by SN22 and SN13) is one copy whose `related_call_ids` list the other calls.
 
 **`headwater`** is the earliest confirmed copy (see "Confirmed match"). Ties are broken by platform (X, Reddit, web), then by URL. When there is none:
-- `none_found`, "No earlier copy found in the searched window (start to end)", **only** when every window had at least one source answer and every comparable candidate got a verdict. Platforms missing from some windows are named ("Reddit was not searched in the 365-day window.").
+- `none_found`, "No earlier copy found in the searched window (start to end).", **only** when every window had at least one source answer and every comparable candidate got a verdict. Platforms missing from some windows are named ("Reddit was not searched in the 365-day window."), and so are earlier posts that had nothing to compare ("2 earlier posts had no image and could not be compared.").
 - otherwise `not_checked`, with exactly what was missing, e.g. "6 earlier candidates were not compared: image matcher unavailable", "6 earlier candidates were not compared: verify deadline reached after 0 of 6", "The 365-day window failed on every source", "The trace was cancelled before it finished".
 
 When a headwater is named but earlier candidates could not be compared, or a window failed, a note says an earlier copy may exist.
@@ -216,7 +219,7 @@ None of these numbers is measured yet; they are the documented or expected laten
 | Ingest | Desearch `/twitter/urls` (DU URL mode only if Desearch fails, about 30 s) | about 2 s | 25 s |
 | Describe | one Chutes vision call | 3 to 10 s | 35 s |
 | Trace ∥ Amplifiers | DU: 10 calls at once, miners are scored near 30 s. Desearch: 12 calls, 4 at a time, about 2 s each (about 6 s). Amplifiers: 1 search + 3 samples, about 6 s, in parallel | about 30 s (DU) | 45 s / 30 s |
-| Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (two downloads + ORB) | 8 to 20 s | 40 s, 12 s each |
+| Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (candidate download + ORB) | 8 to 20 s | 40 s, 12 s each |
 | Drift ∥ Text check | one Chutes text call | about 3 s | 30 s / 35 s |
 
 Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over the 45 s p95 target**, and Data Universe's ~30 s design latency is most of it. Desearch alone would finish the trace in about 6 s. Options, to be chosen on measured numbers, not assumed: start verifying Desearch candidates while DU is still running; lower DU's per-call timeout (about 25 s) and accept fewer DU answers; or drop DU's oldest window. Worst case with every deadline hit is the sum of the deadlines (about 3.5 minutes), which only happens when subnets hang; the receipt then says which rows were cut.
@@ -264,4 +267,9 @@ Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over 
 - Every change is listed in the raw document's `redactions: [{path, reason}]` (e.g. `{path: "response.body.detail", reason: "contained the API key"}`), so the viewer can mark it.
 - Error text (call records, thrown `AdapterCallError` messages, SSE events) is built from the scrubbed response, and scrubbed before it is truncated, so a key cannot leak through an error or as a prefix cut at 300 characters.
 
-**Image downloads.** `httpFetchImage` refuses non-HTTP URLs and redirects; strips trailing dots (`localhost.`); refuses `localhost`, `*.local`, `*.internal`, and any literal or DNS-resolved address that is private, loopback, link-local, CGNAT (100.64/10), 0/8, multicast or reserved (IPv6 only in global unicast, so mapped and NAT64 forms are refused); and reads the body in chunks, stopping at 8 MB even without a `content-length`. The fetch resolves the name again, so DNS rebinding between the check and the request is not fully stopped; a public deployment still wants an egress rule.
+**Image downloads** (`src/fetchImage.ts`, `src/address.ts`, tested in `test/fetchImage.test.ts` against a loopback server):
+- `httpFetchImage` accepts only `http:` and `https:`. It strips trailing dots (`localhost.`) and refuses `localhost`, `*.localhost`, `*.local` and `*.internal` by name.
+- Each hop resolves its host once and refuses it if the literal or any resolved address is not public unicast: private, loopback, link-local, CGNAT (100.64/10), 0/8, benchmarking (198.18/15), documentation, multicast and 240/4 for IPv4; for IPv6 only global unicast 2000::/3 is allowed, so `::`, `::1`, IPv4-mapped (`::ffff:127.0.0.1`), NAT64 (`64:ff9b::/96`), ULA, link-local, multicast, Teredo, 6to4 and documentation are refused.
+- The socket connects to the exact address that was checked (a pinned `lookup` on a `node:http`/`node:https` request), so a second DNS answer cannot swap in a private one (DNS rebinding). The TLS name is still the host name.
+- Redirects are followed by hand, at most 3, and every hop is checked and pinned the same way.
+- One 15 s timeout covers every hop and the body. The body must be `image/*` and is read in chunks, stopping at 8 MB even without a `content-length`.

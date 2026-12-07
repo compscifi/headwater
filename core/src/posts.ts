@@ -24,10 +24,15 @@ export interface WebResult {
   raw_response_url: string;
 }
 
-/** An image handed to Chutes and to the matcher: bytes when we have them, otherwise a URL. */
+/** An image handed to Chutes and to the matcher. Chutes may take a URL; the matcher takes bytes only. */
 export interface ImageRef {
   url?: string;
   bytes?: Uint8Array;
   mime?: string;
   sha256?: string;
+}
+
+/** An image that could not be loaded or was not passed as bytes; its candidate is recorded as not compared. */
+export class ImageInputError extends Error {
+  override name = "ImageInputError";
 }
