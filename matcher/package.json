@@ -19,7 +19,9 @@
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "transforms": "tsx scripts/make-transforms.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "sealed:fetch": "tsx scripts/sealed/fetch.ts",
+    "sealed:eval": "tsx scripts/sealed/eval.ts"
   },
   "dependencies": {
     "@techstark/opencv-js": "^5.0.0-release.1",
