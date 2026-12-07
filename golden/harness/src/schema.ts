@@ -88,9 +88,21 @@ export const PublicationLimit = z.object({
 });
 export type PublicationLimit = z.infer<typeof PublicationLimit>;
 
+/** UTC datetime, as the Commons API gives an upload time. */
+const UtcDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "UTC datetime");
+
 export const TraceInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("post_url"), url: HttpsUrl }),
-  z.object({ kind: z.literal("image_url"), url: HttpsUrl }),
+  z.object({
+    kind: z.literal("image_url"),
+    url: HttpsUrl,
+    /**
+     * When the image was posted, passed to core as the input's `posted_at` so copies are compared against
+     * the upload rather than the run time. Negative proxies only, equal to `scoring.input_date`: it is what
+     * the person who posted the photo knows, not the answer the harness scores.
+     */
+    posted_at: UtcDateTime.optional(),
+  }),
   z.object({ kind: z.literal("text"), text: z.string().min(1) }),
 ]);
 export type TraceInput = z.infer<typeof TraceInput>;
@@ -182,6 +194,15 @@ export const GoldenSet = z
       if (!isNegative && c.verified_by.length === 0) {
         ctx.addIssue({ code: "custom", path: ["cases", i], message: "needs a verifying quote" });
       }
+      if (c.trace_input.kind === "image_url" && c.trace_input.posted_at !== undefined) {
+        if (!isNegative || c.trace_input.posted_at !== c.scoring.input_date) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["cases", i, "trace_input", "posted_at"],
+            message: "posted_at is for negative proxies only and must equal scoring.input_date",
+          });
+        }
+      }
       if (isNegative && c.scoring.kind !== "nothing_earlier") {
         ctx.addIssue({
           code: "custom",
@@ -211,6 +232,11 @@ export const Chip = z.object({
    * and the server looks the link up. Show `display_label` instead.
    */
   link: HttpsUrl,
+  /**
+   * The case's `trace_input.posted_at`, when it has one: the server passes it to core with the link, so a
+   * fresh photo is compared against its own upload time and a later mirror is never shown as the earliest copy.
+   */
+  posted_at: UtcDateTime.optional(),
   /** Where a judge can read why this example is known: the case's first fact check, or the Commons page for a negative proxy. */
   source: z.object({ outlet: z.string().min(1), url: HttpsUrl }),
   /** True until the chip's case hit (or passed) in a recorded live golden run. */

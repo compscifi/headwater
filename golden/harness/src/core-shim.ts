@@ -29,8 +29,8 @@ const X_HOSTS = new Set(["x.com", "www.x.com", "twitter.com", "www.twitter.com",
 const REDDIT_HOSTS = new Set(["reddit.com", "www.reddit.com", "old.reddit.com"]);
 
 /**
- * Golden input to core input. Only the link, image URL or text goes through: no date,
- * caption or search hint from the golden data, which would leak the answer.
+ * Golden input to core input. Only the link, image URL or text goes through, plus a negative proxy's
+ * upload time: no caption, search hint or expected date from the golden data, which would leak the answer.
  */
 export function toCoreInput(input: TraceInput): CoreTraceInput {
   switch (input.kind) {
@@ -41,7 +41,7 @@ export function toCoreInput(input: TraceInput): CoreTraceInput {
       throw new Error(`no core input kind for a post on ${host}`);
     }
     case "image_url":
-      return { kind: "image_url", url: input.url };
+      return { kind: "image_url", url: input.url, ...(input.posted_at === undefined ? {} : { posted_at: input.posted_at }) };
     case "text":
       return { kind: "text", text: input.text };
   }

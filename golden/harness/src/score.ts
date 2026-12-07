@@ -8,8 +8,11 @@ const DAY_MS = 86_400_000;
  * - hit / miss: positive cases, counted in the hit rate.
  * - review: a verified copy older than the known earliest (or, for a nothing_earlier case,
  *   newer than an uncovered origin). Left out of every rate until a human checks it.
- * - pass / fail / inconclusive: nothing_earlier cases. Only `none_found` with every copy compared
- *   passes; a `not_checked` headwater, or any copy left `not_compared`, is inconclusive, never a pass.
+ * - pass / fail / inconclusive: nothing_earlier cases, scored on the copies rather than on whether a
+ *   headwater exists. A copy the matcher confirmed dated before the input fails; so does a headwater row
+ *   naming an earlier copy the matcher did not confirm. A `not_checked` headwater, or a `not_compared`
+ *   copy dated before the input, is inconclusive. Anything else passes, including a receipt whose only
+ *   matches are later mirrors of the input.
  *
  * Copies the matcher never answered for (`not_checked`, `not_compared`) are unscored: never a
  * rejection, never a match. A positive case whose headwater could not be checked is still a miss,
@@ -79,12 +82,17 @@ export const isScoredPositive = (c: GoldenCase): boolean =>
 /**
  * The latest a found copy may be dated and still be a hit: the end of the target day plus
  * the tolerance, but never past halfway from the target to the input, so a hit is always
- * closer to the origin than to the viral post.
+ * closer to the origin than to the viral post. For a day-precision target the halfway point
+ * is measured from the end of that day when the input comes later, so a correct copy posted
+ * late on the target day still hits; when the input falls on the target day itself, it is
+ * measured from the start of the day.
  */
 export function deadlineMs(c: GoldenCase, maxToleranceDays: number): number {
   const start = toMs(c.scoring.target_date);
-  const halfway = start + (toMs(c.scoring.input_date) - start) / 2;
-  return Math.min(targetEndMs(c.scoring.target_date) + maxToleranceDays * DAY_MS, halfway);
+  const end = targetEndMs(c.scoring.target_date);
+  const input = toMs(c.scoring.input_date);
+  const anchor = end < input ? end : start;
+  return Math.min(end + maxToleranceDays * DAY_MS, anchor + (input - anchor) / 2);
 }
 
 /**
@@ -175,7 +183,9 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
   const scoredPositive = isScoredPositive(c);
   const deadline = scoredPositive ? deadlineMs(c, maxToleranceDays) : null;
   const copies = countCopies(receipt);
-  const uncheckedNote = copies.not_compared > 0 ? `; ${copies.not_compared} earlier candidates were not compared, so an earlier copy may exist` : "";
+  const beforeInput = (copy: Receipt["copies"][number]) => toMs(copy.posted_at) < inputMs;
+  const uncheckedEarlier = receipt.copies.filter((cp) => isUnchecked(cp) && beforeInput(cp)).length;
+  const uncheckedNote = uncheckedEarlier > 0 ? `; ${uncheckedEarlier} earlier candidates were not compared, so an earlier copy may exist` : "";
 
   const result = (outcome: Outcome, reason: string): CaseScore => ({
     outcome,
@@ -197,15 +207,25 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
   }
 
   if (kind === "nothing_earlier") {
-    if (reading.kind === "none") {
-      if (receipt.headwater.state !== "none_found") return result("inconclusive", reading.reason);
-      return copies.not_compared > 0 ? result("inconclusive", `${reading.reason}${uncheckedNote}`) : result("pass", reading.reason);
+    const methods = confirmingMethods(receipt);
+    const confirmedEarlier = receipt.copies
+      .filter((cp) => isConfirmed(cp, methods) && beforeInput(cp))
+      .sort((a, b) => toMs(a.posted_at) - toMs(b.posted_at));
+    const originMs = toMs(target_date);
+    const predating = confirmedEarlier.find((cp) => toMs(cp.posted_at) < originMs);
+    if (predating) {
+      return result("fail", `confirmed copy dated ${predating.posted_at}, before the ${originMs < inputMs ? "known origin" : "input"}`);
     }
-    if (!earlier) return result("fail", "headwater row is not older than the input");
-    if (reading.kind === "verified" && foundMs >= toMs(target_date)) {
+    if (confirmedEarlier.length > 0) {
       return result("review", "verified copy between the known origin (not covered) and the input; needs human review");
     }
-    return result("fail", `reported an earlier copy at ${reading.found.posted_at}`);
+    if (reading.kind === "unverified" && earlier) {
+      return result("fail", `the receipt names an earlier copy the matcher did not confirm (${reading.reason})`);
+    }
+    if (reading.kind === "none" && receipt.headwater.state === "not_checked") return result("inconclusive", reading.reason);
+    if (uncheckedEarlier > 0) return result("inconclusive", `no confirmed earlier copy${uncheckedNote}`);
+    const later = copies.verified;
+    return result("pass", later > 0 ? `no earlier copy found; only later copies found (${later} confirmed, dated at or after the input)` : "no earlier copy found");
   }
 
   if (reading.kind !== "verified") return result("miss", `${reading.reason}${uncheckedNote}`);

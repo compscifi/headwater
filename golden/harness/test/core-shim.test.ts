@@ -20,11 +20,22 @@ describe("toCoreInput", () => {
     expect(() => toCoreInput({ kind: "post_url", url: "https://www.facebook.com/x" })).toThrow(/no core input kind/);
   });
 
-  it("maps every golden case without leaking a date, caption or hint", () => {
+  it("maps every golden case without leaking a caption, hint or expected date", () => {
     for (const c of loadGoldenSet().cases) {
-      const keys = Object.keys(toCoreInput(c.trace_input)).sort();
-      expect(keys, c.id).toEqual(c.trace_input.kind === "text" ? ["kind", "text"] : ["kind", "url"]);
+      const core = toCoreInput(c.trace_input);
+      const keys = Object.keys(core).sort();
+      if (c.category === "negative_proxy") {
+        expect(keys, c.id).toEqual(["kind", "posted_at", "url"]);
+        expect(core, c.id).toMatchObject({ posted_at: c.scoring.input_date });
+      } else {
+        expect(keys, c.id).toEqual(c.trace_input.kind === "text" ? ["kind", "text"] : ["kind", "url"]);
+      }
     }
+  });
+
+  it("passes a negative proxy's upload time to core as the input's posted_at", () => {
+    const input = { kind: "image_url" as const, url: "https://upload.wikimedia.org/a.jpg", posted_at: "2026-12-06T23:46:15Z" };
+    expect(toCoreInput(input)).toEqual(input);
   });
 });
 
@@ -105,6 +116,20 @@ describe("loadMatcher", () => {
 });
 
 describe("goldenTraceFn", () => {
+  it("gives core the upload time, so the receipt dates the input by it rather than by the run", async () => {
+    const controller = new AbortController();
+    const trace = goldenTraceFn({
+      adapters: createAdapters({ mode: "fixture", scenario: "recycled-photo" }),
+      verifyMatch: fixtureVerifyMatch("recycled-photo"),
+      rawStore: new MemoryRawStore(),
+      fetchImage: fetchBytes,
+    });
+    const input = { kind: "image_url" as const, url: "https://upload.wikimedia.org/a.jpg", posted_at: "2026-12-06T23:46:15Z" };
+    const receipt = Receipt.parse(await trace(input, { signal: controller.signal }));
+    expect(receipt.reference_time).toBe("2026-12-06T23:46:15.000Z");
+    expect(receipt.viral_post.posted_at).toBe("2026-12-06T23:46:15.000Z");
+  });
+
   it("passes the case signal to core, which stops and still returns a receipt", async () => {
     const controller = new AbortController();
     controller.abort(new Error("case timeout"));

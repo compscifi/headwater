@@ -74,6 +74,14 @@ export const withUncheckedCopy = (r: Receipt, posted_at: string): Receipt =>
     });
   });
 
+/** Moves every copy, and a `result` headwater, later or earlier by `deltaMs`, keeping their order. */
+export const withCopiesShifted = (r: Receipt, deltaMs: number): Receipt =>
+  edit(r, (d) => {
+    const shift = (iso: string) => new Date(Date.parse(iso) + deltaMs).toISOString();
+    for (const c of d.copies) c.posted_at = shift(c.posted_at);
+    if (d.headwater.posted_at) d.headwater.posted_at = shift(d.headwater.posted_at);
+  });
+
 /** A headwater row in a state other than `result`. */
 export const withoutHeadwater = (r: Receipt, state: "none_found" | "not_checked", reason: string): Receipt =>
   edit(r, (d) => {

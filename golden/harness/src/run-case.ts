@@ -6,23 +6,17 @@ import { type CaseResult, receiptCost } from "./summary.js";
 /** How long after the timeout core gets to return its partial receipt before the harness stops waiting. */
 export const DEFAULT_GRACE_MS = 10_000;
 
-/** Rejects when the signal aborts: a backstop for a trace that ignores its own signal. */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal, onAbort: () => Error): Promise<T> {
-  if (signal.aborted) return Promise.reject(onAbort());
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(onAbort());
-    signal.addEventListener("abort", abort, { once: true });
-    promise.then(
-      (v) => {
-        signal.removeEventListener("abort", abort);
-        resolve(v);
-      },
-      (e: unknown) => {
-        signal.removeEventListener("abort", abort);
-        reject(e);
-      },
-    );
+/**
+ * Rejects `ms` after the call: a backstop for a trace that ignores its own signal. The timer is a plain
+ * ref'd `setTimeout`, so it keeps Node's event loop alive; `AbortSignal.timeout` does not, and a trace
+ * awaiting a promise with no pending I/O would otherwise let the process exit mid-run.
+ */
+function withBackstop<T>(promise: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const backstop = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(onTimeout()), ms);
   });
+  return Promise.race([promise, backstop]).finally(() => clearTimeout(timer));
 }
 
 const message = (err: unknown): string => (err instanceof Error ? `${err.name === "TimeoutError" ? "timeout: " : ""}${err.message}` : String(err));
@@ -55,12 +49,11 @@ export async function runCase(
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   const signal = AbortSignal.timeout(timeoutMs);
-  const backstop = AbortSignal.timeout(timeoutMs + graceMs);
   let value: unknown;
   try {
-    value = await raceAbort(
+    value = await withBackstop(
       trace(c.trace_input, { signal }),
-      backstop,
+      timeoutMs + graceMs,
       () => new Error(`timeout: no receipt ${graceMs} ms after the ${timeoutMs} ms limit; the trace did not stop on its signal`),
     );
   } catch (err) {

@@ -5,6 +5,9 @@
  *   npm run golden        run the real pipeline (core, live adapters, local matcher) on every case
  *
  * Options: --only id,id  --tolerance-days N (default 7)  --timeout-ms N (default 120000)  --out <dir>
+ *
+ * Each case's result is written to <out>/<run_id>/cases/<id>.json as soon as it finishes, so a run that
+ * dies part-way still leaves what it measured; the summary files are written at the end.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -18,6 +21,7 @@ import { deadlineMs, isScoredPositive } from "./score.js";
 import { type CaseResult, summarize, toMarkdown } from "./summary.js";
 
 function describeInput(input: TraceInput): string {
+  if (input.kind === "image_url" && input.posted_at) return `${input.kind} ${input.url} (posted ${input.posted_at}, passed to core)`;
   if (input.kind !== "text") return `${input.kind} ${input.url}`;
   const clipped = input.text.length > 40 ? `${input.text.slice(0, 40)}…` : input.text;
   return `text "${clipped}"`;
@@ -77,16 +81,18 @@ async function main(): Promise<void> {
   const runId = startedAt.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/:/g, "-");
   const outDir = values.out ? resolve(values.out) : RESULTS_DIR;
   const trace = await createGoldenTrace({ rawDir: join(outDir, runId, "raw") });
+  const casesDir = join(outDir, runId, "cases");
+  mkdirSync(casesDir, { recursive: true });
   const results: CaseResult[] = [];
   for (const c of cases) {
     process.stdout.write(`${c.id} … `);
     const r = await runCase(c, trace, maxTolerance, timeoutMs);
+    writeFileSync(join(casesDir, `${c.id}.json`), `${JSON.stringify(r, null, 2)}\n`);
     console.log(r.status === "error" ? `error: ${r.error}` : `${r.score?.outcome} (${((r.latency_ms ?? 0) / 1000).toFixed(1)} s)`);
     results.push(r);
   }
 
   const summary = summarize(results);
-  mkdirSync(outDir, { recursive: true });
   const report = {
     run_id: runId,
     label: summary.label,

@@ -1,9 +1,14 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadGoldenSet } from "../src/load.js";
+import { HARNESS_DIR, loadGoldenSet } from "../src/load.js";
 import { Receipt } from "../src/receipt.js";
 import { runCase } from "../src/run-case.js";
 import { deadlineMs, isScoredPositive, scoreCase } from "../src/score.js";
-import { type CaseResult, isLiveReceipt, percentile, receiptCost, summarize } from "../src/summary.js";
+import { type CaseResult, isLiveReceipt, percentile, receiptCost, summarize, toMarkdown } from "../src/summary.js";
 import { citationId, containsQuote } from "../src/text.js";
 import { createAdapters, fixtureVerifyMatch, MemoryRawStore, traceReceipt } from "@headwater/core";
 import {
@@ -13,6 +18,7 @@ import {
   fixtureReceipt,
   makeCase,
   withHeadwater,
+  withCopiesShifted,
   withoutHeadwater,
   withUncheckedCopy,
 } from "./helpers.js";
@@ -143,10 +149,20 @@ describe("tolerance", () => {
     expect(new Date(deadlineMs(tight, 7)).toISOString()).toBe("2026-05-16T12:00:00.000Z");
   });
 
+  it("measures halfway from the end of a day-precision target when the input is on a later day (pope)", () => {
+    const pope = set.cases.find((gc) => gc.id === "pope-puffer-2023");
+    if (!pope) throw new Error("pope case missing");
+    expect(new Date(deadlineMs(pope, 7)).toISOString()).toBe("2023-03-25T07:38:45.500Z");
+    const lateFriday = withHeadwater(live, { posted_at: "2023-03-24T21:00:00Z" });
+    expect(scoreCase(pope, lateFriday, 7).outcome).toBe("hit");
+    expect(scoreCase(pope, withHeadwater(live, { posted_at: "2023-03-25T08:00:00Z" }), 7).outcome).toBe("miss");
+  });
+
   it("keeps a day-precision target's deadline before a same-day input (helene)", () => {
     const helene = set.cases.find((gc) => gc.id === "helene-girl-puppy-2024");
     if (!helene) throw new Error("helene case missing");
     const deadline = deadlineMs(helene, 0);
+    expect(new Date(deadline).toISOString()).toBe("2024-10-03T08:45:30.500Z");
     expect(deadline).toBeLessThan(Date.parse(helene.scoring.input_date));
     const justBefore = new Date(Date.parse(helene.scoring.input_date) - 60_000).toISOString();
     expect(scoreCase(helene, withHeadwater(live, { posted_at: justBefore }), 7).outcome).toBe("miss");
@@ -156,29 +172,69 @@ describe("tolerance", () => {
 describe("nothing_earlier", () => {
   const neg = makeCase({ kind: "nothing_earlier", target_date: "2026-12-06T23:46:15Z", input_date: "2026-12-06T23:46:15Z" });
   const malibu = set.cases.find((gc) => gc.id === "malibu-1965-ai-2026");
+  const YEAR_MS = 365 * 86_400_000;
+  /** Every fixture copy (all confirmed but one) moved a year after the input: later mirrors only. */
+  const mirrorsOnly = () => withCopiesShifted(live, YEAR_MS);
 
-  it("passes only on none_found", () => {
-    expect(scoreCase(neg, withoutHeadwater(live, "none_found", "No earlier copy found"), 7).outcome).toBe("pass");
-    expect(scoreCase(neg, withoutHeadwater(live, "not_checked", "matcher unavailable"), 7).outcome).toBe("inconclusive");
+  it("passes on none_found with nothing earlier", () => {
+    const s = scoreCase(neg, withoutHeadwater(mirrorsOnly(), "none_found", "No earlier copy found"), 7);
+    expect(s.outcome).toBe("pass");
+    expect(s.reason).toMatch(/only later copies found/);
   });
 
-  it("never passes when any copy was left not compared, even on none_found", () => {
-    const r = withUncheckedCopy(withoutHeadwater(live, "none_found", "No earlier copy found"), "2026-12-01T00:00:00Z");
+  it("passes when the only confirmed matches are later mirrors, even as a result headwater", () => {
+    const r = mirrorsOnly();
+    expect(r.headwater.state).toBe("result");
+    expect(r.copies.every((cp) => Date.parse(cp.posted_at) > Date.parse(neg.scoring.input_date))).toBe(true);
+    const s = scoreCase(neg, r, 7);
+    expect(s.outcome).toBe("pass");
+    expect(s.reason).toMatch(/only later copies found \(\d+ confirmed/);
+    expect(s.copies.verified).toBeGreaterThan(0);
+  });
+
+  it("fails a none_found receipt that lists a confirmed copy older than the input", () => {
+    const r = withoutHeadwater(live, "none_found", "No earlier copy found");
+    expect(r.copies.some((cp) => cp.match.verified && Date.parse(cp.posted_at) < Date.parse(neg.scoring.input_date))).toBe(true);
+    const s = scoreCase(neg, r, 7);
+    expect(s.outcome).toBe("fail");
+    expect(s.reason).toMatch(/^confirmed copy dated 2026-02-02T18:20:00.000Z, before the input/);
+  });
+
+  it("fails when a confirmed earlier copy is reported as the headwater", () => {
+    expect(scoreCase(neg, withHeadwater(live, { posted_at: "2026-12-01T00:00:00Z" }), 7).outcome).toBe("fail");
+  });
+
+  it("fails a headwater row naming an earlier copy the matcher did not confirm", () => {
+    const s = scoreCase(neg, constantFakeHeadwater(mirrorsOnly()), 7);
+    expect(s.outcome).toBe("fail");
+    expect(s.reason).toMatch(/did not confirm/);
+  });
+
+  it("is inconclusive when the headwater was not checked", () => {
+    const s = scoreCase(neg, withoutHeadwater(mirrorsOnly(), "not_checked", "matcher unavailable"), 7);
+    expect(s.outcome).toBe("inconclusive");
+    expect(s.reason).toMatch(/not_checked: matcher unavailable/);
+  });
+
+  it("is inconclusive when a copy dated before the input was not compared", () => {
+    const r = withUncheckedCopy(withoutHeadwater(mirrorsOnly(), "none_found", "No earlier copy found"), "2026-12-01T00:00:00Z");
     const s = scoreCase(neg, r, 7);
     expect(s.outcome).toBe("inconclusive");
-    expect(s.reason).toMatch(/not compared/);
+    expect(s.reason).toMatch(/1 earlier candidates were not compared/);
   });
 
-  it("fails when an earlier copy is reported, verified or not", () => {
-    expect(scoreCase(neg, withHeadwater(live, { posted_at: "2026-12-01T00:00:00Z" }), 7).outcome).toBe("fail");
-    expect(scoreCase(neg, constantFakeHeadwater(live), 7).outcome).toBe("fail");
+  it("passes when the only uncompared copy is later than the input", () => {
+    const r = withUncheckedCopy(withoutHeadwater(mirrorsOnly(), "none_found", "No earlier copy found"), "2026-12-08T00:00:00Z");
+    expect(scoreCase(neg, r, 7).outcome).toBe("pass");
   });
 
   it("sends a malibu copy found between the Facebook origin and the input to review", () => {
     if (!malibu) throw new Error("malibu case missing");
-    const between = withHeadwater(live, { posted_at: "2026-09-30T12:00:00Z" });
+    const later = withCopiesShifted(live, YEAR_MS);
+    const between = withHeadwater(later, { posted_at: "2026-09-30T12:00:00Z" });
     expect(scoreCase(malibu, between, 7).outcome).toBe("review");
-    expect(scoreCase(malibu, withHeadwater(live, { posted_at: "2026-09-29T12:00:00Z" }), 7).outcome).toBe("fail");
+    expect(scoreCase(malibu, withHeadwater(later, { posted_at: "2026-09-29T12:00:00Z" }), 7).outcome).toBe("fail");
+    expect(scoreCase(malibu, withoutHeadwater(later, "none_found", "No earlier copy found"), 7).outcome).toBe("pass");
   });
 
   it("checks that the uncovered origin platform is named in not_covered", () => {
@@ -216,6 +272,22 @@ describe("runCase", () => {
     expect(r.status).toBe("error");
     expect(r.error).toMatch(/^timeout: .*did not stop on its signal/);
     expect(r.receipt).toBeNull();
+  });
+
+  it("keeps the process alive until the backstop fires, even when the trace has no pending I/O", () => {
+    const dir = mkdtempSync(join(tmpdir(), "golden-hang-"));
+    const script = join(dir, "hang.mts");
+    const runCaseUrl = pathToFileURL(resolve(HARNESS_DIR, "src/run-case.ts")).href;
+    writeFileSync(
+      script,
+      `import { runCase } from ${JSON.stringify(runCaseUrl)};
+const c = { id: "hang", category: "recycled_old_photo", trace_input: { kind: "image_url", url: "https://a.example/1.jpg" }, scoring: { kind: "exact" } };
+const r = await runCase(c as never, () => new Promise(() => undefined), 7, 20, 20);
+console.log(JSON.stringify({ status: r.status, error: r.error }));
+`,
+    );
+    const out = execFileSync(resolve(HARNESS_DIR, "node_modules/.bin/tsx"), [script], { encoding: "utf8", timeout: 20_000 });
+    expect(JSON.parse(out)).toEqual({ status: "error", error: expect.stringMatching(/did not stop on its signal/) });
   });
 
   it("hands the timeout to the trace as a signal, and keeps the partial receipt core returns", async () => {
@@ -311,19 +383,34 @@ describe("summary", () => {
     const error: CaseResult = { ...scored("b", "miss", null), status: "error", score: null, error: "timeout", latency_ms: 2000 };
     const s = summarize([scored("a", "hit", live), error, scored("c", "review", live)]);
     expect(s.label).toBe("live");
-    expect(s.positives).toMatchObject({ scored: 2, hits: 1, errors: 1, hit_rate: 0.5, rehearsal_hit_rate: null });
+    expect(s.rates?.positives).toEqual({ scored: 2, hits: 1, misses: 0, errors: 1, hit_rate: 0.5 });
     expect(s.review.map((r) => r.id)).toEqual(["c"]);
-    expect(s.by_category.recycled_old_photo).toMatchObject({ scored: 2, hits: 1, hit_rate: 0.5 });
+    expect(s.rates?.by_category.recycled_old_photo).toEqual({ scored: 2, hits: 1, hit_rate: 0.5 });
     expect(s.latency_ms.p95).toBe(2000);
   });
 
-  it("labels a run with any fixture receipt a rehearsal and withholds the hit rate", () => {
-    const s = summarize([scored("a", "hit", live), scored("b", "hit", fixture)]);
+  it("labels a run with any fixture receipt a rehearsal and computes no rate at all", () => {
+    const s = summarize([scored("a", "hit", live), scored("b", "miss", fixture)]);
     expect(s.label).toBe("rehearsal");
-    expect(s.positives.hit_rate).toBeNull();
-    expect(s.positives.rehearsal_hit_rate).toBe(1);
-    expect(s.by_kind.exact?.hit_rate).toBeNull();
+    expect(s.rates).toBeNull();
+    expect(JSON.stringify(s)).not.toMatch(/hit_rate|pass_rate/);
     expect(s.not_live).toEqual([{ id: "b", mode: "fixture", fixture: true }]);
+  });
+
+  it("prints no percentage and no n/m rate line for a rehearsal", () => {
+    const negative: CaseResult = { ...scored("n", "hit", fixture), kind: "nothing_earlier" };
+    negative.score = negative.score && { ...negative.score, outcome: "pass" };
+    const results = [scored("a", "hit", live), scored("b", "miss", fixture), negative];
+    const md = toMarkdown("run1", 7, results, summarize(results));
+    expect(md).toMatch(/Hit rate: not computed \(rehearsal\)/);
+    expect(md).not.toContain("%");
+    expect(md).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+    expect(md).toMatch(/\| a \| exact \| hit \|/);
+  });
+
+  it("prints the hit rate for a live run", () => {
+    const results = [scored("a", "hit", live), scored("b", "miss", live)];
+    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Trace hit rate: 1\/2 \(50\.0%\)/);
   });
 
   it("never counts a local-mode receipt (no subnet call) toward a headline rate", async () => {
@@ -342,7 +429,7 @@ describe("summary", () => {
     expect(isLiveReceipt(local)).toBe(false);
     const s = summarize([scored("a", "hit", live), scored("b", "miss", local)]);
     expect(s.label).toBe("rehearsal");
-    expect(s.positives.hit_rate).toBeNull();
+    expect(s.rates).toBeNull();
     expect(s.not_live).toEqual([{ id: "b", mode: "local", fixture: false }]);
   });
 

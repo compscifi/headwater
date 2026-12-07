@@ -35,10 +35,15 @@ export interface CaseResult {
 export interface Rate {
   scored: number;
   hits: number;
-  /** Only in a live run. */
   hit_rate: number | null;
-  /** Only in a rehearsal run; never a measured result. */
-  rehearsal_hit_rate: number | null;
+}
+
+/** Computed only for a live run. A rehearsal computes no rate of any kind. */
+export interface Rates {
+  positives: Rate & { misses: number; errors: number };
+  by_category: Partial<Record<Category, Rate>>;
+  by_kind: Partial<Record<ScoringKind, Rate>>;
+  negatives: { scored: number; passes: number; fails: number; inconclusive: number; errors: number; pass_rate: number | null };
 }
 
 export interface RunSummary {
@@ -48,10 +53,8 @@ export interface RunSummary {
   not_live: { id: string; mode: Receipt["mode"]; fixture: boolean }[];
   /** Copies across every receipt. Not-compared copies are unscored. */
   copies: { compared: number; not_compared: number; verified: number };
-  positives: Rate & { misses: number; errors: number };
-  by_category: Partial<Record<Category, Rate>>;
-  by_kind: Partial<Record<ScoringKind, Rate>>;
-  negatives: { scored: number; passes: number; fails: number; inconclusive: number; errors: number; pass_rate: number | null };
+  /** Null in a rehearsal: its per-case outcomes are a pipeline check, not a measurement. */
+  rates: Rates | null;
   review: { id: string; url: string | null; posted_at: string | null; reason: string }[];
   recorded: string[];
   not_covered: { checked: number; named: number; missing: string[] };
@@ -114,17 +117,36 @@ function inHitRate(r: CaseResult): boolean {
   return o === "hit" || o === "miss" || o === "error";
 }
 
-function rate(rs: CaseResult[], live: boolean): Rate {
+const count = (rs: CaseResult[], o: Outcome | "error") => rs.filter((r) => outcomeOf(r) === o).length;
+
+function rate(rs: CaseResult[]): Rate {
   const scored = rs.filter(inHitRate);
-  const hits = scored.filter((r) => outcomeOf(r) === "hit").length;
-  const value = rateOf(hits, scored.length);
-  return { scored: scored.length, hits, hit_rate: live ? value : null, rehearsal_hit_rate: live ? null : value };
+  const hits = count(scored, "hit");
+  return { scored: scored.length, hits, hit_rate: rateOf(hits, scored.length) };
 }
 
-function groupRates<K extends string>(rs: CaseResult[], key: (r: CaseResult) => K, live: boolean): Partial<Record<K, Rate>> {
+function groupRates<K extends string>(rs: CaseResult[], key: (r: CaseResult) => K): Partial<Record<K, Rate>> {
   const groups = new Map<K, CaseResult[]>();
   for (const r of rs.filter(inHitRate)) groups.set(key(r), [...(groups.get(key(r)) ?? []), r]);
-  return Object.fromEntries([...groups].map(([k, g]) => [k, rate(g, live)])) as Partial<Record<K, Rate>>;
+  return Object.fromEntries([...groups].map(([k, g]) => [k, rate(g)])) as Partial<Record<K, Rate>>;
+}
+
+function liveRates(results: CaseResult[]): Rates {
+  const positives = results.filter(inHitRate);
+  const negScored = results.filter((r) => r.kind === "nothing_earlier" && outcomeOf(r) !== "review");
+  return {
+    positives: { ...rate(positives), misses: count(positives, "miss"), errors: count(positives, "error") },
+    by_category: groupRates(results, (r) => r.category),
+    by_kind: groupRates(results, (r) => r.kind),
+    negatives: {
+      scored: negScored.length,
+      passes: count(negScored, "pass"),
+      fails: count(negScored, "fail"),
+      inconclusive: count(negScored, "inconclusive"),
+      errors: count(negScored, "error"),
+      pass_rate: rateOf(count(negScored, "pass"), negScored.length),
+    },
+  };
 }
 
 export function summarize(results: CaseResult[]): RunSummary {
@@ -133,10 +155,6 @@ export function summarize(results: CaseResult[]): RunSummary {
   const live = withReceipt.length > 0 && notLive.length === 0;
   const copyCounts = withReceipt.map((r) => countCopies(r.receipt));
   const total = (k: keyof ReturnType<typeof countCopies>) => copyCounts.reduce((n, c) => n + c[k], 0);
-  const positives = results.filter(inHitRate);
-  const negatives = results.filter((r) => r.kind === "nothing_earlier");
-  const count = (rs: CaseResult[], o: Outcome | "error") => rs.filter((r) => outcomeOf(r) === o).length;
-  const negScored = negatives.filter((r) => outcomeOf(r) !== "review");
   const notCovered = results.filter((r) => r.score?.not_covered_named != null);
 
   const latencies = results.map((r) => r.latency_ms).filter((l): l is number => l !== null);
@@ -152,17 +170,7 @@ export function summarize(results: CaseResult[]): RunSummary {
     label: live ? "live" : "rehearsal",
     not_live: notLive.map((r) => ({ id: r.id, mode: r.receipt.mode, fixture: r.receipt.fixture })),
     copies: { compared: total("compared"), not_compared: total("not_compared"), verified: total("verified") },
-    positives: { ...rate(positives, live), misses: count(positives, "miss"), errors: count(positives, "error") },
-    by_category: groupRates(results, (r) => r.category, live),
-    by_kind: groupRates(results, (r) => r.kind, live),
-    negatives: {
-      scored: negScored.length,
-      passes: count(negScored, "pass"),
-      fails: count(negScored, "fail"),
-      inconclusive: count(negScored, "inconclusive"),
-      errors: count(negScored, "error"),
-      pass_rate: rateOf(count(negScored, "pass"), negScored.length),
-    },
+    rates: live ? liveRates(results) : null,
     review: results
       .filter((r) => outcomeOf(r) === "review")
       .map((r) => ({
@@ -193,9 +201,22 @@ const fmt = (v: number | null | undefined, digits = 2): string => (v == null ? "
 const pct = (v: number | null): string => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
 const secs = (ms: number | null | undefined): string => fmt(ms == null ? null : ms / 1000, 1);
 
-function rateLine(r: Rate): string {
-  const value = r.hit_rate ?? r.rehearsal_hit_rate;
-  return `${r.hits}/${r.scored} (${pct(value)})`;
+const rateLine = (r: Rate): string => `${r.hits}/${r.scored} (${pct(r.hit_rate)})`;
+
+function rateLines(rates: Rates | null): string[] {
+  if (!rates) {
+    return [
+      "- Hit rate: not computed (rehearsal).",
+      "- Honest-negative pass rate: not computed (rehearsal).",
+    ];
+  }
+  const { positives, by_category, by_kind, negatives } = rates;
+  return [
+    `- Trace hit rate: ${rateLine(positives)}; errors count as misses (${positives.errors} errors).`,
+    ...Object.entries(by_category).map(([k, r]) => `  - ${k}: ${rateLine(r as Rate)}`),
+    `- By scoring kind: ${Object.entries(by_kind).map(([k, r]) => `${k} ${rateLine(r as Rate)}`).join(", ") || "–"}.`,
+    `- Honest negatives: ${negatives.passes}/${negatives.scored} said "no earlier copy found" (${negatives.inconclusive} not fully checked, ${negatives.errors} errors).`,
+  ];
 }
 
 export function toMarkdown(runId: string, toleranceDays: number, results: CaseResult[], s: RunSummary): string {
@@ -204,19 +225,16 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     `# Golden set run ${runId}${rehearsal ? " (rehearsal)" : ""}`,
     "",
     rehearsal
-      ? `**Rehearsal, not a measured result.** ${s.not_live.length ? `Not live: ${s.not_live.map((r) => `${r.id} (${r.mode}${r.fixture ? ", replayed fixtures" : ""})`).join(", ")}.` : "No receipt came back."} No hit rate is published from this run.`
+      ? `**Rehearsal, not a measured result.** ${s.not_live.length ? `Not live: ${s.not_live.map((r) => `${r.id} (${r.mode}${r.fixture ? ", replayed fixtures" : ""})`).join(", ")}.` : "No receipt came back."} No rate is computed from this run; the table below is a pipeline check only.`
       : "Every receipt in this run came from live subnet calls.",
     "",
     `A hit needs a verified image match dated no earlier than the known earliest copy and no later than ${toleranceDays} days after it, and never more than halfway to the input post. Older verified copies go to review.`,
     "",
-    `- ${rehearsal ? "Rehearsal hit rate" : "Trace hit rate"}: ${rateLine(s.positives)}; errors count as misses (${s.positives.errors} errors).`,
-    ...Object.entries(s.by_category).map(([k, r]) => `  - ${k}: ${rateLine(r as Rate)}`),
-    `- By scoring kind: ${Object.entries(s.by_kind).map(([k, r]) => `${k} ${rateLine(r as Rate)}`).join(", ") || "–"}.`,
-    `- Honest negatives: ${s.negatives.passes}/${s.negatives.scored} said "no earlier copy found" (${s.negatives.inconclusive} not fully checked, ${s.negatives.errors} errors).`,
+    ...rateLines(s.rates),
     `- Review (left out of every rate until a human checks): ${s.review.map((r) => r.id).join(", ") || "none"}.`,
     `- Recorded, not scored: ${s.recorded.join(", ") || "none"}.`,
     `- Copies: ${s.copies.compared} compared (${s.copies.verified} verified), ${s.copies.not_compared} not compared and left unscored.`,
-    `- Uncovered origin platform named in "not covered": ${s.not_covered.named}/${s.not_covered.checked}${s.not_covered.missing.length ? ` (missing: ${s.not_covered.missing.join(", ")})` : ""}.`,
+    `- Uncovered origin platform named in "not covered": ${s.not_covered.named} of ${s.not_covered.checked} cases${s.not_covered.missing.length ? ` (missing: ${s.not_covered.missing.join(", ")})` : ""}.`,
     `- Latency, harness wall clock, p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s. Receipt total p95: ${secs(s.receipt_total_ms.p95)} s.`,
     `- Step p95: ${Object.entries(s.step_p95_ms).map(([k, v]) => `${k} ${secs(v)} s`).join(", ") || "–"}.`,
     `- Cost reported by the subnets: $${s.cost_usd.reported_total.toFixed(4)} total, $${fmt(s.cost_usd.reported_mean_per_receipt, 4)} mean per receipt. List-price estimates, not reported: $${s.cost_usd.estimated_total.toFixed(4)}. ${s.cost_usd.unpriced_calls} live calls carried no cost.`,

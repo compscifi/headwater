@@ -35,7 +35,7 @@
     {
       "id": "trump-1300-check-2024",
       "label": "$1,300 check",
-      "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X. The one political chip, kept only if it hits in the first live run.",
+      "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X.",
       "display_label": "X post, Oct 2024",
       "link": "https://x.com/private_acct_34/status/1845630210655613030",
       "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/trump-hurricane-relief-check/" },
@@ -47,6 +47,7 @@
       "why": "A CC0 photo first posted on 6 Dec 2026; the receipt should say no earlier copy was found and list what was searched.",
       "display_label": "Wikimedia Commons image, Dec 2026",
       "link": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg",
+      "posted_at": "2026-12-06T23:46:15Z",
       "source": {
         "outlet": "Wikimedia Commons",
         "url": "https://commons.wikimedia.org/wiki/File:%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg"

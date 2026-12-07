@@ -1399,7 +1399,8 @@
       },
       "trace_input": {
         "kind": "image_url",
-        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg"
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg",
+        "posted_at": "2026-12-06T23:46:15Z"
       },
       "scoring": {
         "target_platform": "web",
@@ -1440,7 +1441,11 @@
         "transformations": [],
         "reference_urls": ["https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg"]
       },
-      "trace_input": { "kind": "image_url", "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg" },
+      "trace_input": {
+        "kind": "image_url",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Bay_Bridge_New_East_Span_Clipper_Card.jpg",
+        "posted_at": "2026-12-06T23:52:18Z"
+      },
       "scoring": {
         "target_platform": "web",
         "target_date": "2026-12-06T23:52:18Z",

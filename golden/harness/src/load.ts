@@ -61,7 +61,11 @@ export function checkChips(chips: Chips, set: GoldenSet): string[] {
       continue;
     }
     if (c.trace_input.kind === "text") problems.push(`${chip.id}: a text-input case cannot be a chip`);
-    else if (chip.link !== c.trace_input.url) problems.push(`${chip.id}: link is not the case's trace_input.url`);
+    else {
+      if (chip.link !== c.trace_input.url) problems.push(`${chip.id}: link is not the case's trace_input.url`);
+      const postedAt = c.trace_input.kind === "image_url" ? c.trace_input.posted_at : undefined;
+      if (chip.posted_at !== postedAt) problems.push(`${chip.id}: posted_at must be the case's trace_input.posted_at (${postedAt ?? "none"})`);
+    }
     const source = chipSource(c);
     if (chip.source.url !== source.url || chip.source.outlet !== source.outlet) {
       problems.push(`${chip.id}: source must be ${source.outlet} ${source.url}`);

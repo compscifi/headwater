@@ -31,6 +31,17 @@ describe("golden-set.json", () => {
     expect(GoldenSet.safeParse(JSON.parse(readFileSync(GOLDEN_SET_PATH, "utf8"))).success).toBe(true);
   });
 
+  it("allows an input's posted_at only on a negative proxy, equal to its input_date", () => {
+    const negIndex = raw.cases.findIndex((c) => c.category === "negative_proxy");
+    const posIndex = raw.cases.findIndex((c) => c.category !== "negative_proxy");
+    const edited = (i: number, trace_input: Record<string, unknown>) =>
+      GoldenSet.safeParse({ ...raw, cases: raw.cases.map((c, j) => (j === i ? { ...c, trace_input } : c)) });
+    const neg = raw.cases[negIndex]?.trace_input as Record<string, unknown>;
+    expect(edited(negIndex, { ...neg, posted_at: "2026-12-01T00:00:00Z" }).success).toBe(false);
+    const image = { kind: "image_url", url: "https://upload.wikimedia.org/a.jpg", posted_at: "2026-12-01T00:00:00Z" };
+    expect(edited(posIndex, image).success).toBe(false);
+  });
+
   it("has 12 to 20 positive cases and at least one negative proxy", () => {
     const negatives = set.cases.filter((c) => c.category === "negative_proxy");
     const positives = set.cases.length - negatives.length;
@@ -146,6 +157,15 @@ describe("chips.json", () => {
     expect(linkHandle("https://www.reddit.com/user/someone/comments/a")).toBe("someone");
     expect(linkHandle("https://www.reddit.com/r/pics/comments/a")).toBeNull();
     expect(linkHandle("https://upload.wikimedia.org/wikipedia/commons/c/c4/a.jpg")).toBeNull();
+  });
+
+  it("carries a negative proxy's upload time with its link, and nothing else does", () => {
+    const fresh = chips.chips.find((chip) => chip.id === "negative-commons-taitung-scale-2026");
+    expect(fresh?.posted_at).toBe("2026-12-06T23:46:15Z");
+    for (const chip of chips.chips.filter((ch) => ch !== fresh)) expect(chip.posted_at, chip.id).toBeUndefined();
+    if (!fresh) throw new Error("fresh-photo chip missing");
+    const problems = checkChips({ ...chips, chips: [{ ...fresh, posted_at: "2026-12-01T00:00:00Z" }] }, set);
+    expect(problems.join("\n")).toMatch(/posted_at must be the case's trace_input.posted_at/);
   });
 
   it("stays provisional until a recorded live run", () => {
