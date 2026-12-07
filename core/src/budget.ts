@@ -16,7 +16,7 @@ export interface BudgetCaps {
 export type BudgetKey = keyof BudgetCaps;
 
 export const DEFAULT_BUDGET: BudgetCaps = {
-  "desearch.x_search": 10,
+  "desearch.x_search": 11,
   "desearch.web": 2,
   "desearch.urls": 1,
   "desearch.user_posts": 3,

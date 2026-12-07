@@ -1,0 +1,18 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (TwitterScraperTweet, XUserPostsResponse, WebSearchResultsResponse), not a recorded response; failure case: 503 upstream_failed, documented as not charged",
+  "cases": [
+    {
+      "match": {},
+      "status": 503,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0",
+        "X-Desearch-Usage-Count": "0"
+      },
+      "body": {
+        "detail": {
+          "error_code": "upstream_failed"
+        }
+      }
+    }
+  ]
+}

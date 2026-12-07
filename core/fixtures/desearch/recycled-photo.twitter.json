@@ -1,0 +1,252 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (TwitterScraperTweet, XUserPostsResponse, WebSearchResultsResponse), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "query": "flooded highway shark",
+        "start_date": "2026-11-19T14:05:00Z"
+      },
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.00170",
+        "X-Desearch-Usage-Count": "10",
+        "X-Desearch-Service": "X Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": [
+        {
+          "id": "1990900000000000002",
+          "text": "Is this real? Shark on a flooded highway is going around again.",
+          "created_at": "2026-11-20T09:00:00+00:00",
+          "url": "https://x.com/example_newsdesk/status/1990900000000000002",
+          "user": {
+            "id": "u_example_newsdesk",
+            "username": "example_newsdesk",
+            "name": "Example newsdesk",
+            "followers_count": 250000
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-newsdesk.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        },
+        {
+          "id": "1990950000000000003",
+          "text": "shark on the flooded highway!!",
+          "created_at": "2026-11-20T12:30:00+00:00",
+          "url": "https://x.com/example_reposter/status/1990950000000000003",
+          "user": {
+            "id": "u_example_reposter",
+            "username": "example_reposter",
+            "name": "Example reposter",
+            "followers_count": 1200
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-reposter.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        }
+      ]
+    },
+    {
+      "match": {
+        "query": "shark street flood",
+        "start_date": "2026-11-19T14:05:00Z"
+      },
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.00170",
+        "X-Desearch-Usage-Count": "10",
+        "X-Desearch-Service": "X Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": [
+        {
+          "id": "1990900000000000002",
+          "text": "Is this real? Shark on a flooded highway is going around again.",
+          "created_at": "2026-11-20T09:00:00+00:00",
+          "url": "https://x.com/example_newsdesk/status/1990900000000000002",
+          "user": {
+            "id": "u_example_newsdesk",
+            "username": "example_newsdesk",
+            "name": "Example newsdesk",
+            "followers_count": 250000
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-newsdesk.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        }
+      ]
+    },
+    {
+      "match": {
+        "query": "flooded highway shark",
+        "start_date": "2026-11-13T14:05:00Z"
+      },
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.00170",
+        "X-Desearch-Usage-Count": "10",
+        "X-Desearch-Service": "X Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": [
+        {
+          "id": "1989000000000000004",
+          "text": "Our sand tiger shark says hello. No flooded highway required.",
+          "created_at": "2026-11-15T10:00:00+00:00",
+          "url": "https://x.com/example_aquarium/status/1989000000000000004",
+          "user": {
+            "id": "u_example_aquarium",
+            "username": "example_aquarium",
+            "name": "Example aquarium",
+            "followers_count": 30000
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-aquarium-different-shark.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        }
+      ]
+    },
+    {
+      "match": {
+        "query": "flooded highway shark",
+        "start_date": "2025-11-20T14:05:00Z"
+      },
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.00170",
+        "X-Desearch-Usage-Count": "10",
+        "X-Desearch-Service": "X Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": [
+        {
+          "id": "1886000000000000005",
+          "text": "Made this composite for my storm-surge art series. Digital art, not a real photo. Shark from my aquarium shots, highway from a 2019 flood photo I took. Prints of the whole series go up next week, so please ask before reposting it anywhere.",
+          "created_at": "2026-02-02T18:20:00+00:00",
+          "url": "https://x.com/example_artist/status/1886000000000000005",
+          "user": {
+            "id": "u_example_artist",
+            "username": "example_artist",
+            "name": "Example artist",
+            "followers_count": 5100
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-artist-original.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        }
+      ]
+    },
+    {
+      "match": {
+        "query": "flooded highway shark",
+        "start_date": "2026-11-20T14:05:00Z"
+      },
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.00170",
+        "X-Desearch-Usage-Count": "10",
+        "X-Desearch-Service": "X Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": [
+        {
+          "id": "1991300000000000006",
+          "text": "Insane. A shark on the flooded highway tonight.",
+          "created_at": "2026-11-21T08:00:00+00:00",
+          "url": "https://x.com/example_bigaccount/status/1991300000000000006",
+          "user": {
+            "id": "u_example_bigaccount",
+            "username": "example_bigaccount",
+            "name": "Example bigaccount",
+            "followers_count": 900000
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-bigaccount.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        },
+        {
+          "id": "1991100000000000007",
+          "text": "Update: the flooded highway shark photo is circulating widely.",
+          "created_at": "2026-11-20T16:00:00+00:00",
+          "url": "https://x.com/example_newsdesk/status/1991100000000000007",
+          "user": {
+            "id": "u_example_newsdesk",
+            "username": "example_newsdesk",
+            "name": "Example newsdesk",
+            "followers_count": 250000
+          },
+          "media": [
+            {
+              "media_url": "https://pbs.twimg.com/media/FIXTURE-newsdesk-2.jpg",
+              "type": "photo"
+            }
+          ],
+          "reply_count": 0,
+          "retweet_count": 0,
+          "like_count": 0,
+          "quote_count": 0,
+          "bookmark_count": 0
+        }
+      ]
+    },
+    {
+      "match": {},
+      "status": 200,
+      "headers": {
+        "X-Desearch-Cost-Usd": "0.00170",
+        "X-Desearch-Usage-Count": "10",
+        "X-Desearch-Service": "X Search",
+        "X-Desearch-Currency": "USD"
+      },
+      "body": []
+    }
+  ]
+}

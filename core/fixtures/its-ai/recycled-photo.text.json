@@ -1,0 +1,27 @@
+{
+  "_fixture_source": "hand-written from https://documenter.gw.postman.com/api/collections/33759613/2sBYArSrc8 (POST /api/v2/text), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "target": "headwater"
+      },
+      "status": 200,
+      "body": {
+        "score": 0.08,
+        "ai_percentage": 0,
+        "probabilities": {
+          "ai": 0,
+          "ai_low": 0,
+          "human": 0.9,
+          "human_low": 0.1
+        },
+        "segments": [
+          0.05,
+          0.09,
+          0.1
+        ],
+        "report_id": "00000000-0000-0000-0000-000000000000"
+      }
+    }
+  ]
+}

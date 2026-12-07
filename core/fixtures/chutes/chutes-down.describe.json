@@ -1,0 +1,9 @@
+{
+  "_fixture_source": "hand-written failure case: simulates Chutes not answering",
+  "cases": [
+    {
+      "match": {},
+      "timeout": true
+    }
+  ]
+}

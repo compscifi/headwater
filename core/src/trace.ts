@@ -174,6 +174,7 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 
 const X_STATUS = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/[^/]+\/status\/(\d+)/i;
 const REDDIT_POST = /^https?:\/\/(?:www\.|old\.|new\.)?reddit\.com\/r\/[^/]+\/comments\/([a-z0-9]+)/i;
+const SPREAD_DAYS = 3;
 // X launched in March 2006; URL lookups use the whole history as their window.
 const X_EPOCH = "2006-03-21T00:00:00Z";
 
@@ -725,15 +726,37 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     });
   });
 
+  // Spread is measured from the day before the viral post through up to three days after it.
+  const spreadEndMs = Math.min(now().getTime(), reference.getTime() + SPREAD_DAYS * 86_400_000);
+  const spreadWindow =
+    spreadEndMs - reference.getTime() >= 3_600_000
+      ? { start: windows[0]!.end, end: new Date(Math.floor(spreadEndMs / 1000) * 1000).toISOString().replace(".000Z", "Z") }
+      : null;
+  let spreadCount: number | null = null;
+
   rowStarted("amplifiers", "Who is spreading it");
   const amplifierStep = runStep("amplifiers", async (signal): Promise<{ accounts: Amplifiers["accounts"]; callIds: string[] }> => {
-    await abortable(Promise.all(window0Done), signal).catch(() => undefined);
+    const ctx = ctxFor(signal);
+    const spreadPosts: SocialPost[] = [];
+    const forward =
+      desearch && spreadWindow && queryStrings[0]
+        ? desearch
+            .searchX(ctx, { query: queryStrings[0], start_date: spreadWindow.start, end_date: spreadWindow.end, sort: "Top" })
+            .then(({ posts }) => {
+              spreadPosts.push(...posts);
+              spreadCount = new Set(posts.map((p) => p.id)).size;
+            })
+            .catch((err: unknown) => note(`Could not search for posts after the viral one: ${reasonFor(err)}.`))
+        : Promise.resolve();
+    await abortable(Promise.all([...window0Done, forward]), signal).catch(() => undefined);
     const viralAuthor = viral.author?.toLowerCase() ?? null;
+    const fromMs = Date.parse(windows[0]!.start);
+    const toMs = spreadWindow ? Date.parse(spreadWindow.end) : Date.parse(windows[0]!.end);
     const byAuthor = new Map<string, { posts: SocialPost[]; followers: number | null }>();
-    for (const p of allPosts) {
+    for (const p of [...allPosts, ...spreadPosts]) {
       if (p.platform !== "x" || !p.author || !p.posted_at) continue;
       const t = Date.parse(p.posted_at);
-      if (t < Date.parse(windows[0]!.start) || t > Date.parse(windows[0]!.end)) continue;
+      if (t < fromMs || t > toMs) continue;
       if (p.author.toLowerCase() === viralAuthor) continue;
       const entry = byAuthor.get(p.author) ?? { posts: [], followers: null };
       if (!entry.posts.some((q) => q.id === p.id)) entry.posts.push(p);
@@ -743,7 +766,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     const ranked = [...byAuthor.entries()]
       .sort(([a, x], [b, y]) => (y.followers ?? -1) - (x.followers ?? -1) || y.posts.length - x.posts.length || (a < b ? -1 : 1))
       .slice(0, limits.amplifierAccounts);
-    const ctx = ctxFor(signal);
     const callIds: string[] = [];
     const accounts = await mapPool(ranked, 2, async ([username, entry]) => {
       const first = entry.posts[0]!;
@@ -1004,10 +1026,13 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   rowResult("text_check", textCheck.state, textCheck.reason, textCheck.call_id ? [textCheck.call_id] : [], textCheck);
 
   // ---------- Compose ----------
-  const mentionCurve = windows.map((w, i) => {
-    const wc = windowCounts[i]!;
-    return { start: w.start, end: w.end, x: wc.xOk ? wc.x.size : null, reddit: wc.redditOk ? wc.reddit.size : null };
-  });
+  const mentionCurve = windows
+    .map((w, i) => {
+      const wc = windowCounts[i]!;
+      return { start: w.start, end: w.end, x: wc.xOk ? wc.x.size : null, reddit: wc.redditOk ? wc.reddit.size : null };
+    })
+    .reverse();
+  if (spreadWindow) mentionCurve.push({ start: spreadWindow.start, end: spreadWindow.end, x: spreadCount, reddit: null });
   const searchCallIds = calls.filter((c) => c.subnet !== "local" && c.subnet !== "chutes" && c.subnet !== "its_ai").map((c) => c.call_id);
   const hasCurve = mentionCurve.some((b) => b.x !== null || b.reddit !== null);
   const ampCallIds = amplifierResult.callIds.length > 0 ? amplifierResult.callIds : searchCallIds;
@@ -1024,7 +1049,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       amplifierResult.accounts.length > 0
         ? null
         : hasCurve
-          ? "No other account posted matching text in the day before the viral post"
+          ? "No other account posted matching text between a day before and three days after the viral post"
           : "No search source answered, so spread could not be measured",
     accounts: amplifierResult.accounts,
     mention_curve: mentionCurve,

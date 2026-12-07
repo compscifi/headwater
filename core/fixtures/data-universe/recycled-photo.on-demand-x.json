@@ -1,0 +1,87 @@
+{
+  "_fixture_source": "hand-written from https://docs.macrocosmos.ai/subnets/subnet-13-data-universe/readme/gravity.md (OnDemandData) and macrocosm-os/data-universe vali_utils/on_demand/output_models.py, not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "keywords": [
+          "flooded",
+          "highway",
+          "shark"
+        ],
+        "start_date": "2026-10-21T14:05:00Z"
+      },
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": [
+          {
+            "uri": "https://x.com/example_mirror/status/1984000000000000008",
+            "datetime": "2026-10-30T07:45:00+00:00",
+            "source": "X",
+            "label": null,
+            "text": "Shark on a flooded highway after the storm. Unreal.",
+            "media": [
+              "https://pbs.twimg.com/media/FIXTURE-mirror.jpg"
+            ],
+            "tweet": {
+              "id": "1984000000000000008"
+            },
+            "user": {
+              "username": "@example_mirror",
+              "display_name": "Example Mirror",
+              "followers_count": 800
+            }
+          }
+        ],
+        "meta": {}
+      }
+    },
+    {
+      "match": {
+        "keywords": [
+          "flooded",
+          "highway",
+          "shark"
+        ],
+        "start_date": "2026-11-19T14:05:00Z"
+      },
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": [
+          {
+            "uri": "https://x.com/example_reposter/status/1990950000000000003",
+            "datetime": "2026-11-20T12:30:00+00:00",
+            "source": "X",
+            "label": null,
+            "content": "shark on the flooded highway!!",
+            "media": [
+              {
+                "type": "photo",
+                "url": "https://pbs.twimg.com/media/FIXTURE-reposter.jpg"
+              }
+            ],
+            "tweet": {
+              "id": "1990950000000000003"
+            },
+            "user": {
+              "username": "@example_reposter",
+              "display_name": "Example Reposter",
+              "followers_count": 1200
+            }
+          }
+        ],
+        "meta": {}
+      }
+    },
+    {
+      "match": {},
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": [],
+        "meta": {}
+      }
+    }
+  ]
+}

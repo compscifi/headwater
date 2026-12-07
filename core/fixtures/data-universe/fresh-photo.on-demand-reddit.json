@@ -1,0 +1,14 @@
+{
+  "_fixture_source": "hand-written from https://docs.macrocosmos.ai/subnets/subnet-13-data-universe/readme/gravity.md (OnDemandData) and macrocosm-os/data-universe vali_utils/on_demand/output_models.py, not a recorded response",
+  "cases": [
+    {
+      "match": {},
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": [],
+        "meta": {}
+      }
+    }
+  ]
+}

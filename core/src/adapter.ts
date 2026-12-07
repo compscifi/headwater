@@ -369,7 +369,7 @@ export abstract class SubnetAdapter {
           fixture_source: fixtureSource,
           recorded_at: now().toISOString(),
           request: redactedRequest,
-          response: status === null ? null : { status, headers: redactHeaders(resHeaders), body },
+          response: status === null ? null : { status, headers: redactHeaders(resHeaders), body: redactBody(body) },
           error,
         } satisfies RawDocument),
         secrets,
