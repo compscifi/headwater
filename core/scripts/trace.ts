@@ -12,8 +12,9 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { httpFetchImage } from "../src/fetchImage.ts";
 import { FsRawStore } from "../src/rawStore.ts";
-import { createAdapters, fixtureVerifyMatch, httpFetchImage, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
+import { createAdapters, fixtureVerifyMatch, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
 import { traceReceipt, type TraceInput, type VerifyMatch } from "../src/trace.ts";
 
 const MIME: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" };
