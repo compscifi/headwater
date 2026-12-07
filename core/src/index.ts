@@ -26,6 +26,7 @@ export {
   matcherVerifyMatch,
   MatcherUnavailableError,
   httpFetchImage,
+  isPrivateAddress,
   KEY_ENV,
 } from "./setup.ts";
-export type { AdapterSetup, MatcherModule } from "./setup.ts";
+export type { AdapterSetup, FetchImageOptions, MatcherModule } from "./setup.ts";
