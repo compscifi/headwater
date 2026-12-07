@@ -1,0 +1,27 @@
+{
+  "name": "@headwater/golden-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs the Headwater trace pipeline over the golden set and records hit rate, time gap, latency and cost.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dry-run": "tsx src/run.ts --dry-run",
+    "golden": "tsx src/run.ts",
+    "verify-sources": "tsx src/verify-sources.ts",
+    "emit-schema": "tsx scripts/emit-schema.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
