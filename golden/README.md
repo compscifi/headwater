@@ -6,7 +6,7 @@ Public, already-debunked cases with a known earliest copy, used to measure how o
 | --- | --- |
 | `golden-set.json` | 16 fact-checked cases and 2 negative proxies |
 | `schema.json` | JSON Schema for the set, generated from `harness/src/schema.ts` (`npm run emit-schema`) |
-| `chips.json` | 5 demo chips. The web app reads this file (`golden/chips.json`) and keeps no list of its own. All are provisional until they hit in a live run. |
+| `chips.json` | 5 demo chips. The web app reads this file (`golden/chips.json`) and keeps no list of its own. All are provisional until they hit in a live run. Each chip's `link` stays on the server and is never shown; the app shows `label` and `display_label`. |
 | `harness/` | The runner, scoring, source re-verification and tests |
 | `results/` | One `<run_id>.json` and `<run_id>.md` per run, and the raw subnet responses under `<run_id>/raw/` |
 
@@ -68,22 +68,24 @@ For each case the harness passes only `trace_input` (a post URL, image URL or te
 
 - **Trace hit rate.** A hit needs all of these:
   - The receipt's headwater row is a `result` that carries a `call_id` and a `raw_response_url`.
-  - Its copy is in `copies[]` with `match.verified === true` from the local image matcher (`method` not `unavailable`).
+  - Its copy is in `copies[]` as a `result` with `match.verified === true` and `match.method` of `perceptual_hash` or `orb_ransac`, the local image matcher's two confirming methods. `none` is a matcher rejection; `text_exact` confirms only a text input.
   - The copy is older than the input and dated no earlier than the known earliest copy.
   - It is no later than the end of the known earliest day plus a tolerance (`--tolerance-days`, default 7), and never more than halfway from the known earliest copy to the input. So a hit is always closer to the origin than to the viral post.
 
   An unverified headwater is a miss. Errors and timeouts count as misses.
+- **Unchecked copies.** A copy the matcher never answered for (`state: "not_checked"`, `match.method: "not_compared"`: unreadable image, per-candidate limit, verify deadline, cancel) is unscored: never a rejection, never a match. Each case records how many copies were compared, verified and not compared, and a miss says when unchecked copies may hide an earlier one. A positive case whose headwater could not be checked is still a miss, so leaving cases unchecked never raises the hit rate.
 - **Review.** A verified copy older than the known earliest is scored `review`. It is listed in the summary and left out of every rate until a human checks it. Once a human confirms it, its URL goes in the case's `scoring.confirmed_older_copies`, and from then on finding it counts as a hit.
-- **Live only.** A hit rate is published only when every receipt in the run has `mode: "live"`. Any other run is labelled "rehearsal" in the results file. It reports a `rehearsal_hit_rate`, and its `hit_rate` is empty.
+- **Live only.** A hit rate is published only when every receipt in the run is live: `mode: "live"`, `fixture: false`, no call replayed from a fixture, and at least one live call. A `local` receipt (no subnet call at all, for example a trace cancelled before its first call), a `fixture` or a `mixed` one makes the run a "rehearsal": it reports a `rehearsal_hit_rate`, its `hit_rate` is empty, and `not_live` names the receipts that caused it.
 - **Breakdowns.** Hit rate per category and per scoring kind. "Label lost" and "recycled real photo" are the two failure modes the product has to show.
 - **Time gap.** Days from the known earliest copy to the copy found (negative means older), and days from the copy found back to the input.
-- **Honest negatives.** A `nothing_earlier` case passes only when the headwater row is `none_found`. A row that is `not_checked` scores as inconclusive and counts against the pass rate.
+- **Honest negatives.** A `nothing_earlier` case passes only when the headwater row is `none_found` and every copy was compared. A `not_checked` row, or any copy left `not_compared`, scores as inconclusive and counts against the pass rate.
   - For malibu, the known origin is a Facebook post. A verified X, Reddit or web copy dated between that post and the input would be a correct find, so it scores `review`.
 - **Not covered.** When the known origin is on a platform Headwater does not search, the harness checks that `searched.not_covered` names it.
 - **Drift.** The drift row's state and label are stored per case for review. Drift is not scored yet.
 - **Not scored.** `origin_unknown` cases (gaza and hollywood) and text-input cases (salvador and iran) are run and recorded, but left out of the hit rate. A text input gives the matcher no image to confirm.
 - **Receipt.** The full receipt is stored per case. Every row carries `{platform, subnet, netuid, call_id, raw_response_url}`, and the raw responses are written under `results/<run_id>/raw/`.
-- **Cost per receipt.** Reported cost counts only live calls whose cost came from the subnet itself: Desearch's `X-Desearch-Cost-Usd` header, or a cost in the response body. List-price estimates are totalled separately and never added to it. A fixture call's cost is never counted. Live calls with no cost are counted, not estimated.
+- **Cost per receipt.** Reported cost counts only live calls whose `cost_source` is `x_desearch_cost_usd_header` or `body_cost_usd`: the cost the subnet itself reported. List-price estimates are totalled separately and never added to it. A `fixture` cost (core's `cost.fixture_usd`) is never counted. Live calls with no cost are counted, not estimated.
+- **Timeouts.** The case timeout (`--timeout-ms`) reaches core as `signal`, so calls in flight stop and nothing new is sent. Core returns a partial receipt, which is kept (its calls were paid for and count toward cost), but the case is an error. If no receipt arrives 10 s after the timeout, the harness stops waiting and records that too.
 - **Latency.** Harness wall-clock time per receipt (p50, p95 and max), plus core's `timings.total_ms` and the p95 of each step, so the 45 s p95 target can be traced to a step.
 
 ## Running it
@@ -100,15 +102,18 @@ npm run golden -- [--only id,id] [--tolerance-days 7] [--timeout-ms 120000]
 `npm run golden` is the counted run. `src/core-shim.ts` builds it from core's `traceReceipt` with:
 
 - live adapters (`createAdapters({ mode: "live" })`)
-- the local matcher's `verifyMatch` from `matcher/`
+- the local matcher from `matcher/`, wrapped with core's `matcherVerifyMatch` (bytes when core has them, else the URL; 12 s fetch limit, the same as core's per-candidate limit)
 - an `FsRawStore`
 - core's `httpFetchImage`
+- the case timeout as `signal`
 
 It stops before the first case if a key (`DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY`, `CHUTES_API_KEY`) or the matcher is missing. It never falls back to a fixture or stand-in matcher.
 
 ## Public copy
 
-Private individuals in this set (the accounts that posted copies, and two Facebook creators) are listed per case in `publication_limits` with `keep_private: true`. Two images, super-bowl and gaza, are flagged the same way. None of them may appear as static copy anywhere a judge or the public can read: this README, chip labels, pages, reels, screenshots or OG images. A test enforces this for this README and the chip copy. A chip's `link` is the post the app traces, not text to display. A live receipt may show a handle that a subnet returned, because that is the product.
+Private individuals in this set (the accounts that posted copies, and two Facebook creators) are listed per case in `publication_limits` with `keep_private: true`. Two images, super-bowl and gaza, are flagged the same way. None of them may appear as static copy anywhere a judge or the public can read: this README, chip labels, pages, reels, screenshots or OG images. A test enforces this for this README and the chip copy. A live receipt may show a handle that a subnet returned, because that is the product.
+
+**Chip links are server-only.** A chip's `link` is the post the app traces, and for X posts its path is a private account's handle. The web app must never render it, put it in page HTML or JSON, or send it to the browser: the client sends the chip `id`, and the server route looks up `link` in `chips.json` and traces it. Where the input is shown (the chip, the input field after a chip is picked, the receipt's input line before the viral-post row comes back), the app shows `display_label`, which is platform and month only ("X post, Oct 2024"). `checkChips` refuses a display label that contains the link's handle, any do-not-publish name, a URL or a path.
 
 ## Caveats
 

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { goldenSetJsonSchema } from "../src/json-schema.js";
-import { CHIPS_PATH, GOLDEN_DIR, GOLDEN_SET_PATH, SCHEMA_PATH, checkChips, loadChips, loadGoldenSet } from "../src/load.js";
-import { COVERED_PLATFORMS, GoldenSet, wordCount } from "../src/schema.js";
+import { CHIPS_PATH, GOLDEN_DIR, GOLDEN_SET_PATH, SCHEMA_PATH, checkChips, inputMonth, linkHandle, loadChips, loadGoldenSet } from "../src/load.js";
+import { Chips, COVERED_PLATFORMS, GoldenSet, wordCount } from "../src/schema.js";
 import { deadlineMs, isScoredPositive, toMs } from "../src/score.js";
 
 const set = loadGoldenSet();
@@ -118,6 +118,36 @@ describe("chips.json", () => {
     for (const chip of chips.chips) expect(wordCount(chip.label)).toBeLessThanOrEqual(3);
   });
 
+  it("gives every chip a display label that hides the link's handle", () => {
+    for (const chip of chips.chips) {
+      const handle = linkHandle(chip.link);
+      if (handle) expect(chip.display_label.toLowerCase(), chip.id).not.toContain(handle.toLowerCase());
+      expect(chip.display_label, chip.id).not.toMatch(/[@/]|http/);
+    }
+    expect(chips.chips.filter((chip) => linkHandle(chip.link) !== null).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("refuses a display label that leaks a handle, a do-not-publish name, a URL or the wrong month", () => {
+    const first = chips.chips[0];
+    if (!first) throw new Error("no chips");
+    const handle = linkHandle(first.link);
+    if (!handle) throw new Error("first chip should be an X post");
+    const month = inputMonth(set.cases.find((c) => c.id === first.id)?.scoring.input_date ?? "");
+    const withLabel = (display_label: string) => checkChips({ ...chips, chips: [{ ...first, display_label }] }, set);
+    expect(withLabel(`${handle} post, ${month}`).join("\n")).toMatch(/shows the link's handle/);
+    expect(withLabel(`private_acct_05 post, ${month}`).join("\n")).toMatch(/do-not-publish private_acct_05/);
+    expect(withLabel("X post, Jan 1999").join("\n")).toMatch(/input's month/);
+    expect(() => Chips.parse({ ...chips, chips: [{ ...first, display_label: `x.com/${handle}` }] })).toThrow(/handle, URL or path/);
+    expect(withLabel(`X post, ${month}`)).toEqual([]);
+  });
+
+  it("reads handles out of X, Twitter and Reddit links only", () => {
+    expect(linkHandle("https://twitter.com/someone/status/1")).toBe("someone");
+    expect(linkHandle("https://www.reddit.com/user/someone/comments/a")).toBe("someone");
+    expect(linkHandle("https://www.reddit.com/r/pics/comments/a")).toBeNull();
+    expect(linkHandle("https://upload.wikimedia.org/wikipedia/commons/c/c4/a.jpg")).toBeNull();
+  });
+
   it("stays provisional until a recorded live run", () => {
     for (const chip of chips.chips) expect(chip.provisional, chip.id).toBe(true);
   });
@@ -132,7 +162,7 @@ describe("public copy", () => {
   const limits = set.cases.flatMap((c) => c.publication_limits.filter((l) => l.kind !== "visual"));
   const publicTexts: [string, string][] = [
     ["golden/README.md", readFileSync(`${GOLDEN_DIR}/README.md`, "utf8")],
-    ...loadChips(CHIPS_PATH).chips.map((chip): [string, string] => [`chip ${chip.id}`, `${chip.label}\n${chip.why}`]),
+    ...loadChips(CHIPS_PATH).chips.map((chip): [string, string] => [`chip ${chip.id}`, `${chip.label}\n${chip.display_label}\n${chip.why}`]),
   ];
 
   it("never names a do-not-publish account or creator", () => {

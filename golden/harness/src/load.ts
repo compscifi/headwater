@@ -31,9 +31,24 @@ export function chipSource(c: GoldenCase): { outlet: string; url: string | null 
 
 export const POLITICAL_TAG = "politics_or_war";
 
+/** "Oct 2024": the month a chip's input was posted (UTC), as its display label shows it. */
+export const inputMonth = (isoDate: string): string =>
+  new Date(isoDate).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** The account a post link names (X/Twitter handle, Reddit user), or null. */
+export function linkHandle(link: string): string | null {
+  const url = new URL(link);
+  const [first, second] = url.pathname.split("/").filter(Boolean);
+  const host = url.hostname.toLowerCase().replace(/^(www|mobile|old)\./, "");
+  if ((host === "x.com" || host === "twitter.com") && first) return first;
+  if (host === "reddit.com" && (first === "user" || first === "u") && second) return second;
+  return null;
+}
+
 /**
  * chips.json is the one list the web app reads, so it must agree with golden-set.json:
  * the link is the case's trace input, the source its fact check, and at most one chip is political.
+ * The display label must not leak the link's handle or any do-not-publish name.
  */
 export function checkChips(chips: Chips, set: GoldenSet): string[] {
   const byId = new Map(set.cases.map((c) => [c.id, c]));
@@ -50,6 +65,16 @@ export function checkChips(chips: Chips, set: GoldenSet): string[] {
     const source = chipSource(c);
     if (chip.source.url !== source.url || chip.source.outlet !== source.outlet) {
       problems.push(`${chip.id}: source must be ${source.outlet} ${source.url}`);
+    }
+    const month = inputMonth(c.scoring.input_date);
+    if (!chip.display_label.endsWith(`, ${month}`)) problems.push(`${chip.id}: display_label must end with the input's month, ", ${month}"`);
+    const shown = chip.display_label.toLowerCase();
+    const handle = linkHandle(chip.link);
+    if (handle && shown.includes(handle.toLowerCase())) problems.push(`${chip.id}: display_label shows the link's handle`);
+    for (const limit of set.cases.flatMap((gc) => gc.publication_limits)) {
+      if (limit.kind !== "visual" && shown.includes(limit.value.toLowerCase())) {
+        problems.push(`${chip.id}: display_label names do-not-publish ${limit.value}`);
+      }
     }
     if (c.tags.includes(POLITICAL_TAG)) political++;
   }

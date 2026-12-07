@@ -197,7 +197,19 @@ export const Chip = z.object({
   id: z.string().min(1),
   label: z.string().refine((l) => wordCount(l) <= 3, { message: "label must be at most 3 words" }),
   why: z.string().min(1),
-  /** The case's `trace_input.url`: what the web app traces when the chip is picked. */
+  /**
+   * What the web app shows for the chip's input, in place of the link: platform and month only,
+   * e.g. "X post, Oct 2024". Never a handle, a URL or a path.
+   */
+  display_label: z
+    .string()
+    .min(1)
+    .refine((l) => !/[@/]|https?:|www\./i.test(l), { message: "display_label must not contain a handle, URL or path" }),
+  /**
+   * The case's `trace_input.url`: what the server traces when the chip is picked. It can carry a private
+   * account's handle, so it is never rendered and never sent to the browser: the client sends the chip `id`
+   * and the server looks the link up. Show `display_label` instead.
+   */
   link: HttpsUrl,
   /** Where a judge can read why this example is known: the case's first fact check, or the Commons page for a negative proxy. */
   source: z.object({ outlet: z.string().min(1), url: HttpsUrl }),
@@ -207,7 +219,7 @@ export const Chip = z.object({
 export type Chip = z.infer<typeof Chip>;
 
 export const Chips = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   status: z.string().min(1),
   chips: z.array(Chip).min(4).max(6),
 });

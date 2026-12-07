@@ -1,11 +1,12 @@
 {
-  "version": 2,
+  "version": 3,
   "status": "Provisional until the first live golden run. A chip ships only if its case hit (or, for the fresh photo, passed) in a recorded live run; the political chip is picked after that run.",
   "chips": [
     {
       "id": "milton-space-maysak-2024",
       "label": "Milton from space",
       "why": "A genuine 2015 NASA photo of Typhoon Maysak, flipped and cropped, posted as Hurricane Milton. Shows why provenance beats detection: a detector would pass it.",
+      "display_label": "X post, Oct 2024",
       "link": "https://x.com/private_acct_37/status/1844019698184409457",
       "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/hurricane-milton-from-space/" },
       "provisional": true
@@ -14,6 +15,7 @@
       "id": "pope-puffer-2023",
       "label": "Pope in puffer",
       "why": "The best-known AI image, first posted in a Midjourney subreddit. From 2023, so it also shows how far back the subnets reach.",
+      "display_label": "X post, Mar 2023",
       "link": "https://twitter.com/private_acct_38/status/1639647708154675200",
       "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/not-real-photo-pope-in-puffy-coat/" },
       "provisional": true
@@ -22,6 +24,7 @@
       "id": "malibu-1965-ai-2026",
       "label": "Malibu, 1965",
       "why": "Recent; first posted on a Facebook AI-art page, so the honest answer is nothing earlier on X, Reddit or the web.",
+      "display_label": "X post, Sep 2026",
       "link": "https://x.com/private_acct_11/status/2105346170675728736",
       "source": {
         "outlet": "Lead Stories",
@@ -33,6 +36,7 @@
       "id": "trump-1300-check-2024",
       "label": "$1,300 check",
       "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X. The one political chip, kept only if it hits in the first live run.",
+      "display_label": "X post, Oct 2024",
       "link": "https://x.com/private_acct_34/status/1845630210655613030",
       "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/trump-hurricane-relief-check/" },
       "provisional": true
@@ -41,6 +45,7 @@
       "id": "negative-commons-taitung-scale-2026",
       "label": "Dec 6 photo",
       "why": "A CC0 photo first posted on 6 Dec 2026; the receipt should say no earlier copy was found and list what was searched.",
+      "display_label": "Wikimedia Commons image, Dec 2026",
       "link": "https://upload.wikimedia.org/wikipedia/commons/c/c4/%E8%87%BA%E6%9D%B1%E6%97%85%E8%A1%8C%E5%8D%9A%E7%89%A9%E9%A4%A8%E5%85%A7%E5%8F%B0%E7%A7%A4.jpg",
       "source": {
         "outlet": "Wikimedia Commons",
