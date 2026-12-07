@@ -20,7 +20,7 @@ function dctMatrix(n: number): Float64Array {
 /**
  * pHash of a size x size grayscale image (row-major bytes): the 2-D DCT's
  * low-frequency `lowFreq` x `lowFreq` block, one bit per coefficient, set
- * when the coefficient is above the block's median.
+ * when the coefficient is above the median of the block's AC coefficients.
  */
 export function phashFromGray(
   pixels: Uint8Array,
@@ -48,9 +48,11 @@ export function phashFromGray(
       coeffs[k * lowFreq + l] = sum;
     }
   }
-  const sorted = Float64Array.from(coeffs).sort();
-  const mid = sorted.length / 2;
-  const median = (sorted[mid - 1]! + sorted[mid]!) / 2;
+  // The DC coefficient is mean brightness, not structure: it is left out of
+  // the median and its bit is always 0, as in the standard pHash.
+  const ac = Float64Array.from(coeffs.subarray(1)).sort();
+  const median = ac[(ac.length - 1) / 2]!;
+  coeffs[0] = -Infinity;
   return bitsToBigint(coeffs, (v) => v > median);
 }
 

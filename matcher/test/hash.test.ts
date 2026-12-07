@@ -34,14 +34,19 @@ describe("phashFromGray", () => {
   it("ignores a uniform brightness shift", () => {
     const pixels = Uint8Array.from({ length: 1024 }, (_, i) => 40 + (((i * 37) % 151) ^ (i >> 5)));
     const brighter = pixels.map((v) => v + 30);
-    // Only the DC coefficient moves, and it is the largest either way.
+    // Only the DC coefficient moves, and it is not part of the hash.
     expect(phashFromGray(brighter)).toBe(phashFromGray(pixels));
+  });
+
+  it("leaves the DC bit at 0", () => {
+    const pixels = Uint8Array.from({ length: 1024 }, (_, i) => 200 + ((i * 13) % 50));
+    expect(phashFromGray(pixels) >> 63n).toBe(0n);
   });
 
   it("inverts every AC bit when the image is inverted", () => {
     const pixels = Uint8Array.from({ length: 1024 }, (_, i) => ((i * 37) % 251) ^ (i >> 5));
     const inverted = pixels.map((v) => 255 - v);
-    // DC stays above the median either way; the 63 AC coefficients flip sign.
+    // The 63 AC coefficients flip sign; the DC bit is 0 in both.
     expect(hammingDistance(phashFromGray(pixels), phashFromGray(inverted))).toBeGreaterThanOrEqual(60);
   });
 });
