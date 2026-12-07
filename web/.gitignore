@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Next.js writes a note for coding agents here on `next dev`; keep it out of the repo
+/AGENTS.md
