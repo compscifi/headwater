@@ -20,4 +20,4 @@ Every file in `originals/` is a public-domain or CC0 photo from Wikimedia Common
 
 Licences were read from each file's Commons metadata (`LicenseShortName`, `License`) on Dec 6, 2026.
 
-The caption and screenshot transforms draw text with whatever of DejaVu Sans, Liberation Sans, Arial or Helvetica fontconfig finds. The fake post header ("Daily Viral Clips", "@dailyviralclips") is invented for the test and refers to no real account.
+The caption and screenshot transforms draw text with whatever of DejaVu Sans, Liberation Sans, Arial or Helvetica fontconfig finds. The names in the fake screenshots ("Daily Viral Clips", "@dailyviralclips", "r/OldSchoolCool", "u/throwaway_8812") and their captions were made up for the test. Any real account with one of those names has nothing to do with it.
