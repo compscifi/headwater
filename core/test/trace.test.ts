@@ -239,3 +239,41 @@ describe("live setup", () => {
     );
   });
 });
+
+describe("fixture data never reads as live", () => {
+  const upload = (caption: string) => ({
+    kind: "image_upload" as const,
+    bytes: new TextEncoder().encode("viral image bytes"),
+    mime: "image/jpeg",
+    caption,
+    posted_at: "2026-11-20T14:05:00Z",
+  });
+  const scenarios: [string, TraceInput, Parameters<typeof scenarioAdapters>[0], string][] = [
+    ["recycled-photo", { kind: "x_url", url: VIRAL_URL }, {}, "recycled-photo"],
+    ["fresh-photo", upload("Morning fog over the reservoir trail, taken on my walk today"), { desearch: "fresh-photo", du: "fresh-photo", chutes: "fresh-photo" }, "fresh-photo"],
+    ["chutes-down", { kind: "x_url", url: VIRAL_URL }, { chutes: "chutes-down" }, "recycled-photo"],
+    ["desearch-down", upload(VIRAL_CAPTION), { desearch: "desearch-down" }, "recycled-photo"],
+  ];
+
+  it.each(scenarios)("%s: no reported or estimated spend, the receipt is badged as fixture", async (_name, input, s, matcher) => {
+    const { receipt } = await run(input, scenarioAdapters(s), matcher);
+    expect(receipt.cost.reported_usd).toBe(0);
+    expect(receipt.cost.estimated_usd).toBe(0);
+    expect(receipt.cost.unpriced_calls).toBe(0);
+    expect(receipt.mode).toBe("fixture");
+    expect(receipt.fixture).toBe(true);
+    expect(receipt.fixture_kinds).toEqual(["hand_written"]);
+  });
+
+  it("keeps the replayed arithmetic apart in fixture_usd", async () => {
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}));
+    expect(receipt.cost.fixture_usd).toBeGreaterThan(0);
+  });
+
+  it("a receipt with no subnet call is local, not live", async () => {
+    const { receipt } = await run({ kind: "x_url", url: "https://x.com/notapost" }, scenarioAdapters({}));
+    expect(receipt.calls.every((c) => c.mode === "local")).toBe(true);
+    expect(receipt.mode).toBe("local");
+    expect(receipt.fixture).toBe(false);
+  });
+});

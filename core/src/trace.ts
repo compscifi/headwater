@@ -1083,16 +1083,23 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     webLeads.push(r);
   }
 
-  const modes = new Set(calls.filter((c) => c.mode !== "local").map((c) => c.mode));
-  const reported = calls.filter((c) => c.cost_source === "x_desearch_cost_usd_header" || c.cost_source === "body_cost_usd");
-  const estimated = calls.filter((c) => c.cost_source === "estimate_from_list_price");
-  const round = (n: number) => Math.round(n * 1e6) / 1e6;
+  const subnetCalls = calls.filter((c) => c.mode !== "local");
+  const modes = new Set(subnetCalls.map((c) => c.mode));
+  const liveCalls = subnetCalls.filter((c) => c.mode === "live");
+  const sumCost = (list: CallRecord[]) => Math.round(list.reduce((sum, c) => sum + (c.cost_usd ?? 0), 0) * 1e6) / 1e6;
+  const fixtureKinds = [...new Set(subnetCalls.map((c) => c.fixture_kind).filter((k) => k !== null))].sort();
+  let mode: Receipt["mode"] = "local";
+  if (modes.size > 1) mode = "mixed";
+  else if (modes.has("live")) mode = "live";
+  else if (modes.has("fixture")) mode = "fixture";
 
   const receipt = Receipt.parse({
     schema_version: RECEIPT_SCHEMA_VERSION,
     receipt_id: receiptId,
     created_at: createdAt.toISOString(),
-    mode: modes.size > 1 ? "mixed" : ([...modes][0] ?? "live"),
+    mode,
+    fixture: modes.has("fixture"),
+    fixture_kinds: fixtureKinds,
     reference_time: reference.toISOString(),
     input: ingest.receiptInput,
     viral_post: viral,
@@ -1119,9 +1126,10 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     calls,
     timings: { total_ms: Math.round(performance.now() - t0), steps },
     cost: {
-      reported_usd: round(reported.reduce((sum, c) => sum + (c.cost_usd ?? 0), 0)),
-      estimated_usd: round(estimated.reduce((sum, c) => sum + (c.cost_usd ?? 0), 0)),
-      unpriced_calls: calls.filter((c) => c.mode !== "local" && c.cost_usd === null).length,
+      reported_usd: sumCost(liveCalls.filter((c) => c.cost_source === "x_desearch_cost_usd_header" || c.cost_source === "body_cost_usd")),
+      estimated_usd: sumCost(liveCalls.filter((c) => c.cost_source === "estimate_from_list_price")),
+      fixture_usd: sumCost(subnetCalls.filter((c) => c.cost_source === "fixture")),
+      unpriced_calls: liveCalls.filter((c) => c.outcome === "ok" && c.cost_usd === null).length,
     },
   });
   emit({ type: "done", receipt, at: at() });

@@ -286,7 +286,12 @@ export const Receipt = z.object({
   schema_version: z.literal(RECEIPT_SCHEMA_VERSION),
   receipt_id: z.string(),
   created_at: IsoTime,
-  mode: z.enum(["live", "fixture", "mixed"]),
+  /** From the subnet calls actually made: `local` when none was made, `mixed` when live and fixture calls are both present. */
+  mode: z.enum(["live", "fixture", "mixed", "local"]),
+  /** True when any subnet answer here was replayed from a fixture. The UI must badge such a receipt. */
+  fixture: z.boolean(),
+  /** Which kinds of fixture were replayed, for the badge text. Empty for a fully live receipt. */
+  fixture_kinds: z.array(z.enum(["hand_written", "recorded"])),
   reference_time: IsoTime,
   input: ReceiptInput,
   viral_post: ViralPost,
@@ -302,8 +307,13 @@ export const Receipt = z.object({
   calls: z.array(CallRecord),
   timings: z.object({ total_ms: z.number().nonnegative(), steps: z.array(StepTiming) }),
   cost: z.object({
+    /** Live calls only: what the subnet reported (Desearch header or body). */
     reported_usd: z.number().nonnegative(),
+    /** Live calls only: list-price estimates where no cost was reported. */
     estimated_usd: z.number().nonnegative(),
+    /** Fixture calls: the same arithmetic on replayed data. Never spend; never add it to the two above. */
+    fixture_usd: z.number().nonnegative(),
+    /** Successful live calls with no reported or estimated cost. */
     unpriced_calls: z.number().int(),
   }),
 });
