@@ -44,9 +44,9 @@ Every module that reads `process.env` imports `server-only`, so importing one fr
 
 | Route | What it does |
 | --- | --- |
-| `GET /` | The receipt page: one input (post link, image link or image file), example chips from `src/data/chips.json`, and the receipt. Chips marked `"placeholder": true` render disabled. |
-| `GET /api/health` | `{ ok, version, time, subnets: { desearch, dataUniverse, chutes, itsAi } }`. Each subnet is `{ configured: boolean }`, based on whether its key is set. Key values are never returned. |
-| `POST /api/trace` | JSON `{ "link": "<url>" }` or multipart form data with a `file` field (JPEG, PNG, WebP or GIF, up to 4 MB). Returns `400` with `{ error }` for invalid input, `429` with `Retry-After` when rate limited, otherwise a `text/event-stream`. |
+| `GET /` | The receipt page: one input (post link, image link or image file) and the receipt. Until `PIPELINE_CONNECTED` in `src/lib/pipeline-status.ts` is true, the receipt opens with "Not connected yet." and describes the pipeline in the future tense. Example chips come from `src/data/chips.json`; the Examples section stays hidden until at least one chip has `"placeholder": false`. |
+| `GET /api/health` | `{ ok, version, time, pipeline, subnets: { desearch, dataUniverse, chutes, itsAi } }`. `pipeline` is `"connected"` or `"not connected"`. Each subnet is `{ configured: boolean }`, based on whether its key is set. Key values are never returned. |
+| `POST /api/trace` | JSON `{ "link": "<url>" }` or multipart form data with a `file` field (JPEG, PNG, WebP or GIF, up to 4 MB, typed by its leading bytes rather than the declared type). Returns `400` with `{ error }` for invalid input, `429` with `Retry-After` when rate limited, otherwise a `text/event-stream`. |
 | `GET /api/raw/[callId]` | Will serve the stored raw subnet response for one call. Returns `404 { "error": "not found" }` for now. |
 
 ### Trace events
@@ -66,13 +66,17 @@ Each SSE frame is `event: <type>` plus `data: <json>`, where the JSON is one of:
 
 ### Accepted links
 
-- X posts: `x.com` or `twitter.com`, `/<user>/status/<id>`
-- Reddit posts: `reddit.com/r/<sub>/comments/<id>` and `redd.it/<id>`
-- Image links: any http(s) URL whose path ends in `.jpg`, `.jpeg`, `.png`, `.webp` or `.gif`
+Links must be https, with no username, password or port. Post links are rewritten to one canonical form with share-tracking queries dropped.
+
+- X posts: `x.com`, `twitter.com`, `mobile.` variants and the `vxtwitter.com`, `fxtwitter.com`, `fixupx.com`, `fixvx.com` mirrors; `/<user>/status/<id>` (a `/photo/1` suffix is fine) and `/i/web/status/<id>`. Rewritten to `https://x.com/...`.
+- Reddit posts: `/r/<sub>/comments/<id>`, `/comments/<id>`, `/gallery/<id>` and `redd.it/<id>` on `reddit.com` and its `www.`, `old.`, `new.`, `np.`, `m.` and `sh.` hosts. App share links (`/r/<sub>/s/<id>`) are accepted as they are; the pipeline follows their redirect.
+- Image links: a path ending in `.jpg`, `.jpeg`, `.png`, `.webp` or `.gif` (this covers `i.redd.it` and `preview.redd.it`), or `pbs.twimg.com/media/<id>?format=jpg|png|webp`.
+
+Refused before anything is fetched: IP literals (IPv4 in any notation the URL parser folds, and IPv6), `localhost`, single-label hosts, and `.localhost`, `.local`, `.internal`, `.home.arpa`, `.lan`. This only checks the text of the link. The fetcher in `../core` must resolve DNS and refuse private, loopback, link-local and CGNAT addresses on every request and redirect.
 
 ### Rate limit
 
-`/api/trace` allows 10 requests per IP per 10 minutes, held in process memory. On Vercel this is best effort: each function instance counts separately and a cold start resets it. A shared store replaces it before the public demo.
+`/api/trace` allows 10 valid traces per IP per 10 minutes, held in process memory. Invalid input gets its `400` without counting. A refused request gets `429`, `Retry-After` in seconds, and a message with the wait in minutes. On Vercel this is best effort: each function instance counts separately and a cold start resets it. A shared store replaces it before the public demo.
 
 ## Vercel settings
 
