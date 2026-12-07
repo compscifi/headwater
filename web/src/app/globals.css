@@ -1,4 +1,4 @@
-/* The approved reel's room: night water, one river-blue for the line upstream and for what you can act on. */
+/* The approved reel's room: night water, one river-blue for the line upstream and the headwater; links also carry an underline. */
 :root {
   --night: #06080b;
   --deep: #0b0f14;
@@ -82,10 +82,19 @@ input {
   color: inherit;
 }
 
+/* A link reads as a link by its underline, not by the blue alone: river is also the line's colour. */
 a {
   color: var(--river);
+  text-decoration: underline;
   text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--river) 45%, transparent);
   text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) {
+  a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 :focus-visible {

@@ -214,36 +214,6 @@
   transition: color 120ms ease-out, transform 120ms ease-out;
 }
 
-/* With a receipt on the page, the examples stay one tap away but compact. */
-.examples:has(~ [data-phase]:not([data-phase="idle"])) .chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 0;
-}
-
-.examples:has(~ [data-phase]:not([data-phase="idle"])) .chips > li {
-  border: 0;
-}
-
-.examples:has(~ [data-phase]:not([data-phase="idle"])) .chip {
-  width: auto;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-}
-
-.examples:has(~ [data-phase]:not([data-phase="idle"])) .chip:disabled {
-  border-style: dashed;
-  border-color: var(--rule);
-}
-
-.examples:has(~ [data-phase]:not([data-phase="idle"])) .chipNote {
-  display: none;
-}
-
 .chip:active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -276,13 +246,20 @@
   text-align: left;
 }
 
-.examples:has(~ [data-phase]:not([data-phase="idle"])) {
-  margin-top: 1.25rem;
+/* With a receipt on the page: the other runnable examples, as one quiet line. */
+.also {
+  max-width: calc(var(--desk) + 1.5rem);
+  margin: 1rem auto 0;
+  padding: 0 0.75rem;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--slate);
+  text-align: center;
 }
 
-.examples:has(~ [data-phase]:not([data-phase="idle"])) > .hint,
-.examples:has(~ [data-phase]:not([data-phase="idle"])) > .label {
-  display: none;
+.also .textButton:disabled {
+  cursor: progress;
+  color: var(--slate);
 }
 
 @media (max-width: 30rem) {

@@ -1,13 +1,20 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import type { Receipt as ReceiptData } from "@headwater/core";
 
 import {
   buildModel,
+  callLabels,
   formatWhen,
   groupSearches,
+  imageSrc,
+  sampleBannerLead,
   sampleBannerText,
+  splitMark,
   thenAndNow,
+  tracedImageSrc,
   timingLine,
   upstream,
   windowLines,
@@ -47,12 +54,22 @@ function RawLink({ url, doc, label, children }: { url: string; doc: unknown; lab
   );
 }
 
-/** "GET /twitter", "POST OnDemandData": the method and the last part of the path, short enough for a tag. */
-function shortEndpoint(endpoint: string): string {
-  if (endpoint.startsWith("local:")) return "local record";
-  const [method, path = ""] = endpoint.split(" ");
-  const last = path.split("/").filter(Boolean).pop() ?? path;
-  return path.split("/").filter(Boolean).length <= 1 ? endpoint : `${method} ${last}`;
+/**
+ * The post's picture, small: evidence, not a gallery. A fixed box so nothing shifts while it loads; a picture
+ * that does not load leaves a quiet empty box, never a broken-image icon.
+ */
+function Thumb({ src, alt, size }: { src: string | null; alt: string; size: "lead" | "stop" }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!src) return null;
+  return (
+    <span className={styles.thumb} data-size={size} data-failed={failed === src || undefined}>
+      {failed === src ? null : (
+        // A plain img on purpose: these are third-party media URLs (or our own small route), not assets to optimise.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+      )}
+    </span>
+  );
 }
 
 /**
@@ -65,6 +82,7 @@ function Provenance({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData
   const words = [row.platform, row.source, sample ? "sample" : null].filter(Boolean);
   if (words.length === 0 && calls.length === 0) return null;
   const rowNetuid = calls[0]?.netuid ?? null;
+  const labels = callLabels(calls.filter((c) => c !== undefined), receipt.searched.windows);
   return (
     <p className={styles.provenance}>
       {words.length > 0 ? <span className={styles.tags}>{words.join(" · ")}</span> : null}
@@ -74,14 +92,14 @@ function Provenance({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData
             key={call.call_id}
             url={call.raw_response_url!}
             doc={raws[call.call_id]}
-            label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${call.endpoint}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
+            label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${labels.get(call.call_id) ?? call.endpoint}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
           >
-            <span title={call.endpoint}>
+            <span>
               {call.netuid !== null && call.netuid !== rowNetuid ? `SN${call.netuid} ` : ""}
-              {shortEndpoint(call.endpoint)}
-            </span>
-            <span aria-hidden="true" className={styles.arrow}>
-              ↗
+              <BreakAtSlashes text={labels.get(call.call_id) ?? call.endpoint} />
+              <span aria-hidden="true" className={styles.arrow}>
+                ↗
+              </span>
             </span>
           </RawLink>
         ) : null,
@@ -92,59 +110,98 @@ function Provenance({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData
 
 const quoted = (text: string) => `“${text}”`;
 
-/** One stop on the line: what the post said, who and when, how the image was matched, and its raw calls. */
-function Stop({ row, receipt, raws, label }: { row: ListRow; receipt: ReceiptData; raws: Raws; label?: string }) {
+/** A long path wraps after a slash, never inside a word: "/sn13.v1.Sn13Service/" then "OnDemandData". */
+function BreakAtSlashes({ text }: { text: string }) {
+  const parts = text.split("/");
+  return parts.map((part, i) => (
+    <span key={i}>
+      {i > 0 ? "/" : null}
+      {part}
+      {i < parts.length - 1 && i > 0 ? <wbr /> : null}
+    </span>
+  ));
+}
+
+/** A caption in quotes, with the words the drift check found word for word underlined. */
+function Said({ text, mark, className }: { text: string; mark: string | null; className: string }) {
+  const parts = splitMark(text, mark);
   return (
-    <>
-      {label ? <p className={styles.stopLabel}>{label}</p> : null}
-      {row.said ? <p className={styles.said}>{quoted(row.said)}</p> : null}
-      {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
-      {!row.said && row.reason ? <p className={styles.meta}>{row.reason}</p> : null}
-      <Provenance row={row} receipt={receipt} raws={raws} />
-      {row.match ? <p className={styles.evidence}>{row.match.text}</p> : null}
-      {row.imageNote ? <p className={styles.evidence}>Image: {row.imageNote}</p> : null}
-    </>
+    <p className={className}>
+      “
+      {parts ? (
+        <>
+          {parts[0]}
+          <mark className={styles.mark}>{parts[1]}</mark>
+          {parts[2]}
+        </>
+      ) : (
+        text
+      )}
+      ”
+    </p>
+  );
+}
+
+/** One stop on the line: the picture, what the post said, who and when, how the image was matched, and its raw calls. */
+function Stop({
+  row,
+  receipt,
+  raws,
+  label,
+  image,
+  mark = null,
+  size = "stop",
+}: {
+  row: ListRow;
+  receipt: ReceiptData;
+  raws: Raws;
+  label?: string;
+  image: string | null;
+  mark?: string | null;
+  size?: "lead" | "stop";
+}) {
+  const alt = label ? `Image in the ${label.toLowerCase()}` : row.who ? `Image in ${row.who}’s post` : "Image in this post";
+  return (
+    <div className={styles.stopBody} data-has-image={image ? true : undefined} data-size={size}>
+      <Thumb src={image} alt={alt} size={size} />
+      <div className={styles.stopText}>
+        {label ? <p className={styles.stopLabel}>{label}</p> : null}
+        {row.said ? <Said text={row.said} mark={mark} className={styles.said} /> : null}
+        {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
+        {!row.said && row.reason ? <p className={styles.meta}>{row.reason}</p> : null}
+        <Provenance row={row} receipt={receipt} raws={raws} />
+        {row.match ? <p className={styles.evidence}>{row.match.text}</p> : null}
+        {row.imageNote ? <p className={styles.evidence}>Image: {row.imageNote}</p> : null}
+      </div>
+    </div>
   );
 }
 
 function FoundAnswer({ h, receipt, drift, raws }: { h: Extract<Headline, { found: true }>; receipt: ReceiptData; drift: ListRow; raws: Raws }) {
   const tn = thenAndNow(receipt);
   return (
-    <div className={styles.answer}>
-      <p className={styles.kicker}>Earliest copy found</p>
-      {h.gap ? (
-        <>
-          <p className={styles.gap}>{h.gap}</p>
-          <p className={styles.gapSub}>before the post you traced.</p>
-        </>
-      ) : (
-        <p className={styles.gapSub}>Posted before the one you traced.</p>
-      )}
-      <p className={styles.where}>
-        {h.who ? `Posted by ${h.who}` : "Posted"}
-        {h.platform ? ` on ${h.platform}` : ""}
-        {h.when ? `, ${h.when}` : ""}.
-      </p>
-      {tn.then || tn.now ? (
-        <dl className={styles.thenNow}>
-          {tn.then ? (
-            <div>
-              <dt>It said then</dt>
-              <dd>{quoted(tn.then)}</dd>
-            </div>
-          ) : null}
-          {tn.now ? (
-            <div>
-              <dt>The post you traced says</dt>
-              <dd>{quoted(tn.now)}</dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : null}
+    // On a phone the caption change moves below the line, so the gap and the earliest copy share the first screen.
+    <div className={styles.answer} data-split>
+      <div>
+        <p className={styles.kicker}>Earliest copy found</p>
+        {h.gap ? (
+          <>
+            <p className={styles.gap}>{h.gap}</p>
+            <p className={styles.gapSub}>before the post you traced.</p>
+          </>
+        ) : (
+          <p className={styles.gapSub}>Posted before the one you traced.</p>
+        )}
+        <p className={styles.where}>
+          {h.who ? `Posted by ${h.who}` : "Posted"}
+          {h.platform ? ` on ${h.platform}` : ""}
+          {h.when ? `, ${h.when}` : ""}.
+        </p>
+      </div>
       <div className={styles.drift}>
         <h3 className={styles.driftTitle}>How the caption changed</h3>
         <p>{drift.said ?? drift.reason ?? "Not compared."}</p>
-        {tn.quoted ? <p className={styles.evidence}>Both quotes were found word for word in the captions they are credited to.</p> : null}
+        {tn.quoted ? <p className={styles.evidence}>The underlined words are quoted from each caption, and were found there word for word.</p> : null}
         <Provenance row={drift} receipt={receipt} raws={raws} />
       </div>
     </div>
@@ -180,22 +237,27 @@ function NegativeAnswer({ h, receipt, searches }: { h: Extract<Headline, { found
   );
 }
 
-function FoundLine({ rows, receipt, raws }: { rows: ReturnType<typeof upstream>; receipt: ReceiptData; raws: Raws }) {
+/** "The post you traced", or "The image you traced" when it was an image with no post behind it. */
+const tracedLabel = (receipt: ReceiptData) => (receipt.viral_post.url ? "The post you traced" : "The image you traced");
+
+function FoundLine({ rows, receipt, raws, uploadUrl }: { rows: ReturnType<typeof upstream>; receipt: ReceiptData; raws: Raws; uploadUrl: string | null }) {
+  const tn = thenAndNow(receipt);
+  const marks = tn.quoted ? tn : { then: null, now: null };
   return (
     <div className={styles.lineCol}>
       {rows.headwater ? (
         <div className={styles.source} id={`row-${rows.headwater.key}`}>
-          <Stop row={rows.headwater} receipt={receipt} raws={raws} label="Earliest confirmed copy" />
+          <Stop row={rows.headwater} receipt={receipt} raws={raws} label="Earliest confirmed copy" image={imageSrc(receipt, rows.headwater.mediaUrl)} mark={marks.then} size="lead" />
         </div>
       ) : null}
-      <ol className={styles.line} aria-label="Later copies, oldest first, down to the post you traced">
+      <ol className={styles.line} aria-label={`Later copies, oldest first, down to ${tracedLabel(receipt).toLowerCase()}`}>
         {rows.between.map((row) => (
           <li key={row.key} id={`row-${row.key}`} className={styles.stop}>
-            <Stop row={row} receipt={receipt} raws={raws} />
+            <Stop row={row} receipt={receipt} raws={raws} image={imageSrc(receipt, row.mediaUrl)} />
           </li>
         ))}
         <li id="row-viral_post" className={styles.stop} data-traced>
-          <Stop row={rows.traced} receipt={receipt} raws={raws} label="The post you traced" />
+          <Stop row={rows.traced} receipt={receipt} raws={raws} label={tracedLabel(receipt)} image={tracedImageSrc(receipt, uploadUrl)} mark={marks.now} />
         </li>
       </ol>
       <SetAside rows={rows.setAside} receipt={receipt} raws={raws} />
@@ -211,12 +273,17 @@ function SetAside({ rows, receipt, raws }: { rows: ListRow[]; receipt: ReceiptDa
       <ul>
         {rows.map((row) => (
           <li key={row.key} id={`row-${row.key}`}>
-            <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
-            {row.said ? <p className={styles.asideSaid}>{quoted(row.said)}</p> : null}
-            {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
-            <Provenance row={row} receipt={receipt} raws={raws} />
-            {row.match ? <p className={styles.evidence}>{row.match.text.replace(/^Not the same image\.\s*/, "")}</p> : null}
-            {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
+            <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
+              <Thumb src={imageSrc(receipt, row.mediaUrl)} alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, not the same image`} size="stop" />
+              <div className={styles.stopText}>
+                <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
+                {row.said ? <p className={styles.asideSaid}>{quoted(row.said)}</p> : null}
+                {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
+                <Provenance row={row} receipt={receipt} raws={raws} />
+                {row.match ? <p className={styles.evidence}>{row.match.text.replace(/^Not the same image\.\s*/, "")}</p> : null}
+                {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
+              </div>
+            </div>
           </li>
         ))}
       </ul>
@@ -224,7 +291,7 @@ function SetAside({ rows, receipt, raws }: { rows: ListRow[]; receipt: ReceiptDa
   );
 }
 
-function NegativeLine({ traced, receipt, searches, raws }: { traced: ListRow; receipt: ReceiptData; searches: SearchLine[]; raws: Raws }) {
+function NegativeLine({ traced, receipt, searches, raws, uploadUrl }: { traced: ListRow; receipt: ReceiptData; searches: SearchLine[]; raws: Raws; uploadUrl: string | null }) {
   const windows = windowLines(receipt, searches);
   return (
     <div className={styles.lineCol}>
@@ -241,7 +308,7 @@ function NegativeLine({ traced, receipt, searches, raws }: { traced: ListRow; re
           </li>
         ))}
         <li id="row-viral_post" className={styles.stop} data-traced>
-          <Stop row={traced} receipt={receipt} raws={raws} label="The post you traced" />
+          <Stop row={traced} receipt={receipt} raws={raws} label={tracedLabel(receipt)} image={tracedImageSrc(receipt, uploadUrl)} size="lead" />
         </li>
       </ol>
     </div>
@@ -369,22 +436,33 @@ function Footer({ receipt, searches, raws }: { receipt: ReceiptData; searches: S
   );
 }
 
-function FinishedReceipt({ receipt, raws }: { receipt: ReceiptData; raws: Raws }) {
+function FinishedReceipt({ receipt, raws, uploadUrl }: { receipt: ReceiptData; raws: Raws; uploadUrl: string | null }) {
   const model = buildModel(receipt, raws);
   const rows = upstream(receipt, model.list);
   const h = model.headline;
+  const lead = sampleBannerLead(receipt);
   const banner = sampleBannerText(receipt);
   const amps = rows.amplifiers;
   return (
     <>
-      {banner ? (
-        <p className={styles.banner} role="note">
-          <strong>Sample subnet data.</strong> {banner}
-        </p>
+      {lead ? (
+        <div className={styles.banner} role="note">
+          <p>
+            <strong>Sample subnet data.</strong> {lead}
+          </p>
+          <details className={styles.bannerMore}>
+            <summary>What is sample</summary>
+            <p>{banner}</p>
+          </details>
+        </div>
       ) : null}
       <div className={styles.hero}>
         {h.found ? <FoundAnswer h={h} receipt={receipt} drift={rows.drift} raws={raws} /> : <NegativeAnswer h={h} receipt={receipt} searches={model.searches} />}
-        {h.found ? <FoundLine rows={rows} receipt={receipt} raws={raws} /> : <NegativeLine traced={rows.traced} receipt={receipt} searches={model.searches} raws={raws} />}
+        {h.found ? (
+          <FoundLine rows={rows} receipt={receipt} raws={raws} uploadUrl={uploadUrl} />
+        ) : (
+          <NegativeLine traced={rows.traced} receipt={receipt} searches={model.searches} raws={raws} uploadUrl={uploadUrl} />
+        )}
       </div>
       <div className={styles.sections}>
         {!h.found ? (
@@ -447,16 +525,30 @@ function Coverage() {
   );
 }
 
-export function Receipt({ state }: { state: TraceState }) {
+export function Receipt({ state, uploadUrl = null }: { state: TraceState; uploadUrl?: string | null }) {
   const events = state.status === "running" || state.status === "finished" ? state.events : [];
   const view: ReceiptView = foldEvents(events);
   const { outcome } = view;
   const phase = state.status === "idle" || state.status === "rejected" ? "idle" : outcome.kind;
   const receipt = view.receipt;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // When a trace ends, land the reader on the answer once: scroll the receipt to the top and move focus to it,
+  // so a keyboard user whose example button was disabled mid-trace is not left on the page body.
+  const ended = phase === "done" || phase === "error" || phase === "unavailable";
+  useEffect(() => {
+    if (!ended) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("receipt")?.scrollIntoView({
+      block: "start",
+      behavior: reduce ? "auto" : "smooth",
+    });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [ended]);
 
   return (
     <section id="receipt" className={styles.receipt} data-phase={phase} aria-labelledby="receipt-heading">
-      <h2 id="receipt-heading" className="visually-hidden">
+      <h2 id="receipt-heading" ref={headingRef} tabIndex={-1} className="visually-hidden">
         Receipt
       </h2>
       <div aria-live="polite" className={styles.stack}>
@@ -478,7 +570,7 @@ export function Receipt({ state }: { state: TraceState }) {
             <p>{outcome.message}</p>
           </div>
         ) : null}
-        {outcome.kind === "done" && receipt ? <FinishedReceipt receipt={receipt} raws={view.raws} /> : null}
+        {outcome.kind === "done" && receipt ? <FinishedReceipt receipt={receipt} raws={view.raws} uploadUrl={uploadUrl} /> : null}
         {outcome.kind === "done" && !receipt ? <p className={styles.statusLead}>The trace finished without a receipt.</p> : null}
       </div>
       {phase === "idle" || phase === "unavailable" ? <Coverage /> : null}
