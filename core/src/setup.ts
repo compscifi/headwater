@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_FIXTURE_DIR, type AdapterMode, type AdapterOptions } from "./adapter.ts";
@@ -5,6 +6,7 @@ import { ChutesAdapter, type ChutesModels } from "./adapters/chutes.ts";
 import { DataUniverseAdapter } from "./adapters/dataUniverse.ts";
 import { DesearchAdapter } from "./adapters/desearch.ts";
 import { ItsAiAdapter } from "./adapters/itsAi.ts";
+import type { ImageRef } from "./posts.ts";
 import { MatchEvidence } from "./schema.ts";
 import type { TraceAdapters, VerifyMatch } from "./trace.ts";
 
@@ -72,12 +74,37 @@ export const unavailableVerifyMatch: VerifyMatch = async () => ({
  */
 export function fixtureVerifyMatch(scenario: string, fixtureDir = DEFAULT_FIXTURE_DIR): VerifyMatch {
   let table: Promise<Record<string, unknown>> | null = null;
-  return async (_viral, candidate) => {
+  return async (viral, candidate) => {
     table ??= readFile(path.join(fixtureDir, "matcher", `${scenario}.json`), "utf8")
       .then((text) => (JSON.parse(text) as { matches: Record<string, unknown> }).matches)
       .catch(() => ({}));
     const hit = candidate.url ? (await table)[candidate.url] : undefined;
-    if (!hit) return { ...(await unavailableVerifyMatch(_viral, candidate)), detail: "no fixture evidence for this candidate" };
+    if (!hit) return { ...(await unavailableVerifyMatch(viral, candidate)), detail: "no fixture evidence for this candidate" };
     return MatchEvidence.parse(hit);
   };
+}
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[.*\])$/i;
+
+/**
+ * Downloads an image for Chutes and the matcher, capped at 8 MB, and hashes it.
+ * Refuses non-HTTP(S) URLs and literal private or loopback hosts. It does not resolve DNS,
+ * so a public deployment still needs an egress rule against private ranges.
+ */
+export async function httpFetchImage(url: string, signal: AbortSignal): Promise<ImageRef> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error(`refusing to fetch ${parsed.protocol} URL`);
+  if (PRIVATE_HOST.test(parsed.hostname)) throw new Error(`refusing to fetch a private address (${parsed.hostname})`);
+  const res = await fetch(url, {
+    redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]), headers: { "user-agent": "headwater-core/0.1" } });
+  if (!res.ok) throw new Error(`image download failed: HTTP ${res.status}`);
+  const mime = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+  if (!mime.startsWith("image/")) throw new Error(`not an image (content-type ${mime || "missing"})`);
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES) throw new Error(`image is larger than ${MAX_IMAGE_BYTES} bytes`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error(`image is larger than ${MAX_IMAGE_BYTES} bytes`);
+  return { url, bytes, mime, sha256: createHash("sha256").update(bytes).digest("hex") };
 }

@@ -18,5 +18,5 @@ export { normalizeForQuote, quoteAppearsIn, MIN_QUOTE_LENGTH } from "./quoteChec
 export { keywordQueries, captionKeywords } from "./keywords.ts";
 export { redactBody, redactHeaders, redactUrl, scrubSecrets, REDACTED } from "./redact.ts";
 export type { ImageRef, SocialPost, WebResult } from "./posts.ts";
-export { createAdapters, fixtureVerifyMatch, unavailableVerifyMatch } from "./setup.ts";
+export { createAdapters, fixtureVerifyMatch, unavailableVerifyMatch, httpFetchImage, KEY_ENV } from "./setup.ts";
 export type { AdapterSetup } from "./setup.ts";
