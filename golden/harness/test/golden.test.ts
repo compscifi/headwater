@@ -42,11 +42,11 @@ describe("golden-set.json", () => {
     expect(edited(posIndex, image).success).toBe(false);
   });
 
-  it("has 12 to 20 positive cases and at least one negative proxy", () => {
+  it("has 12 to 60 positive cases and at least one negative proxy", () => {
     const negatives = set.cases.filter((c) => c.category === "negative_proxy");
     const positives = set.cases.length - negatives.length;
     expect(positives).toBeGreaterThanOrEqual(12);
-    expect(positives).toBeLessThanOrEqual(20);
+    expect(positives).toBeLessThanOrEqual(60);
     expect(negatives.length).toBeGreaterThanOrEqual(1);
   });
 

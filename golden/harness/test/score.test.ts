@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { HARNESS_DIR, loadGoldenSet } from "../src/load.js";
 import { Receipt } from "../src/receipt.js";
 import { runCase } from "../src/run-case.js";
-import { deadlineMs, isScoredPositive, scoreCase } from "../src/score.js";
+import { deadlineMs, isScoredPositive, type Outcome, scoreCase } from "../src/score.js";
 import { type CaseResult, isLiveReceipt, percentile, receiptCost, summarize, toMarkdown } from "../src/summary.js";
 import { citationId, containsQuote } from "../src/text.js";
 import { createAdapters, fixtureVerifyMatch, MemoryRawStore, traceReceipt } from "@headwater/core";
@@ -346,8 +346,9 @@ describe("cost", () => {
 });
 
 describe("summary", () => {
-  const scored = (id: string, outcome: "hit" | "miss" | "review", receipt: Receipt | null, extra: Partial<CaseResult> = {}): CaseResult => ({
+  const scored = (id: string, outcome: Outcome, receipt: Receipt | null, extra: Partial<CaseResult> = {}): CaseResult => ({
     id,
+    split: "tuning",
     category: "recycled_old_photo",
     kind: "exact",
     input_kind: "post_url",
@@ -383,9 +384,9 @@ describe("summary", () => {
     const error: CaseResult = { ...scored("b", "miss", null), status: "error", score: null, error: "timeout", latency_ms: 2000 };
     const s = summarize([scored("a", "hit", live), error, scored("c", "review", live)]);
     expect(s.label).toBe("live");
-    expect(s.rates?.positives).toEqual({ scored: 2, hits: 1, misses: 0, errors: 1, hit_rate: 0.5 });
+    expect(s.rates?.positives).toEqual({ scored: 2, hits: 1, misses: 0, errors: 1, hit_rate: 0.5, ci_low: 0.095, ci_high: 0.905 });
     expect(s.review.map((r) => r.id)).toEqual(["c"]);
-    expect(s.rates?.by_category.recycled_old_photo).toEqual({ scored: 2, hits: 1, hit_rate: 0.5 });
+    expect(s.rates?.by_category.recycled_old_photo).toEqual({ scored: 2, hits: 1, hit_rate: 0.5, ci_low: 0.095, ci_high: 0.905 });
     expect(s.latency_ms.p95).toBe(2000);
   });
 
@@ -405,12 +406,12 @@ describe("summary", () => {
     expect(md).toMatch(/Hit rate: not computed \(rehearsal\)/);
     expect(md).not.toContain("%");
     expect(md).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
-    expect(md).toMatch(/\| a \| exact \| hit \|/);
+    expect(md).toMatch(/\| a \| tuning \| exact \| hit \|/);
   });
 
   it("prints the hit rate for a live run", () => {
     const results = [scored("a", "hit", live), scored("b", "miss", live)];
-    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Trace hit rate: 1\/2 \(50\.0%\)/);
+    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Trace hit rate: 1\/2 = 50\.0% \(95% CI 9\.5% to 90\.5%\)/);
   });
 
   it("never counts a local-mode receipt (no subnet call) toward a headline rate", async () => {

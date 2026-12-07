@@ -1,6 +1,8 @@
 import type { CallRecord, Receipt } from "./receipt.js";
 import { type CaseScore, countCopies, type Outcome } from "./score.js";
 import type { Category, ScoringKind, TraceInput } from "./schema.js";
+import type { Split } from "./split.js";
+import { formatProportion, type Proportion, wilson } from "./stats.js";
 
 export interface ReceiptCost {
   /** Costs the subnets themselves reported on live calls (Desearch `X-Desearch-Cost-Usd`, or a cost in the body). */
@@ -14,6 +16,8 @@ export interface ReceiptCost {
 
 export interface CaseResult {
   id: string;
+  /** Tuning or held-out, from `splitOf`. */
+  split: Split;
   category: Category;
   kind: ScoringKind;
   input_kind: TraceInput["kind"];
@@ -36,6 +40,47 @@ export interface Rate {
   scored: number;
   hits: number;
   hit_rate: number | null;
+  /** Wilson 95% interval on hits/scored; null when nothing was scored. */
+  ci_low: number | null;
+  ci_high: number | null;
+}
+
+/** Counts and rates for one group of cases (a split, or a category within it). */
+export interface ConfusionGroup {
+  /** Positives. TP = hit. FN = miss, plus errors and timeouts. */
+  tp: number;
+  fn: number;
+  /** FP on positives: the verified headwater is in `rejected_copies`. */
+  false_match: number;
+  /** Negatives. TN = pass. FP = fail. Errors on a negative count against the pass rate. */
+  tn: number;
+  fp: number;
+  inconclusive: number;
+  negative_errors: number;
+  /** Review outcomes: in no rate until a human moves the URL to confirmed_older_copies or rejected_copies. */
+  pending_review: number;
+  /** TP / (TP + FN + false_match): a wrong match means the true earliest copy was not found. */
+  recall: Proportion;
+  /** TN / (TN + FP + inconclusive + errors). */
+  negative_pass_rate: Proportion;
+  /** TP / (TP + false_match): of the verified headwaters, how many were right. */
+  precision: Proportion;
+}
+
+export interface SplitConfusion {
+  cases: number;
+  overall: ConfusionGroup;
+  by_category: Partial<Record<Category, ConfusionGroup>>;
+}
+
+export type FailureKind = "FN" | "FP" | "false_match" | "inconclusive" | "error";
+
+export interface Failure {
+  id: string;
+  split: Split;
+  category: Category;
+  kind: FailureKind;
+  reason: string;
 }
 
 /** Computed only for a live run. A rehearsal computes no rate of any kind. */
@@ -55,7 +100,11 @@ export interface RunSummary {
   copies: { compared: number; not_compared: number; verified: number };
   /** Null in a rehearsal: its per-case outcomes are a pipeline check, not a measurement. */
   rates: Rates | null;
-  review: { id: string; url: string | null; posted_at: string | null; reason: string }[];
+  /** TP / FN / FP per split. Null in a rehearsal, like `rates`. */
+  confusion: Partial<Record<Split, SplitConfusion>> | null;
+  /** Every FN, FP, false_match, inconclusive and negative error, by case id with its reason. */
+  failures: Failure[];
+  review: { id: string; split: Split; url: string | null; posted_at: string | null; reason: string }[];
   recorded: string[];
   not_covered: { checked: number; named: number; missing: string[] };
   latency_ms: { p50: number | null; p95: number | null; max: number | null };
@@ -110,11 +159,11 @@ const POSITIVE_KINDS: readonly ScoringKind[] = ["exact", "upper_bound", "event_d
 const rateOf = (n: number, d: number): number | null => (d === 0 ? null : Math.round((n / d) * 1000) / 1000);
 const outcomeOf = (r: CaseResult): Outcome | "error" => (r.status === "error" ? "error" : (r.score?.outcome ?? "error"));
 
-/** Cases that count toward the hit rate: hits, misses and errors. Review and recorded cases are left out. */
+/** Cases that count toward the hit rate: hits, misses, wrong matches and errors. Review and recorded cases are left out. */
 function inHitRate(r: CaseResult): boolean {
   if (!POSITIVE_KINDS.includes(r.kind) || r.input_kind === "text") return false;
   const o = outcomeOf(r);
-  return o === "hit" || o === "miss" || o === "error";
+  return o === "hit" || o === "miss" || o === "error" || o === "false_match";
 }
 
 const count = (rs: CaseResult[], o: Outcome | "error") => rs.filter((r) => outcomeOf(r) === o).length;
@@ -122,13 +171,77 @@ const count = (rs: CaseResult[], o: Outcome | "error") => rs.filter((r) => outco
 function rate(rs: CaseResult[]): Rate {
   const scored = rs.filter(inHitRate);
   const hits = count(scored, "hit");
-  return { scored: scored.length, hits, hit_rate: rateOf(hits, scored.length) };
+  const w = wilson(hits, scored.length);
+  return { scored: scored.length, hits, hit_rate: rateOf(hits, scored.length), ci_low: w.ci_low, ci_high: w.ci_high };
 }
 
 function groupRates<K extends string>(rs: CaseResult[], key: (r: CaseResult) => K): Partial<Record<K, Rate>> {
   const groups = new Map<K, CaseResult[]>();
   for (const r of rs.filter(inHitRate)) groups.set(key(r), [...(groups.get(key(r)) ?? []), r]);
   return Object.fromEntries([...groups].map(([k, g]) => [k, rate(g)])) as Partial<Record<K, Rate>>;
+}
+
+const isNegativeRow = (r: CaseResult): boolean => r.kind === "nothing_earlier" && outcomeOf(r) !== "review";
+
+function confusionGroup(rs: CaseResult[]): ConfusionGroup {
+  const positives = rs.filter(inHitRate);
+  const negatives = rs.filter(isNegativeRow);
+  const tp = count(positives, "hit");
+  const fn = count(positives, "miss") + count(positives, "error");
+  const falseMatch = count(positives, "false_match");
+  const tn = count(negatives, "pass");
+  const fp = count(negatives, "fail");
+  const inconclusive = count(negatives, "inconclusive");
+  const negativeErrors = count(negatives, "error");
+  return {
+    tp,
+    fn,
+    false_match: falseMatch,
+    tn,
+    fp,
+    inconclusive,
+    negative_errors: negativeErrors,
+    pending_review: count(rs, "review"),
+    recall: wilson(tp, tp + fn + falseMatch),
+    negative_pass_rate: wilson(tn, tn + fp + inconclusive + negativeErrors),
+    precision: wilson(tp, tp + falseMatch),
+  };
+}
+
+function splitConfusion(rs: CaseResult[]): SplitConfusion {
+  const categories = [...new Set(rs.map((r) => r.category))].sort();
+  return {
+    cases: rs.length,
+    overall: confusionGroup(rs),
+    by_category: Object.fromEntries(categories.map((c) => [c, confusionGroup(rs.filter((r) => r.category === c))])) as Partial<Record<Category, ConfusionGroup>>,
+  };
+}
+
+function confusionBySplit(results: CaseResult[]): Partial<Record<Split, SplitConfusion>> {
+  const out: Partial<Record<Split, SplitConfusion>> = {};
+  for (const split of ["tuning", "heldout"] as const) {
+    const rs = results.filter((r) => r.split === split);
+    if (rs.length > 0) out[split] = splitConfusion(rs);
+  }
+  return out;
+}
+
+function failuresOf(results: CaseResult[]): Failure[] {
+  const out: Failure[] = [];
+  for (const r of results) {
+    const o = outcomeOf(r);
+    const reason = (r.error ?? r.score?.reason ?? "").replace(/\s+/g, " ");
+    const row = (kind: FailureKind): void => void out.push({ id: r.id, split: r.split, category: r.category, kind, reason });
+    if (inHitRate(r)) {
+      if (o === "miss" || o === "error") row("FN");
+      else if (o === "false_match") row("false_match");
+    } else if (isNegativeRow(r)) {
+      if (o === "fail") row("FP");
+      else if (o === "inconclusive") row("inconclusive");
+      else if (o === "error") row("error");
+    }
+  }
+  return out;
 }
 
 function liveRates(results: CaseResult[]): Rates {
@@ -171,10 +284,13 @@ export function summarize(results: CaseResult[]): RunSummary {
     not_live: notLive.map((r) => ({ id: r.id, mode: r.receipt.mode, fixture: r.receipt.fixture })),
     copies: { compared: total("compared"), not_compared: total("not_compared"), verified: total("verified") },
     rates: live ? liveRates(results) : null,
+    confusion: live ? confusionBySplit(results) : null,
+    failures: failuresOf(results),
     review: results
       .filter((r) => outcomeOf(r) === "review")
       .map((r) => ({
         id: r.id,
+        split: r.split,
         url: r.score?.found?.url ?? null,
         posted_at: r.score?.found?.posted_at ?? null,
         reason: r.score?.reason ?? "",
@@ -198,10 +314,9 @@ export function summarize(results: CaseResult[]): RunSummary {
 }
 
 const fmt = (v: number | null | undefined, digits = 2): string => (v == null ? "–" : v.toFixed(digits));
-const pct = (v: number | null): string => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
 const secs = (ms: number | null | undefined): string => fmt(ms == null ? null : ms / 1000, 1);
 
-const rateLine = (r: Rate): string => `${r.hits}/${r.scored} (${pct(r.hit_rate)})`;
+const rateLine = (r: Rate): string => formatProportion({ k: r.hits, n: r.scored, rate: r.hit_rate, ci_low: r.ci_low, ci_high: r.ci_high });
 
 function rateLines(rates: Rates | null): string[] {
   if (!rates) {
@@ -219,11 +334,47 @@ function rateLines(rates: Rates | null): string[] {
   ];
 }
 
-export function toMarkdown(runId: string, toleranceDays: number, results: CaseResult[], s: RunSummary): string {
+const groupLines = (label: string, g: ConfusionGroup): string[] => [
+  `  - ${label}: TP ${g.tp}, FN ${g.fn}, false match ${g.false_match}; TN ${g.tn}, FP ${g.fp}, inconclusive ${g.inconclusive}, errors on negatives ${g.negative_errors}; ${g.pending_review} pending review.`,
+  `    - Recall: ${formatProportion(g.recall)}`,
+  `    - Precision on verified headwaters: ${formatProportion(g.precision)}`,
+  `    - Negative pass rate: ${formatProportion(g.negative_pass_rate)}`,
+];
+
+export interface ProtocolNote {
+  /** Entries in the held-out ledger after this run's own entry (if any) was added. */
+  heldout_ledger_runs: number;
+  /** The split this run was asked to cover. */
+  split: Split;
+}
+
+function confusionLines(s: RunSummary): string[] {
+  if (!s.confusion) return ["- TP / FN / FP: not computed (rehearsal)."];
+  const lines = [
+    "- TP / FN / FP per split. TP = hit, FN = miss, error or timeout, false match = the verified headwater was a copy a human rejected, TN = negative passed, FP = negative failed. Every proportion carries n and a Wilson 95% interval.",
+  ];
+  for (const [split, c] of Object.entries(s.confusion)) {
+    lines.push(`- ${split} split (${c.cases} cases)`, ...groupLines("all categories", c.overall));
+    for (const [cat, g] of Object.entries(c.by_category)) lines.push(...groupLines(cat, g as ConfusionGroup));
+  }
+  return lines;
+}
+
+function failureLines(s: RunSummary): string[] {
+  const lines = ["", "## Failures and pending reviews", ""];
+  if (s.failures.length === 0) lines.push("No FN, FP, false match, inconclusive or errored negative.");
+  for (const f of s.failures) lines.push(`- ${f.id} (${f.split}, ${f.category}): ${f.kind}. ${f.reason}`);
+  lines.push("", s.review.length === 0 ? "No reviews pending." : "Pending review, in no rate until a human moves the URL to `confirmed_older_copies` or `rejected_copies`:");
+  for (const r of s.review) lines.push(`- ${r.id} (${r.split}): ${r.url ?? "no URL"} (${r.posted_at ?? "no date"}). ${r.reason}`);
+  return lines;
+}
+
+export function toMarkdown(runId: string, toleranceDays: number, results: CaseResult[], s: RunSummary, protocol?: ProtocolNote): string {
   const rehearsal = s.label === "rehearsal";
   const lines = [
     `# Golden set run ${runId}${rehearsal ? " (rehearsal)" : ""}`,
     "",
+    ...(protocol ? [`Split run: **${protocol.split}**.${protocol.split === "tuning" ? " These cases may be used to tune; their rates say nothing about unseen cases." : " Held-out cases: not used during tuning. This run is in the ledger."}`, ""] : []),
     rehearsal
       ? `**Rehearsal, not a measured result.** ${s.not_live.length ? `Not live: ${s.not_live.map((r) => `${r.id} (${r.mode}${r.fixture ? ", replayed fixtures" : ""})`).join(", ")}.` : "No receipt came back."} No rate is computed from this run; the table below is a pipeline check only.`
       : "Every receipt in this run came from live subnet calls.",
@@ -231,6 +382,8 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     `A hit needs a verified image match dated no earlier than the known earliest copy and no later than ${toleranceDays} days after it, and never more than halfway to the input post. Older verified copies go to review.`,
     "",
     ...rateLines(s.rates),
+    ...confusionLines(s),
+    ...(protocol ? [`- Held-out ledger: ${protocol.heldout_ledger_runs} held-out run${protocol.heldout_ledger_runs === 1 ? "" : "s"} recorded (including this one, if it was one). Entries are never deleted.`] : []),
     `- Review (left out of every rate until a human checks): ${s.review.map((r) => r.id).join(", ") || "none"}.`,
     `- Recorded, not scored: ${s.recorded.join(", ") || "none"}.`,
     `- Copies: ${s.copies.compared} compared (${s.copies.verified} verified), ${s.copies.not_compared} not compared and left unscored.`,
@@ -239,15 +392,15 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     `- Step p95: ${Object.entries(s.step_p95_ms).map(([k, v]) => `${k} ${secs(v)} s`).join(", ") || "–"}.`,
     `- Cost reported by the subnets: $${s.cost_usd.reported_total.toFixed(4)} total, $${fmt(s.cost_usd.reported_mean_per_receipt, 4)} mean per receipt. List-price estimates, not reported: $${s.cost_usd.estimated_total.toFixed(4)}. ${s.cost_usd.unpriced_calls} live calls carried no cost.`,
     "",
-    "| Case | Kind | Result | Gap (days) | Earliest found | Drift (not scored) | Latency (s) | Reported cost (USD) | Note |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Case | Split | Kind | Result | Gap (days) | Earliest found | Drift (not scored) | Latency (s) | Reported cost (USD) | Note |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const r of results) {
     const note = (r.error ?? r.score?.reason ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").slice(0, 120);
     lines.push(
-      `| ${r.id} | ${r.kind} | ${outcomeOf(r)} | ${fmt(r.score?.gap_days)} | ${r.score?.found?.posted_at ?? "–"} | ${r.drift?.label ?? r.drift?.state ?? "–"} | ${secs(r.latency_ms)} | ${fmt(r.cost?.reported_usd, 4)} | ${note} |`,
+      `| ${r.id} | ${r.split} | ${r.kind} | ${outcomeOf(r)} | ${fmt(r.score?.gap_days)} | ${r.score?.found?.posted_at ?? "–"} | ${r.drift?.label ?? r.drift?.state ?? "–"} | ${secs(r.latency_ms)} | ${fmt(r.cost?.reported_usd, 4)} | ${note} |`,
     );
   }
-  lines.push("");
+  lines.push(...failureLines(s), "");
   return lines.join("\n");
 }
