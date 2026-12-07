@@ -38,7 +38,12 @@ export const MATCH_CONFIG = {
   orb: {
     /** Long side, in pixels, of the grayscale image ORB runs on. */
     workingMaxSide: 800,
-    nFeatures: 2000,
+    /** Keypoints ORB detects before bucketing. */
+    detectFeatures: 8000,
+    /** Keypoints kept (and described) per image after bucketing. */
+    nFeatures: 2500,
+    /** Bucketing grid: each of bucketGrid^2 cells gets an equal share of nFeatures first. */
+    bucketGrid: 8,
     scaleFactor: 1.2,
     nLevels: 8,
     edgeThreshold: 31,
@@ -72,26 +77,35 @@ export const MATCH_CONFIG = {
     minCellStd: 6,
     /** A cell agrees when its aligned pixels' normalised cross-correlation reaches this. */
     minCellNcc: 0.6,
+    /**
+     * Rendered-UI test. Measured share of 16 px blocks flagged: phone
+     * screenshots 0.38 to 0.46 (their chrome), photos 0 to 0.10.
+     */
+    flatBlockPx: 16,
+    /** A block counts as rendered UI when this share of its pixels sits within one grey level of one value. */
+    flatBlockShare: 0.6,
+    /** A cell is not scored when more than this share of its samples fall in UI blocks on either side. */
+    maxGraphicShare: 0.5,
   },
 
   decision: {
-    /** Minimum RANSAC inliers. Measured: unrelated pairs reach 7, the weakest true copy (a halved screenshot) 54. */
+    /** Minimum RANSAC inliers. Measured: unrelated and same-scene pairs reach 9, the weakest true copy 211. */
     minInliers: 25,
-    /** Minimum inliers / ratio-test matches. Measured: true copies 0.80 or more. A loose guard. */
+    /** Minimum inliers / ratio-test matches. Measured: true copies 0.92 or more. A loose guard. */
     minInlierRatio: 0.4,
     /**
      * Inliers must span this fraction of BOTH images' area (bounding box of
      * the inlier points). Measured: matches on a shared caption strip only
-     * span 0.024, the weakest true copy 0.110.
+     * span 0.01 to 0.03, the weakest true copy 0.20.
      */
     minInlierSpread: 0.05,
     /**
-     * Minimum share of compared cells whose aligned pixels agree. Measured:
-     * shared app chrome or caption text over different photos reaches 0.381,
-     * the weakest true copy 0.708.
+     * Minimum share of compared photo cells whose aligned pixels agree.
+     * Measured: shared app chrome or caption text over different photos
+     * reaches 0.375, the weakest true copy 0.658.
      */
     minAgreement: 0.55,
-    /** Minimum cells the photometric check could compare. Measured: true copies compare 13 or more. */
+    /** Minimum photo cells the photometric check could compare. Measured: true copies compare 11 or more. */
     minCellsCompared: 6,
     /** Homography sanity: isotropic scale sqrt(|det A|) within these bounds. */
     minScale: 0.1,

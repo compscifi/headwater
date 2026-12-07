@@ -18,10 +18,13 @@ export interface CvPoint {
 }
 export interface CvKeyPoint {
   pt: CvPoint;
+  response: number;
+  octave: number;
 }
 export interface CvVector<T> {
   size(): number;
   get(i: number): T;
+  push_back(item: T): void;
   delete(): void;
 }
 export interface CvDMatch {
@@ -30,7 +33,8 @@ export interface CvDMatch {
   distance: number;
 }
 export interface CvOrb {
-  detectAndCompute(img: CvMat, mask: CvMat, keypoints: CvVector<CvKeyPoint>, descriptors: CvMat): void;
+  detect(img: CvMat, keypoints: CvVector<CvKeyPoint>, mask: CvMat): void;
+  compute(img: CvMat, keypoints: CvVector<CvKeyPoint>, descriptors: CvMat): void;
   delete(): void;
 }
 export interface CvMatcher {

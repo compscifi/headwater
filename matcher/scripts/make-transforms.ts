@@ -77,6 +77,33 @@ async function screenshot(img: Buffer): Promise<Buffer> {
   return sharp(full).resize({ width: Math.round(W / 2) }).png().toBuffer();
 }
 
+/** A different app's screenshot: light forum layout, photo inset with margins, longer text block. */
+async function screenshotLight(img: Buffer): Promise<Buffer> {
+  const W = 1080;
+  const margin = 48;
+  const photo = await sharp(img).resize({ width: W - 2 * margin }).toBuffer();
+  const { height: photoH } = await size(photo);
+  const top = 470;
+  const H = top + photoH + 200;
+  const chrome = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <rect width="100%" height="100%" fill="#fff"/>
+    <rect width="100%" height="140" fill="#ff4500"/>
+    <text x="48" y="95" font-family="${FONT}" font-weight="bold" font-size="50" fill="#fff">r/OldSchoolCool</text>
+    <text x="48" y="215" font-family="${FONT}" font-size="34" fill="#576f76">Posted by u/throwaway_8812 · 5d</text>
+    <text x="48" y="290" font-family="${FONT}" font-weight="bold" font-size="44" fill="#1a1a1b">Found this old photo in my grandfather's</text>
+    <text x="48" y="350" font-family="${FONT}" font-weight="bold" font-size="44" fill="#1a1a1b">collection, nobody believes me</text>
+    <text x="48" y="420" font-family="${FONT}" font-size="32" fill="#576f76">OC · 14.2k upvotes · 96% upvoted</text>
+    <g font-family="${FONT}" font-size="34" fill="#576f76">
+      <path d="M70 ${top + photoH + 110} l25 -35 l25 35 z"/>
+      <text x="140" y="${top + photoH + 112}">14.2k</text>
+      <rect x="340" y="${top + photoH + 75}" width="50" height="40" rx="8" fill="none" stroke="#576f76" stroke-width="4"/>
+      <text x="410" y="${top + photoH + 112}">2.1k Comments</text>
+      <text x="800" y="${top + photoH + 112}">Share</text>
+    </g></svg>`;
+  const full = await sharp(Buffer.from(chrome)).composite([{ input: photo, top, left: margin }]).png().toBuffer();
+  return sharp(full).resize({ width: Math.round(W * 0.6) }).jpeg({ quality: 80 }).toBuffer();
+}
+
 export const TRANSFORMS: readonly Transform[] = [
   {
     name: "recompress-q20",
@@ -140,6 +167,12 @@ export const TRANSFORMS: readonly Transform[] = [
     ext: "png",
     description: "phone screenshot of a social post (status bar, header, action row), halved",
     apply: screenshot,
+  },
+  {
+    name: "screenshot-light",
+    ext: "jpg",
+    description: "a second app's screenshot (light forum layout, inset photo, long title), 60% and JPEG q80",
+    apply: screenshotLight,
   },
   {
     name: "rotate-3",

@@ -29,6 +29,11 @@ export function buildPairs(): Pair[] {
       pairs.push({ category: `+ ${t.name} (reversed)`, expected: true, viral: original(base), candidate: generatedPath(base, t) });
     }
   }
+  const dark = TRANSFORMS.find((x) => x.name === "screenshot")!;
+  const light = TRANSFORMS.find((x) => x.name === "screenshot-light")!;
+  for (const base of BASES) {
+    pairs.push({ category: "+ screenshot vs other app's screenshot", expected: true, viral: generatedPath(base, dark), candidate: generatedPath(base, light) });
+  }
   for (const [a, b] of REAL_POSITIVES) pairs.push({ category: "+ real copy on Commons", expected: true, viral: original(b), candidate: original(a) });
   pairs.push({ category: "+ real copy on Commons", expected: true, viral: original("eiffel-lightning-scan"), candidate: original("eiffel-lightning-edit") });
 
@@ -53,9 +58,9 @@ export function buildPairs(): Pair[] {
     for (const t of TRANSFORMS) {
       pairs.push({ category: "- transform vs other photo", expected: false, viral: generatedPath(base, t), candidate: original(other) });
     }
-    for (const name of ["screenshot", "caption-bar", "chain"]) {
+    for (const name of ["screenshot", "screenshot-light", "caption-bar", "chain"]) {
       const t = TRANSFORMS.find((x) => x.name === name)!;
-      pairs.push({ category: `- shared ${name === "screenshot" ? "UI chrome" : "caption text"}`, expected: false, viral: generatedPath(base, t), candidate: generatedPath(other, t) });
+      pairs.push({ category: `- shared ${name.startsWith("screenshot") ? "UI chrome" : "caption text"}`, expected: false, viral: generatedPath(base, t), candidate: generatedPath(other, t) });
     }
   });
   return pairs;

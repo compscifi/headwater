@@ -1,6 +1,6 @@
 import { MATCH_CONFIG } from "./config.ts";
 import type { GrayImage } from "./image.ts";
-import { loadOpenCv, type CvMat } from "./opencv.ts";
+import { loadOpenCv, type CvKeyPoint, type CvMat, type CvVector } from "./opencv.ts";
 import { photometricAgreement, type Agreement } from "./photometric.ts";
 
 export interface KeypointResult {
@@ -50,15 +50,21 @@ export async function matchKeypoints(
   try {
     cv.setRNGSeed(seed);
     const orb = own(
-      new cv.ORB(o.nFeatures, o.scaleFactor, o.nLevels, o.edgeThreshold, 0, 2, cv.ORB_HARRIS_SCORE, o.patchSize, o.fastThreshold),
+      new cv.ORB(o.detectFeatures, o.scaleFactor, o.nLevels, o.edgeThreshold, 0, 2, cv.ORB_HARRIS_SCORE, o.patchSize, o.fastThreshold),
     );
     const noMask = own(new cv.Mat());
-    const kpA = own(new cv.KeyPointVector());
-    const kpB = own(new cv.KeyPointVector());
-    const desA = own(new cv.Mat());
-    const desB = own(new cv.Mat());
-    orb.detectAndCompute(toMat(viral), noMask, kpA, desA);
-    orb.detectAndCompute(toMat(candidate), noMask, kpB, desB);
+    const describe = (img: GrayImage) => {
+      const mat = toMat(img);
+      const detected = own(new cv.KeyPointVector());
+      orb.detect(mat, detected, noMask);
+      const kept = own(new cv.KeyPointVector());
+      for (const kp of bucketKeypoints(detected, img)) kept.push_back(kp);
+      const descriptors = own(new cv.Mat());
+      orb.compute(mat, kept, descriptors);
+      return { kp: kept, des: descriptors };
+    };
+    const { kp: kpA, des: desA } = describe(viral);
+    const { kp: kpB, des: desB } = describe(candidate);
 
     const base = {
       keypointsViral: kpA.size(),
@@ -70,7 +76,7 @@ export async function matchKeypoints(
       spreadCandidate: 0,
       homography: null,
       geometryProblem: "too few keypoints",
-      photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0 },
+      photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0 },
     };
     if (desA.rows < 2 || desB.rows < 2) return { ...base, ms: performance.now() - start };
 
@@ -132,6 +138,36 @@ export async function matchKeypoints(
   } finally {
     for (const x of owned.reverse()) x.delete();
   }
+}
+
+/**
+ * Keep at most `nFeatures` keypoints, spread over a bucketGrid x bucketGrid
+ * grid: each cell keeps its strongest share first, then leftover budget goes
+ * to the strongest remaining points. Without this, bold text in a screenshot
+ * (the strongest corners on the page) takes the whole budget and the photo
+ * gets none. Ties break on position so the selection is deterministic.
+ */
+function bucketKeypoints(detected: CvVector<CvKeyPoint>, img: GrayImage): CvKeyPoint[] {
+  const { nFeatures, bucketGrid } = MATCH_CONFIG.orb;
+  const all: CvKeyPoint[] = [];
+  for (let i = 0; i < detected.size(); i++) all.push(detected.get(i));
+  all.sort((a, b) => b.response - a.response || a.pt.y - b.pt.y || a.pt.x - b.pt.x || a.octave - b.octave);
+  if (all.length <= nFeatures) return all;
+
+  const perCell = Math.floor(nFeatures / (bucketGrid * bucketGrid));
+  const used = new Uint16Array(bucketGrid * bucketGrid);
+  const kept: CvKeyPoint[] = [];
+  const rest: CvKeyPoint[] = [];
+  for (const kp of all) {
+    const cx = Math.min(bucketGrid - 1, Math.floor((kp.pt.x / img.width) * bucketGrid));
+    const cy = Math.min(bucketGrid - 1, Math.floor((kp.pt.y / img.height) * bucketGrid));
+    const cell = cy * bucketGrid + cx;
+    if (used[cell]! < perCell) {
+      used[cell]!++;
+      kept.push(kp);
+    } else rest.push(kp);
+  }
+  return kept.concat(rest.slice(0, nFeatures - kept.length));
 }
 
 function bboxFraction(xy: number[], img: GrayImage): number {

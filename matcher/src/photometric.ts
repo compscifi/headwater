@@ -2,12 +2,14 @@ import { MATCH_CONFIG } from "./config.ts";
 import type { GrayImage } from "./image.ts";
 
 export interface Agreement {
-  /** Grid cells fully inside the overlap with texture in both images. */
+  /** Grid cells inside the overlap, textured and photographic on both sides. */
   cellsCompared: number;
   /** Of those, cells whose aligned pixels correlate (NCC) above the threshold. */
   cellsAgreeing: number;
   /** cellsAgreeing / cellsCompared, 0 when nothing was comparable. */
   agreement: number;
+  /** Textured cells skipped because one side is rendered UI or text, not photo. */
+  cellsGraphic: number;
 }
 
 /** Area-average downsample so the long side is at most `maxSide`. Returns the scale applied. */
@@ -33,19 +35,62 @@ export function downsample(img: GrayImage, maxSide: number): { img: GrayImage; s
   return { img: { data, width: w, height: h }, scale: fx };
 }
 
+interface BlockMap {
+  flat: Uint8Array;
+  cols: number;
+  block: number;
+}
+
+/**
+ * Marks blocks of the full working image that look rendered rather than
+ * photographed: most pixels sit within one grey level of a single value.
+ * UI backgrounds stay that flat through JPEG; photo regions, even smooth
+ * sky, carry grain that spreads them over several values.
+ */
+export function flatBlocks(img: GrayImage): BlockMap {
+  const { flatBlockPx: block, flatBlockShare } = MATCH_CONFIG.photometric;
+  const cols = Math.ceil(img.width / block);
+  const rows = Math.ceil(img.height / block);
+  const flat = new Uint8Array(cols * rows);
+  const hist = new Uint32Array(258);
+  for (let by = 0; by < rows; by++) {
+    for (let bx = 0; bx < cols; bx++) {
+      hist.fill(0);
+      const y1 = Math.min(img.height, (by + 1) * block);
+      const x1 = Math.min(img.width, (bx + 1) * block);
+      for (let y = by * block; y < y1; y++) {
+        for (let x = bx * block; x < x1; x++) hist[img.data[y * img.width + x]! + 1]!++;
+      }
+      let best = 0;
+      for (let v = 1; v <= 256; v++) best = Math.max(best, hist[v - 1]! + hist[v]! + hist[v + 1]!);
+      const n = (y1 - by * block) * (x1 - bx * block);
+      flat[by * cols + bx] = best >= flatBlockShare * n ? 1 : 0;
+    }
+  }
+  return { flat, cols, block };
+}
+
+const isFlat = (m: BlockMap, x: number, y: number) => m.flat[Math.floor(y / m.block) * m.cols + Math.floor(x / m.block)] === 1;
+
 /**
  * Photometric check after geometric alignment. Both images are area-averaged
  * down to a small size (so JPEG grain and resampling of fine texture do not
  * count), each viral pixel is mapped through the homography into the
  * candidate and sampled bilinearly, and the overlap is cut into a grid whose
- * textured cells are scored by normalised cross-correlation. A real copy
- * agrees almost everywhere it overlaps; two different photos that share a
- * caption strip or app chrome agree only on that strip.
+ * cells are scored by normalised cross-correlation.
+ *
+ * Cells that are flat, or mostly rendered UI and text on either side, are not
+ * scored. "Same photo inside two different apps' chrome" and "same chrome
+ * around two different photos" are geometric mirror images; only the photo
+ * cells tell them apart. A real copy agrees on nearly every photo cell it
+ * overlaps; shared chrome around different photos disagrees on them.
  */
 export function photometricAgreement(viralFull: GrayImage, candidateFull: GrayImage, hFull: number[]): Agreement {
-  const { maxSide, gridCells, minCellCoverage, minCellStd, minCellNcc } = MATCH_CONFIG.photometric;
+  const { maxSide, gridCells, minCellCoverage, minCellStd, minCellNcc, maxGraphicShare } = MATCH_CONFIG.photometric;
   const { img: viral, scale: sv } = downsample(viralFull, maxSide);
   const { img: candidate, scale: sc } = downsample(candidateFull, maxSide);
+  const flatA = flatBlocks(viralFull);
+  const flatB = flatBlocks(candidateFull);
   // H' = S_c * H * S_v^-1, with S = diag(s, s, 1).
   const h = [
     (hFull[0]! * sc) / sv, (hFull[1]! * sc) / sv, hFull[2]! * sc,
@@ -58,6 +103,7 @@ export function photometricAgreement(viralFull: GrayImage, candidateFull: GrayIm
   const n = gridCells * gridCells;
   const count = new Float64Array(n);
   const total = new Float64Array(n);
+  const graphic = new Float64Array(n);
   const sa = new Float64Array(n);
   const sb = new Float64Array(n);
   const saa = new Float64Array(n);
@@ -69,7 +115,6 @@ export function photometricAgreement(viralFull: GrayImage, candidateFull: GrayIm
 
   for (let y = 0; y < viral.height; y++) {
     const row = Math.min(gridCells - 1, Math.floor(y / cellH));
-    // Map pixel centres.
     const py = y + 0.5;
     for (let x = 0; x < viral.width; x++) {
       const cell = row * gridCells + Math.min(gridCells - 1, Math.floor(x / cellW));
@@ -93,11 +138,13 @@ export function photometricAgreement(viralFull: GrayImage, candidateFull: GrayIm
       saa[cell]! += a * a;
       sbb[cell]! += b * b;
       sab[cell]! += a * b;
+      if (isFlat(flatA, px / sv, py / sv) || isFlat(flatB, (u + 0.5) / sc, (v + 0.5) / sc)) graphic[cell]!++;
     }
   }
 
   let cellsCompared = 0;
   let cellsAgreeing = 0;
+  let cellsGraphic = 0;
   for (let c = 0; c < n; c++) {
     const k = count[c]!;
     if (k === 0 || k < minCellCoverage * total[c]!) continue;
@@ -106,9 +153,13 @@ export function photometricAgreement(viralFull: GrayImage, candidateFull: GrayIm
     const va = saa[c]! / k - ma * ma;
     const vb = sbb[c]! / k - mb * mb;
     if (va < minCellStd ** 2 || vb < minCellStd ** 2) continue;
+    if (graphic[c]! > maxGraphicShare * k) {
+      cellsGraphic++;
+      continue;
+    }
     cellsCompared++;
     const ncc = (sab[c]! / k - ma * mb) / Math.sqrt(va * vb);
     if (ncc >= minCellNcc) cellsAgreeing++;
   }
-  return { cellsCompared, cellsAgreeing, agreement: cellsCompared ? cellsAgreeing / cellsCompared : 0 };
+  return { cellsCompared, cellsAgreeing, agreement: cellsCompared ? cellsAgreeing / cellsCompared : 0, cellsGraphic };
 }

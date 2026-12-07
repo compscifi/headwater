@@ -55,7 +55,7 @@ function printMargins(results: PairResult[]): void {
   console.log("  strongest negatives:");
   for (const r of negTop) {
     const k = r.details.keypoints;
-    console.log(`    ${r.details.inliers} inliers, ratio ${r.details.inlier_ratio}, spread ${Math.min(k.spreadViral, k.spreadCandidate).toFixed(3)}, cells ${k.photometric.cellsAgreeing}/${k.photometric.cellsCompared}, geometry ${k.geometryProblem ?? "ok"}: ${r.viral} vs ${r.candidate}`);
+    console.log(`    ${r.details.inliers} inliers, ratio ${r.details.inlier_ratio}, spread ${Math.min(k.spreadViral, k.spreadCandidate).toFixed(3)}, cells ${k.photometric.cellsAgreeing}/${k.photometric.cellsCompared} (+${k.photometric.cellsGraphic} graphic), geometry ${k.geometryProblem ?? "ok"}: ${r.viral} vs ${r.candidate}`);
   }
 }
 
