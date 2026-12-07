@@ -4,6 +4,8 @@ import {
   MAX_UPLOAD_BYTES,
   parseLink,
   parseUpload,
+  SNIFF_BYTES,
+  sniffImageType,
   traceJsonBody,
   type ParseResult,
 } from "@/lib/trace-input";
@@ -27,7 +29,9 @@ async function readInput(request: Request): Promise<ParseResult> {
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File)) return { ok: false, error: "No image was attached." };
-    return parseUpload(file);
+    // The declared type is whatever the client says; the leading bytes decide.
+    const header = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
+    return parseUpload({ name: file.name, size: file.size, type: sniffImageType(header) ?? "" });
   }
   if (contentType.startsWith("application/json")) {
     const body = traceJsonBody.safeParse(await request.json());
@@ -37,14 +41,12 @@ async function readInput(request: Request): Promise<ParseResult> {
   return { ok: false, error: "Send JSON or multipart form data." };
 }
 
-export async function POST(request: Request) {
-  const limit = limiter(clientIp(request.headers));
-  if (!limit.allowed) {
-    return jsonError(429, "Too many traces from this address. Try again shortly.", {
-      "Retry-After": String(limit.retryAfterSeconds),
-    });
-  }
+function minutes(seconds: number): string {
+  const n = Math.max(1, Math.ceil(seconds / 60));
+  return n === 1 ? "1 minute" : `${n} minutes`;
+}
 
+export async function POST(request: Request) {
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
   if (declaredLength > MAX_BODY_BYTES) {
     return jsonError(413, "Images up to 4 MB can be uploaded.");
@@ -57,6 +59,16 @@ export async function POST(request: Request) {
     return jsonError(400, "The request body could not be read.");
   }
   if (!parsed.ok) return jsonError(400, parsed.error);
+
+  // Only valid input counts: a typo costs nothing, a trace calls paid subnets.
+  const limit = limiter(clientIp(request.headers));
+  if (!limit.allowed) {
+    return jsonError(
+      429,
+      `Too many traces from this address. Try again in ${minutes(limit.retryAfterSeconds)}.`,
+      { "Retry-After": String(limit.retryAfterSeconds) },
+    );
+  }
 
   const input = parsed.input;
   const abort = new AbortController();
