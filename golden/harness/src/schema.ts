@@ -9,6 +9,12 @@ export const COVERED_PLATFORMS = ["x", "reddit", "web"] as const;
  */
 export const PLATFORM_EPOCH: Record<"x" | "reddit" | "web", string> = { x: "2006-03-21", reddit: "2005-06-23", web: "1991-08-06" };
 
+/** The capture time in a web.archive.org URL as a UTC datetime, or null for any other URL. */
+export function waybackStamp(url: string): string | null {
+  const m = /^https:\/\/web\.archive\.org\/web\/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:[a-z_]{2,3})?\//.exec(url);
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : null;
+}
+
 export const Platform = z.enum([
   "x",
   "reddit",
@@ -158,6 +164,12 @@ export const Scoring = z.object({
    */
   confirmed_older_copies: z.array(HttpsUrl),
   /**
+   * Where `target_date` comes from when no post gives it, for example the Wayback capture a fact check links.
+   * `verify-sources` checks that the fact-check page carries this URL and, for web.archive.org, that its
+   * 14-digit timestamp is `target_date`.
+   */
+  target_source_url: HttpsUrl.optional(),
+  /**
    * URLs a human reviewed and found NOT to be the same image, or not an earlier copy. A receipt whose
    * verified headwater is listed here scores `false_match`, a false positive. Absent means none so far.
    */
@@ -219,6 +231,14 @@ export const GoldenSet = z
           code: "custom",
           path: ["cases", i, "scoring", "target_date"],
           message: `${c.id}: a ${kind} target on ${target_platform} cannot be before ${epoch}, when ${target_platform} could first hold a post; a copy dated at ${target_date} cannot exist, so the case could never be hit. Use upper_bound with the earliest dated copy, or origin_unknown`,
+        });
+      }
+      const stamp = c.scoring.target_source_url ? waybackStamp(c.scoring.target_source_url) : null;
+      if (stamp && stamp !== c.scoring.target_date) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["cases", i, "scoring", "target_source_url"],
+          message: `${c.id}: the Wayback timestamp in target_source_url is ${stamp}, but target_date is ${c.scoring.target_date}`,
         });
       }
       const rejected = new Set(c.scoring.rejected_copies ?? []);

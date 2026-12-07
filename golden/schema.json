@@ -669,6 +669,11 @@
                   "pattern": "^https://"
                 }
               },
+              "target_source_url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https://"
+              },
               "rejected_copies": {
                 "type": "array",
                 "items": {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { goldenSetJsonSchema } from "../src/json-schema.js";
 import { CHIPS_PATH, GOLDEN_DIR, GOLDEN_SET_PATH, SCHEMA_PATH, checkChips, inputMonth, linkHandle, loadChips, loadGoldenSet } from "../src/load.js";
-import { Chips, COVERED_PLATFORMS, GoldenSet, PLATFORM_EPOCH, wordCount } from "../src/schema.js";
+import { Chips, COVERED_PLATFORMS, GoldenSet, PLATFORM_EPOCH, waybackStamp, wordCount } from "../src/schema.js";
 import { deadlineMs, isScoredPositive, scoreCase, toMs } from "../src/score.js";
 import { asLive, fixtureReceipt, withHeadwater } from "./helpers.js";
 
@@ -56,6 +56,25 @@ describe("the known answer scores as right", () => {
         expect(target_date.slice(0, 10) >= PLATFORM_EPOCH[target_platform as keyof typeof PLATFORM_EPOCH], c.id).toBe(true);
       }
     }
+  });
+
+  it("ties a Wayback target_source_url to target_date", () => {
+    expect(waybackStamp("https://web.archive.org/web/20081020135240/https://example.com/a")).toBe("2008-10-20T13:52:40Z");
+    expect(waybackStamp("https://example.com/web/20081020135240/")).toBeNull();
+    const withSource = (url: string, target_date: string) =>
+      GoldenSet.safeParse({
+        ...raw,
+        cases: raw.cases.map((c, j) =>
+          j === 0 ? { ...c, scoring: { ...(c as { scoring: object }).scoring, target_date, target_source_url: url } } : c,
+        ),
+      });
+    const url = "https://web.archive.org/web/20190101120000/https://example.com/a";
+    expect(withSource(url, "2019-01-01T12:00:00Z").success).toBe(true);
+    expect(withSource(url, "2019-01-01T12:00:01Z").success).toBe(false);
+    const kuwait = set.cases.find((c) => c.id === "kuwait-oil-fires-1991-nasa-2026");
+    const colorized = set.cases.find((c) => c.id === "colorized-1944-school-prayer-iwm-2026");
+    expect(kuwait?.scoring.target_source_url).toContain("/web/20081020135240/");
+    expect(colorized?.scoring.target_source_url).toContain("/web/20160304095957/");
   });
 
   it("rejects a scored target before its platform existed", () => {

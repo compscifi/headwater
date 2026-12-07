@@ -1815,7 +1815,7 @@
       "search_hints": ["alyssa thomas smiling caitlin clark", "wnba assault caitlin clark ai video", "(Video: AI)"],
       "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
       "difficulty": "hard",
-      "difficulty_notes": "The origin is a video and the viral post is a still taken from it, so the origin's media may only expose a thumbnail. Both accounts are private individuals; the people shown are public figures.",
+      "difficulty_notes": "The origin is a video and the viral post is a still taken from it, so the origin's media may only expose a thumbnail. Both accounts are private individuals; the people shown are public figures. The origin is an X video, so a still-frame match against what Desearch returns for it may fail; that is an expected miss until Gate 0 shows what a video post's media_url is.",
       "verified_by": [
         {
           "outlet": "Lead Stories",
@@ -2088,12 +2088,13 @@
         "kind": "upper_bound",
         "input_date": "2026-03-08T22:14:01Z",
         "note": "Lead Stories: the image 'was archived by the Internet Archive as early as 2008'. The cited Wayback capture of NASA's Gateway page is stamped 2008-10-20 13:52:40Z, so a web copy on or before that is the target; older web copies go to review. The photograph itself is from April 1991, but no web copy can be dated that early.",
+        "target_source_url": "https://web.archive.org/web/20081020135240/https://eol.jsc.nasa.gov/scripts/sseop/photo.pl?mission=STS037&roll=152&frame=91",
         "confirmed_older_copies": []
       },
       "search_hints": ["oil well fires kuwait 1991 nasa", "STS037-152-091", "kuwait smoke satellite photo"],
       "subnet_depth_note": "A NASA web page: Desearch web search, not the social subnet, is the realistic route.",
       "difficulty": "medium",
-      "difficulty_notes": "Event-date scoring: the first upload to the web is later than the photo. The matcher must pair a social screenshot or repost with a NASA archive image.",
+      "difficulty_notes": "Scored as an upper bound at the 2008 Wayback capture: the photo is from 1991 but no web copy can be dated that early, so an older copy goes to review. The matcher must pair a social screenshot or repost with a NASA archive image.",
       "verified_by": [
         {
           "outlet": "Lead Stories",
@@ -2111,7 +2112,7 @@
       "unverified_fields": [
         "expected_earliest.date (month only)",
         "when the NASA page itself went online",
-        "scoring.target_date (the capture time is read from the Wayback URL the fact check cites, not stated in its text)"
+        "scoring.target_date (the capture time is read from the Wayback URL in scoring.target_source_url, which the fact check links; its text says only 'as early as 2008')"
       ],
       "publication_limits": [
         {
@@ -2331,6 +2332,7 @@
         "kind": "upper_bound",
         "input_date": "2026-08-10T07:37:33Z",
         "note": "The fact check cites a Wayback capture of the IWM media file stamped 2016-03-04 09:59:57Z, so the image was online by then. The photograph is from 1944; no web copy can be dated that early, so the target is the earliest cited online capture.",
+        "target_source_url": "https://web.archive.org/web/20160304095957/https://media.iwm.org.uk/iwm/mediaLib//44/media-44532/large.jpg",
         "confirmed_older_copies": []
       },
       "search_hints": [
@@ -2340,7 +2342,7 @@
       ],
       "subnet_depth_note": "An archive page: Desearch web search is the realistic route, and the image is colorized so matching crosses a color change.",
       "difficulty": "hard",
-      "difficulty_notes": "Colour against black-and-white original: keypoint matching must survive a colour change and AI face enhancement. Event-date scoring only.",
+      "difficulty_notes": "Colour against black-and-white original: keypoint matching must survive a colour change and AI face enhancement. Scored as an upper bound at the 2016 Wayback capture of the IWM file: the photo is from 1944 but no web copy can be dated that early, so an older copy goes to review.",
       "verified_by": [
         {
           "outlet": "Lead Stories",
@@ -2352,7 +2354,7 @@
       "unverified_fields": [
         "expected_earliest.date (year only: 1944)",
         "which IWM item number is this exact frame (the page links item 205201569 and a media file)",
-        "scoring.target_date (read from the Wayback URL the fact check cites, not stated in its text)"
+        "scoring.target_date (read from the Wayback URL in scoring.target_source_url, which the fact check links; its text gives no capture date)"
       ],
       "publication_limits": [
         {
@@ -2695,7 +2697,14 @@
         }
       ],
       "unverified_fields": ["expected_earliest.caption_excerpt (post text not read)", "whether the official post still carries this exact slide"],
-      "publication_limits": []
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_40",
+          "keep_private": true,
+          "reason": "individual commentator account whose post is the trace input; listed conservatively although the account is large and public"
+        }
+      ]
     },
     {
       "id": "harris-rally-crowd-parody-ai-2024",
@@ -2946,6 +2955,12 @@
           "value": "private_acct_16",
           "keep_private": true,
           "reason": "non-official individual or meme account that originated the image; named by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_42",
+          "keep_private": true,
+          "reason": "individual commentator account whose post is the trace input; listed conservatively although the account is large and public"
         }
       ]
     },
