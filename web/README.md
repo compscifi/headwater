@@ -86,7 +86,7 @@ Refused before anything is fetched: IP literals (IPv4 in any notation the URL pa
 | Root directory | `web` | dashboard |
 | Include files outside the root directory in the Build Step | on | dashboard (on by default; must stay on once the site imports `../core` and `../matcher`) |
 | Build command | default (`next build`) | dashboard default |
-| Install command | `npm ci` in `web/`, then `npm ci --prefix` in `../core` and `../matcher` for each one whose `package-lock.json` is on the commit | code: `installCommand` in `vercel.json`. The site imports their sources, and their bare imports (`zod`, `sharp`) resolve from their own `node_modules`, not from `web/node_modules` |
+| Install command | `npm ci` in `web/`, then `npm ci --prefix` in `../core` and `../matcher` for each one whose `package.json` is on the commit (a missing lockfile then fails `npm ci` loudly) | code: `installCommand` in `vercel.json`. The site imports their sources, and their bare imports (`zod`, `sharp`) resolve from their own `node_modules`, not from `web/node_modules` |
 | Node.js version | 24.x | code: `engines.node` in `package.json` overrides the dashboard |
 | File tracing root | repo root | code: `outputFileTracingRoot` in `next.config.ts`, so files imported from `../core` and `../matcher` ship with the functions |
 | Ignored build step | skip when nothing under `web/`, `core/` or `matcher/` changed | code: `ignoreCommand` in `vercel.json` |

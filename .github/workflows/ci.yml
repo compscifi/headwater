@@ -55,7 +55,7 @@ jobs:
               - "matcher/**"
               - ".github/workflows/ci.yml"
             golden:
-              - "golden/harness/**"
+              - "golden/**"
               - "core/**"
               - ".github/workflows/ci.yml"
 
