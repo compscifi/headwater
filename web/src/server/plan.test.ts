@@ -46,10 +46,10 @@ describe("planTrace with keys (live)", () => {
     const uploaded = planTrace(upload, KEYS);
     if (uploaded.kind === "run") expect(await uploaded.input()).toMatchObject({ kind: "image_upload", filename: "a.jpg" });
 
-    const milton = planTrace({ kind: "chip", id: "milton-space-maysak-2024" }, KEYS);
-    if (milton.kind !== "run") throw new Error("expected run");
-    expect(milton.source).toBe("live");
-    expect(await milton.input()).toEqual({ kind: "x_url", url: "https://x.com/private_acct_37/status/1844019698184409457" });
+    const castle = planTrace({ kind: "chip", id: "edinburgh-castle-argentine-flags-2026" }, KEYS);
+    if (castle.kind !== "run") throw new Error("expected run");
+    expect(castle.source).toBe("live");
+    expect(await castle.input()).toEqual({ kind: "x_url", url: "https://x.com/private_acct_48/status/2076987271866171594" });
 
     const commons = planTrace({ kind: "chip", id: "negative-commons-taitung-scale-2026" }, KEYS);
     if (commons.kind === "run") expect(await commons.input()).toMatchObject({ kind: "image_url" });

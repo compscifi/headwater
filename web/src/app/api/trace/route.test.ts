@@ -45,7 +45,7 @@ describe("POST /api/trace", () => {
   });
 
   it("does not run a live example on a sample deployment, and refuses an unknown example", async () => {
-    const live = await POST(request(JSON.stringify({ chip: "milton-space-maysak-2024" }), "application/json"));
+    const live = await POST(request(JSON.stringify({ chip: "edinburgh-castle-argentine-flags-2026" }), "application/json"));
     expect(createSseParser()(await live.text())).toMatchObject([{ type: "unavailable", reason: expect.stringContaining("live subnet keys") }]);
     const unknown = await POST(request(JSON.stringify({ chip: "nope" }), "application/json"));
     expect(createSseParser()(await unknown.text())).toMatchObject([{ type: "unavailable" }]);

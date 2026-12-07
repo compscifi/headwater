@@ -46,7 +46,7 @@ Every module that reads `process.env` imports `server-only`, so importing one fr
 
 | Route | What it does |
 | --- | --- |
-| `GET /` | The receipt page: one input (post link, image link or image file), the examples and the receipt. Examples come from `src/data/chips.json` on the server; the browser gets ids and labels, never the links. |
+| `GET /` | The receipt page: one input (post link, image link or image file), the examples and the receipt. Examples come from `src/data/chips.json` (sample scenarios) and `../golden/chips.json` (real posts) on the server; the browser gets ids and labels, never the links. |
 | `GET /api/health` | `{ ok, version, time, pipeline, subnets: { desearch, dataUniverse, chutes, itsAi } }`. `pipeline` is `"connected"`; `mode` is `"sample"` (no keys) or `"live"`. Each subnet is `{ configured: boolean }`, based on whether its key is set. Key values are never returned. |
 | `POST /api/trace` | JSON `{ "link": "<url>" }`, JSON `{ "chip": "<example id>" }`, or multipart form data with a `file` field (JPEG, PNG, WebP or GIF, up to 4 MB, typed by its leading bytes rather than the declared type). Returns `400` with `{ error }` for invalid input, `429` with `Retry-After` when rate limited, otherwise a `text/event-stream`. |
 | `GET /api/raw/[receiptId]/[callId]` | The stored raw subnet response for one call, keys scrubbed, as JSON. Held in the instance's memory for 30 minutes (400 documents), so it can 404 on another instance; see "Raw responses on serverless". |

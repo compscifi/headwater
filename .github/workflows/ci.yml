@@ -47,6 +47,7 @@ jobs:
               - "web/**"
               - "core/**"
               - "matcher/**"
+              - "golden/chips.json"
               - ".github/workflows/ci.yml"
             core:
               - "core/**"
