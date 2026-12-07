@@ -15,22 +15,41 @@ import { parseArgs } from "node:util";
 import { HARNESS_DIR, RESULTS_DIR, loadChips, loadGoldenSet } from "./load.js";
 import type { TraceFn } from "./receipt.js";
 import type { GoldenCase, TraceInput } from "./schema.js";
-import { scoreCase, toleranceDays } from "./score.js";
+import { SCORED_POSITIVE_KINDS, scoreCase, toleranceDays } from "./score.js";
 import { type CaseResult, receiptCost, summarize, toMarkdown } from "./summary.js";
 
-const describeInput = (input: TraceInput): string =>
-  input.kind === "text" ? `text "${input.text.slice(0, 40)}${input.text.length > 40 ? "…" : ""}"` : `${input.kind} ${input.url}`;
+function describeInput(input: TraceInput): string {
+  if (input.kind !== "text") return `${input.kind} ${input.url}`;
+  const clipped = input.text.length > 40 ? `${input.text.slice(0, 40)}…` : input.text;
+  return `text "${clipped}"`;
+}
 
 function printPlan(cases: GoldenCase[], maxTolerance: number): void {
   console.log(`Plan: ${cases.length} cases, tolerance cap ${maxTolerance} days. Nothing is called in a dry run.\n`);
   for (const c of cases) {
     const { kind, target_platform, target_date } = c.scoring;
-    const scored = kind === "exact" || kind === "upper_bound" || kind === "event_date";
-    const tol = scored ? `, tolerance ${toleranceDays(c, maxTolerance).toFixed(2)} d` : "";
+    const tol = SCORED_POSITIVE_KINDS.includes(kind) ? `, tolerance ${toleranceDays(c, maxTolerance).toFixed(2)} d` : "";
     console.log(`- ${c.id} [${c.category}]`);
     console.log(`    input:  ${describeInput(c.trace_input)}`);
     console.log(`    target: ${kind} ${target_platform} ${target_date}${tol}`);
   }
+}
+
+type ExportTarget = string | { import?: unknown; default?: unknown } | null | undefined;
+interface PackageJson {
+  exports?: ExportTarget | { ".": ExportTarget };
+  main?: string;
+}
+
+function packageEntry(pkg: PackageJson): string | undefined {
+  let dot: ExportTarget = pkg.exports as ExportTarget;
+  if (dot && typeof dot === "object" && "." in dot) dot = (dot as { ".": ExportTarget })["."];
+  if (typeof dot === "string") return dot;
+  if (dot && typeof dot === "object") {
+    const target = dot.import ?? dot.default;
+    if (typeof target === "string") return target;
+  }
+  return pkg.main;
 }
 
 /** Accepts a module file or a package directory (package.json exports/main, then index files). */
@@ -40,15 +59,8 @@ function resolveTraceModule(path: string): string {
   if (!statSync(abs).isDirectory()) return abs;
   const pkgPath = join(abs, "package.json");
   if (existsSync(pkgPath)) {
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { exports?: unknown; main?: string };
-    const dot = typeof pkg.exports === "object" && pkg.exports !== null ? (pkg.exports as Record<string, unknown>)["."] : pkg.exports;
-    const entry =
-      typeof dot === "string"
-        ? dot
-        : typeof dot === "object" && dot !== null
-          ? ((dot as Record<string, unknown>).import ?? (dot as Record<string, unknown>).default)
-          : pkg.main;
-    if (typeof entry === "string") return join(abs, entry);
+    const entry = packageEntry(JSON.parse(readFileSync(pkgPath, "utf8")) as PackageJson);
+    if (entry) return join(abs, entry);
   }
   for (const candidate of ["src/index.ts", "index.ts", "dist/index.js", "index.js"]) {
     if (existsSync(join(abs, candidate))) return join(abs, candidate);

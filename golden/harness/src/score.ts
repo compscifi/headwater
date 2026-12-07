@@ -40,10 +40,10 @@ export function toleranceDays(c: GoldenCase, maxDays: number): number {
 export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: number): CaseScore {
   const { kind, target_date, input_date } = c.scoring;
   const found = receipt.headwater;
-  const foundMs = found ? toMs(found.posted_at) : null;
   // A "headwater" that is not older than the input is not an earlier copy.
-  const earlier = found !== null && foundMs !== null && foundMs < toMs(input_date) ? found : null;
-  const gapDays = earlier && foundMs !== null ? round2((foundMs - toMs(target_date)) / DAY_MS) : null;
+  const earlier = found && toMs(found.posted_at) < toMs(input_date) ? found : null;
+  const foundMs = earlier ? toMs(earlier.posted_at) : null;
+  const gapDays = foundMs === null ? null : round2((foundMs - toMs(target_date)) / DAY_MS);
   const base = {
     gap_days: gapDays,
     earliest_found_at: earlier?.posted_at ?? null,
@@ -66,7 +66,7 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
   }
 
   const tol = toleranceDays(c, maxToleranceDays);
-  if (!earlier || foundMs === null) {
+  if (foundMs === null) {
     return { ...base, outcome: "miss", tolerance_days: round2(tol), reason: "no earlier copy found" };
   }
   const deadline = targetEndMs(target_date) + tol * DAY_MS;

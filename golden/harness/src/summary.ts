@@ -79,6 +79,7 @@ export function summarize(results: CaseResult[]): RunSummary {
 
 const fmt = (v: number | null, digits = 2): string => (v === null ? "–" : v.toFixed(digits));
 const pct = (v: number | null): string => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
+const secs = (ms: number | null): string => fmt(ms === null ? null : ms / 1000, 1);
 
 export function toMarkdown(runId: string, toleranceDays: number, results: CaseResult[], s: RunSummary): string {
   const lines = [
@@ -89,7 +90,7 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     `- Trace hit rate: ${s.positives.hits}/${s.positives.scored} (${pct(s.positives.hit_rate)}); errors count as misses (${s.positives.errors} errors).`,
     `- Honest negatives: ${s.negatives.passes}/${s.negatives.scored} said "no earlier copy found" (${s.negatives.errors} errors).`,
     `- Origin-unknown cases recorded for review: ${s.recorded}.`,
-    `- Latency p50 / p95 / max: ${fmt(s.latency_ms.p50 === null ? null : s.latency_ms.p50 / 1000, 1)} s / ${fmt(s.latency_ms.p95 === null ? null : s.latency_ms.p95 / 1000, 1)} s / ${fmt(s.latency_ms.max === null ? null : s.latency_ms.max / 1000, 1)} s.`,
+    `- Latency p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s.`,
     `- Reported cost: $${s.cost_usd.total_known.toFixed(4)} total, $${fmt(s.cost_usd.mean_per_receipt, 4)} mean per receipt; ${s.cost_usd.calls_without_cost} calls reported no cost.`,
     "",
     "| Case | Kind | Result | Gap (days) | Earliest found | Latency (s) | Cost (USD) | Note |",
@@ -99,7 +100,7 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     const result = r.status === "error" ? "error" : (r.score?.outcome ?? "–");
     const note = (r.error ?? r.score?.reason ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").slice(0, 120);
     lines.push(
-      `| ${r.id} | ${r.kind} | ${result} | ${fmt(r.score?.gap_days ?? null)} | ${r.score?.earliest_found_at ?? "–"} | ${fmt(r.latency_ms === null ? null : r.latency_ms / 1000, 1)} | ${fmt(r.cost_usd, 4)} | ${note} |`,
+      `| ${r.id} | ${r.kind} | ${result} | ${fmt(r.score?.gap_days ?? null)} | ${r.score?.earliest_found_at ?? "–"} | ${secs(r.latency_ms)} | ${fmt(r.cost_usd, 4)} | ${note} |`,
     );
   }
   lines.push("");
