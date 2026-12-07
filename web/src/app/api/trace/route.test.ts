@@ -13,7 +13,7 @@ function request(body: BodyInit, contentType?: string, from = `192.0.2.${++ip}`)
 
 const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d];
 
-function upload(bytes: Uint8Array | string, type: string): FormData {
+function upload(bytes: Uint8Array<ArrayBuffer> | string, type: string): FormData {
   const form = new FormData();
   form.append("file", new File([bytes], "a.png", { type }));
   return form;
