@@ -22,6 +22,8 @@ export type ListRow = {
   /** Every subnet call behind this row, the main one first. Empty when the row made no call. */
   callIds: string[];
   isHeadwater: boolean;
+  /** One sentence naming an image we made ourselves for a sample receipt, so a reader can tell it from a real re-upload. */
+  imageNote?: string | null;
   /** A candidate the matcher rejected or never compared. Shown after the confirmed copies, and quieter. */
   rejected: boolean;
 };
@@ -144,9 +146,7 @@ export function buildList(receipt: Receipt): ListRow[] {
     details: [
       ...(d.ocr_text ? [`Text in the image: ${d.ocr_text}`] : []),
       ...(d.queries.length > 0 ? [`Queries written: ${d.queries.map((q) => q.join(" ")).join("; ")}`] : []),
-      ...(unsentQueries(receipt).length > 0
-        ? [`${unsentQueries(receipt).length === 1 ? "1 query was" : `${unsentQueries(receipt).length} queries were`} not sent, to stay inside the per-window search budget.`]
-        : []),
+      ...unsentLines(receipt),
     ],
     callIds: callIdsOf(d),
     isHeadwater: false,
@@ -170,6 +170,7 @@ export function buildList(receipt: Receipt): ListRow[] {
       details: [],
       callIds: callIdsOf(c),
       isHeadwater,
+      imageNote: c.image_note,
       rejected: !confirmed,
     };
   });
@@ -263,6 +264,8 @@ export type SearchGroup = {
   platform: string;
   source: string;
   query: string;
+  /** True for a search over dates that are not one of the receipt's windows: the amplifier step's look at who carried the post. */
+  after: boolean;
   windows: { callId: string; label: string; outcome: string; endpoint: string }[];
 };
 
@@ -301,8 +304,10 @@ export function buildSearches(receipt: Receipt, raws: Record<string, unknown>): 
     } else {
       const body = asRecord(call.request.body);
       if (!body || !Array.isArray(body.keywords)) continue;
-      platform = body.source === "Reddit" ? "Reddit" : "X";
-      query = body.keywords.filter((k): k is string => typeof k === "string" && !k.startsWith("r/")).join(" ");
+      const words = body.keywords.filter((k): k is string => typeof k === "string");
+      const subreddit = words.find((k) => k.startsWith("r/"));
+      platform = body.source === "Reddit" ? (subreddit ? `Reddit, ${subreddit}` : "Reddit") : "X";
+      query = words.filter((k) => !k.startsWith("r/")).join(" ");
       start = typeof body.start_date === "string" ? body.start_date : null;
       end = typeof body.end_date === "string" ? body.end_date : null;
     }
@@ -338,26 +343,63 @@ export function buildSearches(receipt: Receipt, raws: Record<string, unknown>): 
 
 /** One group per platform, subnet and query, each window labelled the way the receipt names it ("1d", "365d"). */
 export function groupSearches(lines: readonly SearchLine[], windows: readonly { label: string; start: string }[]): SearchGroup[] {
-  const labelOf = (line: SearchLine) => {
+  const windowOf = (line: SearchLine) => {
     const t = Date.parse(line.start ?? "");
-    return windows.find((w) => Date.parse(w.start) === t)?.label ?? line.dates;
+    return windows.find((w) => Date.parse(w.start) === t);
   };
   const groups: SearchGroup[] = [];
   for (const line of lines) {
-    let g = groups.find((x) => x.platform === line.platform && x.source === line.source && x.query === line.query);
+    const known = windowOf(line);
+    const after = !known && line.start !== null;
+    let g = groups.find((x) => x.platform === line.platform && x.source === line.source && x.query === line.query && x.after === after);
     if (!g) {
-      g = { platform: line.platform, source: line.source, query: line.query, windows: [] };
+      g = { platform: line.platform, source: line.source, query: line.query, after, windows: [] };
       groups.push(g);
     }
-    g.windows.push({ callId: line.callId, label: labelOf(line), outcome: line.outcome, endpoint: line.endpoint });
+    g.windows.push({ callId: line.callId, label: known?.label ?? line.dates, outcome: line.outcome, endpoint: line.endpoint });
   }
-  return groups;
+  return groups.sort((a, b) => Number(a.after) - Number(b.after));
 }
 
-/** Queries Chutes wrote that no search request carried. */
-export function unsentQueries(receipt: Receipt): string[] {
-  const sent = new Set(receipt.searched.queries_sent);
-  return receipt.searched.queries.filter((q) => !sent.has(q));
+const UNSENT_BECAUSE = {
+  per_window_limit: "to stay inside the per-window search budget",
+  deadline: "because the search step ran out of time",
+  no_adapter: "because Desearch is not set up on this server",
+} as const;
+
+/** One sentence per reason a query Chutes wrote was never sent. */
+export function unsentLines(receipt: Receipt): string[] {
+  const lines: string[] = [];
+  for (const reason of ["per_window_limit", "deadline", "no_adapter"] as const) {
+    const n = receipt.searched.queries_unsent.filter((u) => u.reason === reason).length;
+    if (n > 0) lines.push(`${n === 1 ? "1 query was" : `${n} queries were`} not sent, ${UNSENT_BECAUSE[reason]}.`);
+  }
+  return lines;
+}
+
+const SMALL_NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+
+/** What a sample receipt tells the reader about its data, from the receipt alone. Null for a live receipt. */
+export function sampleBannerText(receipt: Receipt): string | null {
+  if (!receipt.fixture) return null;
+  const recorded = receipt.fixture_kinds.includes("recorded");
+  const handWritten = receipt.fixture_kinds.includes("hand_written");
+  const made = receipt.copies.filter((c) => c.image_note).length;
+  const parts = [
+    handWritten
+      ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
+      : "The subnet answers on this receipt were replayed from earlier recordings.",
+  ];
+  if (recorded && handWritten) parts.push("Some were replayed from recordings.");
+  parts.push(
+    receipt.searched.candidates.compared > 0
+      ? "The image matching ran for real, on this server, on real photographs."
+      : "No candidate was found, so no image was compared.",
+  );
+  if (made > 0) {
+    parts.push(`${SMALL_NUMBERS[made] ?? made} ${made === 1 ? "copy below is" : "copies below are"} marked as made by us, from one real public-domain scan, to stand in for re-uploads.`);
+  }
+  return parts.join(" ");
 }
 
 /** Everything the page renders for a finished receipt, built once from the receipt. */

@@ -2,7 +2,7 @@
 
 import type { Receipt as ReceiptData } from "@headwater/core";
 
-import { buildModel, formatWhen, groupSearches, timingLine, type Headline as HeadlineData, type ListRow, type SearchLine } from "@/lib/receipt-list";
+import { buildModel, formatWhen, sampleBannerText, groupSearches, timingLine, type Headline as HeadlineData, type ListRow, type SearchLine } from "@/lib/receipt-list";
 import { foldEvents, type ReceiptView, type RowView } from "@/lib/receipt-view";
 
 import styles from "./receipt.module.css";
@@ -34,18 +34,12 @@ function RawLink({ url, doc, children }: { url: string; doc: unknown; children: 
 
 /** What kind of subnet answer this receipt carries, for the banner. */
 function SampleBanner({ receipt }: { receipt: ReceiptData }) {
-  if (!receipt.fixture) return null;
-  const recorded = receipt.fixture_kinds.includes("recorded");
-  const handWritten = receipt.fixture_kinds.includes("hand_written");
+  const text = sampleBannerText(receipt);
+  if (!text) return null;
   return (
     <div className={styles.banner} role="note">
       <p className={styles.bannerTitle}>Sample subnet data</p>
-      <p>
-        {handWritten
-          ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
-          : "The subnet answers on this receipt were replayed from earlier recordings."}
-        {recorded && handWritten ? " Some were replayed from recordings." : ""} The image matching ran for real, on this server, on real photographs. Three of the matched images are copies we made of one real public-domain scan (a crop, a blurred resize and a bordered frame) to stand in for re-uploads.
-      </p>
+      <p>{text}</p>
     </div>
   );
 }
@@ -88,6 +82,7 @@ function ListItem({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData; 
           <span className={styles.matchTag}>Image match, run locally</span> {row.match.text}
         </p>
       ) : null}
+      {row.imageNote ? <p className={styles.meta}>Image: {row.imageNote}</p> : null}
       {row.details.map((line) => (
         <p key={line} className={styles.meta}>
           {line}
@@ -147,9 +142,9 @@ function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; recei
       </summary>
       <ol className={styles.searchList}>
         {groups.map((g) => (
-          <li key={`${g.platform}|${g.source}|${g.query}`}>
+          <li key={`${g.platform}|${g.source}|${g.query}|${g.after}`}>
             <p className={styles.meta}>
-              {g.platform} · {g.source} · “{g.query}”
+              {g.platform} · {g.source} · “{g.query}”{g.after ? ", after the post (who carried it)" : ""}
             </p>
             <ul className={styles.windows}>
               {g.windows.map((w) => {
@@ -175,6 +170,15 @@ function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; recei
   );
 }
 
+/** "Queries sent: a; b (no answer)", where no answer means every request for that query failed. */
+function queriesSentText(receipt: ReceiptData, searches: SearchLine[]): string {
+  const sent = receipt.searched.queries_sent.map((q) => {
+    const calls = searches.filter((s) => s.query === q);
+    return calls.length > 0 && calls.every((s) => s.outcome.startsWith("failed")) ? `${q} (no answer)` : q;
+  });
+  return sent.length > 0 ? ` Queries sent: ${sent.join("; ")}.` : "";
+}
+
 function Searched({ receipt, searches, raws }: { receipt: ReceiptData; searches: SearchLine[]; raws: Record<string, unknown> }) {
   const s = receipt.searched;
   const c = s.candidates;
@@ -186,7 +190,7 @@ function Searched({ receipt, searches, raws }: { receipt: ReceiptData; searches:
         <dd>
           {sources.length > 0 ? `${sources.join(", ")}. ` : ""}
           {receipt.viral_post.posted_at ? "Windows back from the post" : "Windows back from when you traced it"}: {s.windows.map((w) => w.label).join(", ") || "none"}.
-          {s.queries_sent.length > 0 ? ` Queries sent: ${s.queries_sent.join("; ")}.` : ""}
+          {queriesSentText(receipt, searches)}
           <SearchList searches={searches} receipt={receipt} raws={raws} />
         </dd>
       </div>

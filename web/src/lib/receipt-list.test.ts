@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildList, buildSearches, groupSearches, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
+import { buildList, buildSearches, groupSearches, unsentLines, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
 
 describe("formatWhen", () => {
   it("prints UTC the same everywhere", () => {
@@ -48,7 +48,7 @@ describe("the receipt list", () => {
       drift: { ...row("chutes"), label: null, quotes: [], model: null },
       amplifiers: { ...row("desearch"), accounts: [] },
       calls: [],
-      searched: { windows: [], sources: [], queries: [], queries_sent: [], not_covered: [], candidates: {} },
+      searched: { windows: [], sources: [], queries: [], queries_sent: [], queries_unsent: [], not_covered: [], candidates: {} },
     }) as unknown as Parameters<typeof buildList>[0];
 
   it("never titles a rejected or uncompared candidate an earlier copy, and lists it after the confirmed ones", () => {
@@ -122,7 +122,7 @@ describe("searches", () => {
     const lines = buildSearches(r, raws);
     expect(lines.map((l) => l.callId)).toEqual(["c3", "c4", "c2"]);
     expect(lines[2]).toMatchObject({ platform: "X", query: "eiffel tower", dates: "19 Nov 2026 to 20 Nov 2026", outcome: "2 posts" });
-    expect(lines[0]).toMatchObject({ platform: "Reddit", query: "eiffel", outcome: "0 posts" });
+    expect(lines[0]).toMatchObject({ platform: "Reddit, r/all", query: "eiffel", outcome: "0 posts" });
     expect(lines[1]).toMatchObject({ platform: "Web", dates: "any date", outcome: "failed (timeout)" });
   });
 
@@ -139,5 +139,33 @@ describe("searches", () => {
     ]);
     expect(groups).toHaveLength(1);
     expect(groups[0]!.windows.map((w) => w.label)).toEqual(["1d", "7d"]);
+  });
+
+  it("labels a search outside the receipt's windows as after the post, and keeps undated web searches in the normal group", () => {
+    const r = {
+      calls: [
+        call("a", { url: "https://api.desearch.ai/twitter?query=tower&start_date=2026-12-06T00%3A00%3A00Z&end_date=2026-12-07T00%3A00%3A00Z", body: null }),
+        call("b", { url: "https://api.desearch.ai/twitter?query=tower&start_date=2026-11-20T00%3A00%3A00Z&end_date=2026-11-23T00%3A00%3A00Z", body: null }),
+        call("c", { url: "https://api.desearch.ai/web?query=tower", body: null }),
+      ],
+    } as unknown as Parameters<typeof buildSearches>[0];
+    const groups = groupSearches(buildSearches(r, {}), [{ label: "1d", start: "2026-12-06T00:00:00Z" }]);
+    expect(groups.map((g) => [g.platform, g.after])).toEqual([["Web", false], ["X", false], ["X", true]]);
+  });
+
+  it("gives each reason for an unsent query its own sentence", () => {
+    const r = {
+      searched: {
+        queries_unsent: [
+          { query: "a", reason: "per_window_limit" },
+          { query: "b", reason: "deadline" },
+          { query: "c", reason: "deadline" },
+        ],
+      },
+    } as unknown as Parameters<typeof unsentLines>[0];
+    expect(unsentLines(r)).toEqual([
+      "1 query was not sent, to stay inside the per-window search budget.",
+      "2 queries were not sent, because the search step ran out of time.",
+    ]);
   });
 });

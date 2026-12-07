@@ -4,7 +4,7 @@ import type { Receipt } from "@headwater/core";
 
 import type { TraceEvent } from "@/lib/trace-events";
 
-import { buildModel, buildSearches, reachableCallIds } from "@/lib/receipt-list";
+import { buildList, buildModel, buildSearches, reachableCallIds, sampleBannerText } from "@/lib/receipt-list";
 import { foldEvents } from "@/lib/receipt-view";
 
 import { sharedMatcherPool } from "./matcher";
@@ -57,6 +57,25 @@ describe("the demo trace runs the real pipeline and the real matcher on sample s
     const scores = r.copies.filter((c) => c.match.method === "orb_ransac").map((c) => c.match.inliers);
     expect(scores.length).toBeGreaterThanOrEqual(3);
     expect(new Set(scores).size).toBe(scores.length);
+  }, 60_000);
+
+  it("the sample banner states only what the receipt shows", async () => {
+    const eiffel = (await collect("demo-eiffel")).receipt!;
+    const text = sampleBannerText(eiffel)!;
+    expect(text).toContain("ran for real");
+    expect(text).toContain("Three copies below are marked as made by us");
+    const derived = eiffel.copies.filter((c) => c.image_note);
+    expect(derived).toHaveLength(3);
+    expect(buildList(eiffel).filter((r) => r.imageNote)).toHaveLength(3);
+    expect(eiffel.copies.filter((c) => !c.image_note && c.match.verified).length).toBeGreaterThan(0);
+
+    const fresh = (await collect("demo-fresh")).receipt!;
+    const freshText = sampleBannerText(fresh)!;
+    expect(freshText).not.toContain("matched images");
+    expect(freshText).not.toContain("ran for real");
+    expect(freshText).not.toContain("made by us");
+    expect(freshText).toContain("no image was compared");
+    expect(buildList(fresh).filter((r) => r.imageNote)).toHaveLength(0);
   }, 60_000);
 
   it.each(["demo-eiffel", "demo-fresh"])("%s: every recorded call can be opened from the rendered receipt", async (chip) => {
