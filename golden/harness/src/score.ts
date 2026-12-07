@@ -52,6 +52,11 @@ export interface CaseScore {
    * `searched.not_covered` names it. Null when the origin platform is covered or unknown.
    */
   not_covered_named: boolean | null;
+  /**
+   * True when the found copy's URL is in `confirmed_older_copies` or `rejected_copies`: a person has looked at it.
+   * A hit that is not reviewed has only passed the date and matcher checks.
+   */
+  reviewed: boolean;
   /** How the receipt's copies split. Not-compared copies are never read as a rejection or a match. */
   copies: CopyCounts;
 }
@@ -199,6 +204,7 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
     gap_from_input_days: foundMs === null ? null : days(inputMs - foundMs),
     deadline_at: deadline === null ? null : new Date(deadline).toISOString(),
     not_covered_named: notCoveredNamed(c, receipt),
+    reviewed: found?.url ? [...confirmed_older_copies, ...rejected_copies].some((u) => sameUrl(u, found.url ?? "")) : false,
     copies,
   });
 

@@ -3,12 +3,15 @@
   "status": "Provisional until the first live golden run. A chip ships only if its case hit (or, for the fresh photo, passed) in a recorded live run; the political chip is picked after that run.",
   "chips": [
     {
-      "id": "milton-space-maysak-2024",
-      "label": "Milton from space",
-      "why": "A genuine 2015 NASA photo of Typhoon Maysak, flipped and cropped, posted as Hurricane Milton. Shows why provenance beats detection: a detector would pass it.",
-      "display_label": "X post, Oct 2024",
-      "link": "https://x.com/private_acct_37/status/1844019698184409457",
-      "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/hurricane-milton-from-space/" },
+      "id": "atomic-shadow-nagasaki-2025",
+      "label": "Atomic shadow",
+      "why": "A real 1945 photo from Nagasaki, shared as Hiroshima. The earliest copy Headwater can reach is a 2009 blog post; it reports that as the earliest in the searched window, not as the origin.",
+      "display_label": "X post, Jan 2025",
+      "link": "https://x.com/private_acct_46/status/1879095344572866587",
+      "source": {
+        "outlet": "Snopes",
+        "url": "https://www.snopes.com/fact-check/photo-atomic-bomb-hiroshima/"
+      },
       "provisional": true
     },
     {
@@ -17,7 +20,10 @@
       "why": "The best-known AI image, first posted in a Midjourney subreddit. From 2023, so it also shows how far back the subnets reach.",
       "display_label": "X post, Mar 2023",
       "link": "https://twitter.com/private_acct_38/status/1639647708154675200",
-      "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/not-real-photo-pope-in-puffy-coat/" },
+      "source": {
+        "outlet": "Snopes",
+        "url": "https://www.snopes.com/fact-check/not-real-photo-pope-in-puffy-coat/"
+      },
       "provisional": true
     },
     {
@@ -30,15 +36,6 @@
         "outlet": "Lead Stories",
         "url": "https://hoax-alert.leadstories.com/2026/10/fact-check-fake-image-of-movie-stars-enjoying-a-barbecue-in-1965-malibu.html"
       },
-      "provisional": true
-    },
-    {
-      "id": "trump-1300-check-2024",
-      "label": "$1,300 check",
-      "why": "Started as a Reddit post titled 'Parody:'; the label vanished on X.",
-      "display_label": "X post, Oct 2024",
-      "link": "https://x.com/private_acct_34/status/1845630210655613030",
-      "source": { "outlet": "Snopes", "url": "https://www.snopes.com/fact-check/trump-hurricane-relief-check/" },
       "provisional": true
     },
     {

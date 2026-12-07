@@ -787,9 +787,6 @@
           },
           "added_after_first_live_run": {
             "type": "boolean"
-          },
-          "demo": {
-            "type": "boolean"
           }
         },
         "required": [

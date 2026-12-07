@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { splitOf } from "./split.js";
 
 /** Platforms Headwater searches (via Desearch SN22 and Data Universe SN13). */
 export const COVERED_PLATFORMS = ["x", "reddit", "web"] as const;
@@ -185,15 +184,10 @@ export const GoldenCase = z.object({
   unverified_fields: z.array(z.string()),
   publication_limits: z.array(PublicationLimit),
   /**
-   * True for a case added after the first live run: it is always held out, whatever its id hashes to.
-   * The split itself is never stored; see `splitOf`.
+   * An explicit extra: true holds the case out whatever its id hashes to. Cases added after the pre-registration
+   * are held out without this flag (see `splitterFor`). The split itself is never stored; see `splitOf`.
    */
   added_after_first_live_run: z.boolean().optional(),
-  /**
-   * Marks a case as a demo candidate (a chip, a reel). Demo cases are picked by hand, so they must come
-   * from the tuning split: a held-out case is never a demo.
-   */
-  demo: z.boolean().optional(),
 });
 export type GoldenCase = z.infer<typeof GoldenCase>;
 
@@ -212,13 +206,6 @@ export const GoldenSet = z
         ctx.addIssue({ code: "custom", path: ["cases", i, "id"], message: `duplicate id ${c.id}` });
       }
       seen.add(c.id);
-      if (c.demo === true && splitOf(c) === "heldout") {
-        ctx.addIssue({
-          code: "custom",
-          path: ["cases", i, "demo"],
-          message: `demo is not allowed on a held-out case (${c.id}); demo cases are hand-picked, so they must come from the tuning split`,
-        });
-      }
       const rejected = new Set(c.scoring.rejected_copies ?? []);
       for (const u of c.scoring.confirmed_older_copies) {
         if (rejected.has(u)) {

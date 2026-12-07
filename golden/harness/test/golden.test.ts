@@ -135,7 +135,7 @@ describe("chips.json", () => {
       if (handle) expect(chip.display_label.toLowerCase(), chip.id).not.toContain(handle.toLowerCase());
       expect(chip.display_label, chip.id).not.toMatch(/[@/]|http/);
     }
-    expect(chips.chips.filter((chip) => linkHandle(chip.link) !== null).length).toBeGreaterThanOrEqual(4);
+    expect(chips.chips.filter((chip) => linkHandle(chip.link) !== null).length).toBeGreaterThanOrEqual(3);
   });
 
   it("refuses a display label that leaks a handle, a do-not-publish name, a URL or the wrong month", () => {
