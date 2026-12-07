@@ -26,6 +26,17 @@ function chipCaption(chip: PublicChip): string | null {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** What the examples are, true in either mode. */
+function examplesHint(chips: PublicChip[], mode: "sample" | "live"): string {
+  if (mode === "sample") {
+    return "Sample examples replay hand-written subnet answers; the image matching on them runs for real. The rest trace real posts and need live subnet keys.";
+  }
+  if (chips.some((chip) => chip.source === "sample")) {
+    return "Sample examples replay hand-written subnet answers. The others trace real public posts and images.";
+  }
+  return "Each traces a real public post or image.";
+}
+
 export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample" | "live" }) {
   const ids = useId();
   const labelId = `${ids}-label`;
@@ -241,13 +252,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
               </li>
             ))}
           </ul>
-          <p className={styles.hint}>
-            {mode === "sample"
-              ? "Sample examples replay hand-written subnet answers; the image matching on them runs for real. The rest trace real posts and need live subnet keys."
-              : chips.some((chip) => chip.source === "sample")
-                ? "Sample examples replay hand-written subnet answers. The others trace real public posts."
-                : "Each traces a real public post."}
-          </p>
+          <p className={styles.hint}>{examplesHint(chips, mode)}</p>
         </section>
       )}
 

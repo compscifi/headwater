@@ -62,7 +62,7 @@ function Thumb({ src, alt, size }: { src: string | null; alt: string; size: "lea
   const [failed, setFailed] = useState<string | null>(null);
   if (!src) return null;
   return (
-    <span className={styles.thumb} data-size={size} data-failed={failed === src || undefined}>
+    <span className={styles.thumb} data-size={size}>
       {failed === src ? null : (
         // A plain img on purpose: these are third-party media URLs (or our own small route), not assets to optimise.
         // eslint-disable-next-line @next/next/no-img-element
@@ -160,7 +160,9 @@ function Stop({
   mark?: string | null;
   size?: "lead" | "stop";
 }) {
-  const alt = label ? `Image in the ${label.toLowerCase()}` : row.who ? `Image in ${row.who}’s post` : "Image in this post";
+  let alt = "Image in this post";
+  if (label) alt = `Image in the ${label.toLowerCase()}`;
+  else if (row.who) alt = `Image in ${row.who}’s post`;
   return (
     <div className={styles.stopBody} data-has-image={image ? true : undefined} data-size={size}>
       <Thumb src={image} alt={alt} size={size} />
