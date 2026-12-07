@@ -3,12 +3,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { Chips, type GoldenCase, GoldenSet } from "./schema.js";
+import { type Split, type Splittable, splitOf } from "./split.js";
 
 export const HARNESS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const GOLDEN_DIR = resolve(HARNESS_DIR, "..");
 export const GOLDEN_SET_PATH = resolve(GOLDEN_DIR, "golden-set.json");
 export const CHIPS_PATH = resolve(GOLDEN_DIR, "chips.json");
 export const SCHEMA_PATH = resolve(GOLDEN_DIR, "schema.json");
+export const PREREGISTRATION_PATH = resolve(GOLDEN_DIR, "preregistration.json");
 export const RESULTS_DIR = resolve(GOLDEN_DIR, "results");
 
 function parseFile<T extends z.ZodType>(schema: T, path: string): z.infer<T> {
@@ -48,9 +50,9 @@ export function linkHandle(link: string): string | null {
 /**
  * chips.json is the one list the web app reads, so it must agree with golden-set.json:
  * the link is the case's trace input, the source its fact check, and at most one chip is political.
- * The display label must not leak the link's handle or any do-not-publish name.
+ * A chip is a hand-picked demo, so its case must be in the tuning split. The display label must not leak the link's handle or any do-not-publish name.
  */
-export function checkChips(chips: Chips, set: GoldenSet): string[] {
+export function checkChips(chips: Chips, set: GoldenSet, splitter: (c: Splittable) => Split = splitOf): string[] {
   const byId = new Map(set.cases.map((c) => [c.id, c]));
   const problems: string[] = [];
   let political = 0;
@@ -60,6 +62,7 @@ export function checkChips(chips: Chips, set: GoldenSet): string[] {
       problems.push(`${chip.id}: no such case`);
       continue;
     }
+    if (splitter(c) === "heldout") problems.push(`${chip.id}: a chip must be a tuning case; held-out cases are never demoed`);
     if (c.trace_input.kind === "text") problems.push(`${chip.id}: a text-input case cannot be a chip`);
     else {
       if (chip.link !== c.trace_input.url) problems.push(`${chip.id}: link is not the case's trace_input.url`);

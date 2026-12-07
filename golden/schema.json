@@ -50,7 +50,7 @@
     },
     "cases": {
       "minItems": 12,
-      "maxItems": 22,
+      "maxItems": 80,
       "type": "array",
       "items": {
         "type": "object",
@@ -204,6 +204,37 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "liveness": {
+                    "type": "object",
+                    "properties": {
+                      "checked_at_pt": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "x_oembed",
+                          "reddit_json",
+                          "http_get"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "live",
+                          "gone",
+                          "unknown"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "checked_at_pt",
+                      "method",
+                      "status"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -301,6 +332,37 @@
                   "string",
                   "null"
                 ]
+              },
+              "liveness": {
+                "type": "object",
+                "properties": {
+                  "checked_at_pt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "x_oembed",
+                      "reddit_json",
+                      "http_get"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "gone",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "checked_at_pt",
+                  "method",
+                  "status"
+                ],
+                "additionalProperties": false
               },
               "said_it_was": {
                 "type": [
@@ -402,6 +464,37 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "liveness": {
+                    "type": "object",
+                    "properties": {
+                      "checked_at_pt": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "x_oembed",
+                          "reddit_json",
+                          "http_get"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "live",
+                          "gone",
+                          "unknown"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "checked_at_pt",
+                      "method",
+                      "status"
+                    ],
+                    "additionalProperties": false
                   },
                   "said_it_was": {
                     "type": [
@@ -575,6 +668,19 @@
                   "format": "uri",
                   "pattern": "^https://"
                 }
+              },
+              "target_source_url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https://"
+              },
+              "rejected_copies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://"
+                }
               }
             },
             "required": [
@@ -683,6 +789,9 @@
               ],
               "additionalProperties": false
             }
+          },
+          "added_after_first_live_run": {
+            "type": "boolean"
           }
         },
         "required": [

@@ -1,6 +1,7 @@
 import { parseReceipt, type TraceFn } from "./receipt.js";
 import type { GoldenCase } from "./schema.js";
 import { scoreCase } from "./score.js";
+import { splitOf } from "./split.js";
 import { type CaseResult, receiptCost } from "./summary.js";
 
 /** How long after the timeout core gets to return its partial receipt before the harness stops waiting. */
@@ -37,9 +38,11 @@ export async function runCase(
 ): Promise<CaseResult> {
   const base = {
     id: c.id,
+    split: splitOf(c),
     category: c.category,
     kind: c.scoring.kind,
     input_kind: c.trace_input.kind,
+    media_type: c.media.type,
     receipt_mode: null,
     timings: null,
     cost: null,

@@ -6,6 +6,9 @@ const DAY_MS = 86_400_000;
 
 /**
  * - hit / miss: positive cases, counted in the hit rate.
+ * - false_match: the verified headwater is a URL a human listed in `scoring.rejected_copies` (not the same
+ *   image, or not an earlier copy). A false positive; it also counts against the hit rate, since the true
+ *   earliest copy was not found.
  * - review: a verified copy older than the known earliest (or, for a nothing_earlier case,
  *   newer than an uncovered origin). Left out of every rate until a human checks it.
  * - pass / fail / inconclusive: nothing_earlier cases, scored on the copies rather than on whether a
@@ -19,7 +22,7 @@ const DAY_MS = 86_400_000;
  * so the hit rate is never raised by leaving cases out.
  * - recorded: run and stored but not scored (origin_unknown, text input).
  */
-export type Outcome = "hit" | "miss" | "review" | "pass" | "fail" | "inconclusive" | "recorded";
+export type Outcome = "hit" | "miss" | "false_match" | "review" | "pass" | "fail" | "inconclusive" | "recorded";
 
 export interface FoundCopy {
   url: string | null;
@@ -49,6 +52,11 @@ export interface CaseScore {
    * `searched.not_covered` names it. Null when the origin platform is covered or unknown.
    */
   not_covered_named: boolean | null;
+  /**
+   * True when the found copy's URL is in `confirmed_older_copies` or `rejected_copies`: a person has looked at it.
+   * A hit that is not reviewed has only passed the date and matcher checks.
+   */
+  reviewed: boolean;
   /** How the receipt's copies split. Not-compared copies are never read as a rejection or a match. */
   copies: CopyCounts;
 }
@@ -75,22 +83,31 @@ const targetEndMs = (s: string): number => toMs(s) + (isDateOnly(s) ? DAY_MS : 0
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const days = (ms: number): number => round2(ms / DAY_MS);
 
-/** Positive cases with an image to match. Text-input cases are recorded instead. */
+/**
+ * Positive cases the pipeline can be scored on: an image to match. Text inputs and video media are run and
+ * recorded instead. Core's handling of a video post is unverified until Gate 0 (whether a video's media_url is
+ * a poster or the video file), so a video case could measure a missing feature, not the subnets' recall.
+ * The rule keys on the input media only; a case whose known origin is a video is still scored.
+ */
 export const isScoredPositive = (c: GoldenCase): boolean =>
-  SCORED_POSITIVE_KINDS.includes(c.scoring.kind) && c.trace_input.kind !== "text";
+  SCORED_POSITIVE_KINDS.includes(c.scoring.kind) && c.trace_input.kind !== "text" && c.media.type === "image";
 
 /**
  * The latest a found copy may be dated and still be a hit: the end of the target day plus
  * the tolerance, but never past halfway from the target to the input, so a hit is always
  * closer to the origin than to the viral post. For a day-precision target the halfway point
  * is measured from the end of that day when the input comes later, so a correct copy posted
- * late on the target day still hits; when the input falls on the target day itself, it is
- * measured from the start of the day.
+ * late on the target day still hits.
+ *
+ * One exception: a day-precision target with an input that falls on that same day. Nothing says when in the
+ * day the origin was posted, so a copy anywhere earlier that day, up to the input time, is a hit. Halving
+ * from 00:00Z would score a correct origin posted in the afternoon as a miss.
  */
 export function deadlineMs(c: GoldenCase, maxToleranceDays: number): number {
   const start = toMs(c.scoring.target_date);
   const end = targetEndMs(c.scoring.target_date);
   const input = toMs(c.scoring.input_date);
+  if (isDateOnly(c.scoring.target_date) && input >= start && input < end) return input;
   const anchor = end < input ? end : start;
   return Math.min(end + maxToleranceDays * DAY_MS, anchor + (input - anchor) / 2);
 }
@@ -174,7 +191,7 @@ export function notCoveredNamed(c: GoldenCase, receipt: Receipt): boolean | null
 const sameUrl = (a: string, b: string): boolean => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 
 export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: number): CaseScore {
-  const { kind, target_date, input_date, confirmed_older_copies } = c.scoring;
+  const { kind, target_date, input_date, confirmed_older_copies, rejected_copies = [] } = c.scoring;
   const reading = readHeadwater(receipt);
   const found = reading.kind === "none" ? null : reading.found;
   const foundMs = found ? toMs(found.posted_at) : null;
@@ -196,6 +213,7 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
     gap_from_input_days: foundMs === null ? null : days(inputMs - foundMs),
     deadline_at: deadline === null ? null : new Date(deadline).toISOString(),
     not_covered_named: notCoveredNamed(c, receipt),
+    reviewed: found?.url ? [...confirmed_older_copies, ...rejected_copies].some((u) => sameUrl(u, found.url ?? "")) : false,
     copies,
   });
 
@@ -203,7 +221,8 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
     return result("recorded", reading.kind === "verified" && earlier ? "verified earlier copy found; needs human review" : "recorded, not scored");
   }
   if (SCORED_POSITIVE_KINDS.includes(kind) && !scoredPositive) {
-    return result("recorded", "text input: the matcher has no image to confirm, so the case is recorded, not scored");
+    const why = c.media.type === "video" ? "video media: core's handling of video posts is unverified until Gate 0" : "text input: the matcher has no image to confirm";
+    return result("recorded", `${why}, so the case is recorded, not scored`);
   }
 
   if (kind === "nothing_earlier") {
@@ -231,6 +250,9 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
   if (reading.kind !== "verified") return result("miss", `${reading.reason}${uncheckedNote}`);
   const url = reading.found.url;
   if (!earlier || deadline === null) return result("miss", "headwater is not older than the input");
+  if (url && rejected_copies.some((u) => sameUrl(u, url))) {
+    return result("false_match", "the verified headwater is a copy a human reviewed and rejected (rejected_copies)");
+  }
   if (url && confirmed_older_copies.some((u) => sameUrl(u, url))) return result("hit", "a human-confirmed older copy");
   if (foundMs < toMs(target_date)) return result("review", "verified copy older than the known earliest; needs human review");
   if (foundMs <= deadline) return result("hit", "verified copy within tolerance of the known earliest");

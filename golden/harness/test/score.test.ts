@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { HARNESS_DIR, loadGoldenSet } from "../src/load.js";
 import { Receipt } from "../src/receipt.js";
 import { runCase } from "../src/run-case.js";
-import { deadlineMs, isScoredPositive, scoreCase } from "../src/score.js";
+import { deadlineMs, isScoredPositive, type Outcome, scoreCase } from "../src/score.js";
 import { type CaseResult, isLiveReceipt, percentile, receiptCost, summarize, toMarkdown } from "../src/summary.js";
 import { citationId, containsQuote } from "../src/text.js";
 import { createAdapters, fixtureVerifyMatch, MemoryRawStore, traceReceipt } from "@headwater/core";
@@ -30,6 +30,36 @@ let live: Receipt;
 beforeAll(async () => {
   fixture = await fixtureReceipt();
   live = asLive(fixture);
+});
+
+describe("same-day day-only target", () => {
+  it("hits a correct origin posted late on the day the input was posted", () => {
+    const c = makeCase({ target_date: "2026-11-20", kind: "exact", input_date: "2026-11-20T14:05:00Z" });
+    expect(deadlineMs(c, 7)).toBe(Date.parse("2026-11-20T14:05:00Z"));
+    expect(scoreCase(c, withHeadwater(live, { posted_at: "2026-11-20T12:30:00Z" }), 7).outcome).toBe("hit");
+    expect(scoreCase(c, withHeadwater(live, { posted_at: "2026-11-20T14:10:00Z" }), 7).outcome).toBe("miss");
+  });
+
+  it("keeps the halfway rule when the input is on a later day", () => {
+    const c = makeCase({ target_date: "2026-11-20", kind: "exact", input_date: "2026-11-30T00:00:00Z" });
+    expect(deadlineMs(c, 30)).toBe(Date.parse("2026-11-25T12:00:00Z"));
+  });
+});
+
+describe("video media", () => {
+  it("is recorded, not scored, even with a verified headwater, and is left out of the hit rate", () => {
+    const video = makeCase({}, { media: { type: "video" } } as never);
+    expect(isScoredPositive(video)).toBe(false);
+    const s = scoreCase(video, withHeadwater(live, { posted_at: "2026-02-04T00:00:00Z" }), 7);
+    expect(s.outcome).toBe("recorded");
+    expect(s.reason).toMatch(/video/);
+    expect(isScoredPositive(makeCase({}))).toBe(true);
+    const r: CaseResult = {
+      id: "v", split: "tuning", category: "recycled_old_photo", kind: "exact", input_kind: "post_url", media_type: "video", status: "error",
+      score: null, latency_ms: 1, receipt_mode: null, timings: null, cost: null, drift: null, error: "timeout", receipt: live,
+    };
+    expect(summarize([r]).rates?.positives.scored).toBe(0);
+  });
 });
 
 describe("hit rule", () => {
@@ -70,8 +100,8 @@ describe("hit rule", () => {
     expect(outcomes.filter((o) => o === "pass")).toHaveLength(0);
   });
 
-  it("sends even a verified copy dated 2001 to review, never to hit", () => {
-    const old = withHeadwater(live, { posted_at: "2001-01-01T00:00:00Z", url: "https://example.com/old.jpg" });
+  it("sends even a verified copy dated 1800 to review, never to hit", () => {
+    const old = withHeadwater(live, { posted_at: "1800-01-01T00:00:00Z", url: "https://example.com/old.jpg" });
     const outcomes = set.cases.filter(isScoredPositive).map((gc) => scoreCase(gc, old, 7).outcome);
     expect(outcomes.every((o) => o === "review")).toBe(true);
   });
@@ -158,14 +188,15 @@ describe("tolerance", () => {
     expect(scoreCase(pope, withHeadwater(live, { posted_at: "2023-03-25T08:00:00Z" }), 7).outcome).toBe("miss");
   });
 
-  it("keeps a day-precision target's deadline before a same-day input (helene)", () => {
+  it("makes the deadline the input time for a day-precision target with a same-day input (helene)", () => {
     const helene = set.cases.find((gc) => gc.id === "helene-girl-puppy-2024");
     if (!helene) throw new Error("helene case missing");
     const deadline = deadlineMs(helene, 0);
-    expect(new Date(deadline).toISOString()).toBe("2024-10-03T08:45:30.500Z");
-    expect(deadline).toBeLessThan(Date.parse(helene.scoring.input_date));
+    expect(deadline).toBe(Date.parse(helene.scoring.input_date));
     const justBefore = new Date(Date.parse(helene.scoring.input_date) - 60_000).toISOString();
-    expect(scoreCase(helene, withHeadwater(live, { posted_at: justBefore }), 7).outcome).toBe("miss");
+    expect(scoreCase(helene, withHeadwater(live, { posted_at: justBefore }), 7).outcome).toBe("hit");
+    const atInput = helene.scoring.input_date;
+    expect(scoreCase(helene, withHeadwater(live, { posted_at: atInput }), 7).outcome).toBe("miss");
   });
 });
 
@@ -281,7 +312,7 @@ describe("runCase", () => {
     writeFileSync(
       script,
       `import { runCase } from ${JSON.stringify(runCaseUrl)};
-const c = { id: "hang", category: "recycled_old_photo", trace_input: { kind: "image_url", url: "https://a.example/1.jpg" }, scoring: { kind: "exact" } };
+const c = { id: "hang", category: "recycled_old_photo", media: { type: "image" }, trace_input: { kind: "image_url", url: "https://a.example/1.jpg" }, scoring: { kind: "exact" } };
 const r = await runCase(c as never, () => new Promise(() => undefined), 7, 20, 20);
 console.log(JSON.stringify({ status: r.status, error: r.error }));
 `,
@@ -346,11 +377,13 @@ describe("cost", () => {
 });
 
 describe("summary", () => {
-  const scored = (id: string, outcome: "hit" | "miss" | "review", receipt: Receipt | null, extra: Partial<CaseResult> = {}): CaseResult => ({
+  const scored = (id: string, outcome: Outcome, receipt: Receipt | null, extra: Partial<CaseResult> = {}): CaseResult => ({
     id,
+    split: "tuning",
     category: "recycled_old_photo",
     kind: "exact",
     input_kind: "post_url",
+    media_type: "image",
     status: "done",
     score: {
       outcome,
@@ -361,6 +394,7 @@ describe("summary", () => {
       gap_from_input_days: 1,
       deadline_at: null,
       not_covered_named: null,
+      reviewed: false,
       copies: { compared: 0, not_compared: 0, verified: 0 },
     },
     latency_ms: 1000,
@@ -383,9 +417,9 @@ describe("summary", () => {
     const error: CaseResult = { ...scored("b", "miss", null), status: "error", score: null, error: "timeout", latency_ms: 2000 };
     const s = summarize([scored("a", "hit", live), error, scored("c", "review", live)]);
     expect(s.label).toBe("live");
-    expect(s.rates?.positives).toEqual({ scored: 2, hits: 1, misses: 0, errors: 1, hit_rate: 0.5 });
+    expect(s.rates?.positives).toEqual({ scored: 2, hits: 1, misses: 0, errors: 1, hit_rate: 0.5, ci_low: 0.095, ci_high: 0.905 });
     expect(s.review.map((r) => r.id)).toEqual(["c"]);
-    expect(s.rates?.by_category.recycled_old_photo).toEqual({ scored: 2, hits: 1, hit_rate: 0.5 });
+    expect(s.rates?.by_category.recycled_old_photo).toEqual({ scored: 2, hits: 1, hit_rate: 0.5, ci_low: 0.095, ci_high: 0.905 });
     expect(s.latency_ms.p95).toBe(2000);
   });
 
@@ -402,15 +436,15 @@ describe("summary", () => {
     negative.score = negative.score && { ...negative.score, outcome: "pass" };
     const results = [scored("a", "hit", live), scored("b", "miss", fixture), negative];
     const md = toMarkdown("run1", 7, results, summarize(results));
-    expect(md).toMatch(/Hit rate: not computed \(rehearsal\)/);
+    expect(md).toMatch(/TP \/ FN \/ FP: not computed \(rehearsal\)/);
     expect(md).not.toContain("%");
     expect(md).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
-    expect(md).toMatch(/\| a \| exact \| hit \|/);
+    expect(md).toMatch(/\| a \| tuning \| exact \| hit \|/);
   });
 
   it("prints the hit rate for a live run", () => {
     const results = [scored("a", "hit", live), scored("b", "miss", live)];
-    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Trace hit rate: 1\/2 \(50\.0%\)/);
+    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Recall: 1\/2 = 50\.0% \(95% CI 9\.5% to 90\.5%\); 1 of 1 hit unreviewed/);
   });
 
   it("never counts a local-mode receipt (no subnet call) toward a headline rate", async () => {

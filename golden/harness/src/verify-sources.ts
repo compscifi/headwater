@@ -8,7 +8,7 @@
  *   npm run verify-sources
  */
 import { loadGoldenSet } from "./load.js";
-import type { GoldenCase } from "./schema.js";
+import { type GoldenCase, waybackStamp } from "./schema.js";
 import { citationId, containsQuote, htmlToText } from "./text.js";
 
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";
@@ -80,7 +80,23 @@ async function main(): Promise<void> {
     }
   }
   console.log(`${citations - uncited}/${citations} cited URLs found on their fact-check pages`);
-  if (failures || uncited) process.exit(1);
+
+  console.log("\nTarget sources: each scoring.target_source_url must be linked on a fact-check page, and a Wayback stamp must equal target_date\n");
+  let sources = 0;
+  let badSources = 0;
+  for (const c of set.cases) {
+    const url = c.scoring.target_source_url;
+    if (!url) continue;
+    sources++;
+    const html = c.factcheck_urls.map((fc) => pages.get(fc.url)?.html ?? "").join("\n");
+    const onPage = html.includes(url) || html.includes(url.replaceAll("&", "&amp;"));
+    const stamp = waybackStamp(url);
+    const stampOk = stamp === null || stamp === c.scoring.target_date;
+    if (!onPage || !stampOk) badSources++;
+    console.log(`${onPage && stampOk ? "ok  " : "FAIL"} ${c.id}: ${url}${onPage ? "" : " (not on the fact-check page)"}${stampOk ? "" : ` (stamp ${stamp} is not target_date ${c.scoring.target_date})`}`);
+  }
+  console.log(`${sources - badSources}/${sources} target sources ok`);
+  if (failures || uncited || badSources) process.exit(1);
 }
 
 main().catch((err: unknown) => {
