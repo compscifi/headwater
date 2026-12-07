@@ -9,7 +9,7 @@ import { Copy, NOT_COVERED, Receipt } from "../src/schema.ts";
 import { AdapterCallError, type CallContext } from "../src/adapter.ts";
 import { createAdapters, fixtureVerifyMatch, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
 import { traceReceipt, type TraceAdapters, type TraceInput, type TraceOptions, type VerifyMatch } from "../src/trace.ts";
-import { FIXED_NOW } from "./helpers.ts";
+import { FIXED_NOW, hang, scriptedFetch } from "./helpers.ts";
 
 const VIRAL_URL = "https://x.com/example_viral/status/1991000000000000001";
 const VIRAL_CAPTION = "BREAKING: a shark is swimming down the flooded highway right now. Stay off the roads tonight.";
@@ -81,8 +81,15 @@ describe("end-to-end fixture trace: recycled photo from an X link", () => {
     expect(receipt.text_check.state).toBe("not_applicable");
     expect(receipt.text_check.reason).toMatch(/Enterprise/);
 
-    // Amplifiers: largest accounts first, each sampled through Desearch user posts.
-    expect(receipt.amplifiers.accounts.map((a) => a.username)).toEqual(["example_bigaccount", "example_newsdesk", "example_reposter"]);
+    // Amplifiers: only accounts posting after the viral post, largest first, each sampled through Desearch user posts.
+    // example_reposter posted before the viral post, so it is an earlier carrier (a copy), not an amplifier.
+    expect(receipt.amplifiers.accounts.map((a) => a.username)).toEqual(["example_bigaccount", "example_newsdesk"]);
+    expect(receipt.amplifiers.window).toEqual({ start: "2026-11-20T14:05:00Z", end: "2026-11-23T14:05:00Z" });
+    expect(receipt.amplifiers.images_verified).toBe(false);
+    const forward = receipt.calls.find((c) => c.call_id === receipt.amplifiers.call_id);
+    expect(forward?.endpoint).toBe("GET /twitter");
+    expect(forward?.request.url).toContain("start_date=2026-11-20T14%3A05%3A00Z");
+    expect(forward?.request.url).toContain("is_image=true");
     expect(receipt.amplifiers.accounts.every((a) => a.recent_posts_sampled !== null)).toBe(true);
     expect(receipt.amplifiers.mention_curve.at(-1)?.x).toBe(2);
 
@@ -425,5 +432,61 @@ describe("matcher package contract", () => {
     const answer = await wrapped({ bytes, url: "https://example.org/viral.jpg" }, { url: "https://example.org/c.jpg" }, new AbortController().signal);
     expect(answer.verified).toBe(true);
     expect(seen).toEqual([[bytes, "https://example.org/c.jpg", { timeoutMs: 8000 }]]);
+  });
+});
+
+describe("deadlines: unsent work is skipped, not faked", () => {
+  it("a hanging Data Universe: amplifier samples still go out, unsent calls are rows, not fake timeouts", async () => {
+    const du = scriptedFetch([hang]);
+    const adapters: TraceAdapters = {
+      ...scenarioAdapters({}),
+      dataUniverse: new DataUniverseAdapter({ mode: "live", apiKey: "mc_test_key_123456", fetchImpl: du.impl, timeoutMs: 60_000 }),
+    };
+    const { receipt, events } = await run({ kind: "x_url", url: VIRAL_URL }, adapters, "recycled-photo", {
+      stepTimeoutsMs: { trace: 150 },
+      limits: { dataUniverseConcurrency: 2 },
+    });
+
+    // Two DU requests left and were cut at the trace deadline; they say so.
+    expect(du.seen).toHaveLength(2);
+    const duCalls = receipt.calls.filter((c) => c.subnet === "data_universe");
+    expect(duCalls).toHaveLength(2);
+    for (const c of duCalls) {
+      expect(c.outcome).toBe("timeout");
+      expect(c.error).toMatch(/^stopped after \d+ ms: the trace step deadline \(150 ms\) passed$/);
+    }
+    // The other eight were never sent: no call record, a not_checked row with the reason.
+    const duRows = events.filter((e) => e.type === "row_result" && e.row.startsWith("trace.du_"));
+    expect(duRows).toHaveLength(10);
+    const unsent = duRows.filter((e) => e.type === "row_result" && e.call_ids.length === 0);
+    expect(unsent).toHaveLength(8);
+    for (const e of unsent) {
+      if (e.type !== "row_result") continue;
+      expect(e.state).toBe("not_checked");
+      expect(e.reason).toBe("Data Universe (SN13) call was not sent: the trace step deadline (150 ms) passed");
+    }
+    const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
+    expect(bySource["data_universe/x"]!.calls + bySource["data_universe/reddit"]!.calls).toBe(2);
+    expect(bySource["data_universe/x"]!.not_sent + bySource["data_universe/reddit"]!.not_sent).toBe(8);
+
+    // Amplifiers do not wait on Data Universe: the forward search and every user-posts sample were sent and answered.
+    const samples = receipt.calls.filter((c) => c.endpoint === "GET /twitter/user/posts");
+    expect(samples.length).toBeGreaterThan(0);
+    expect(samples.every((c) => c.outcome === "ok")).toBe(true);
+    expect(receipt.amplifiers.state).toBe("result");
+    expect(receipt.amplifiers.accounts.every((a) => a.recent_posts_sampled !== null)).toBe(true);
+
+    // Desearch still answered every window, so the headwater stands.
+    expect(receipt.headwater.state).toBe("result");
+    expect(receipt.notes).toContain("Data Universe (SN13) did not answer, so the trace used Desearch (SN22) alone and Reddit was not searched.");
+  });
+
+  it("a post under an hour old has no spread to measure, and the row does not mention three days", async () => {
+    const postedAt = new Date(FIXED_NOW.getTime() - 30 * 60_000).toISOString();
+    const { receipt } = await run({ kind: "text", text: VIRAL_CAPTION, posted_at: postedAt }, scenarioAdapters({}));
+    expect(receipt.amplifiers.state).toBe("not_applicable");
+    expect(receipt.amplifiers.window).toBeNull();
+    expect(receipt.amplifiers.reason).toBe("The viral post is less than an hour old, so there is no spread to measure yet");
+    expect(receipt.calls.some((c) => c.endpoint === "GET /twitter/user/posts")).toBe(false);
   });
 });

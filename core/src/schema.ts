@@ -226,6 +226,10 @@ export const MentionBucket = z.object({
 export const Amplifiers = z
   .object({
     ...rowFields,
+    /** The spread window searched: the viral post's time through up to three days after it. Null when the post is under an hour old. */
+    window: z.object({ start: IsoTime, end: IsoTime }).nullable(),
+    /** Accounts are matched by text query; their images are not compared. Always false for now; the UI must say so. */
+    images_verified: z.boolean(),
     accounts: z.array(AmplifierAccount),
     mention_curve: z.array(MentionBucket),
   })
@@ -245,8 +249,11 @@ export const SearchedSource = z.object({
   netuid: z.number().int().nullable(),
   platform: Platform,
   endpoint: z.string(),
+  /** Requests actually sent, and how many of those failed. */
   calls: z.number().int(),
   failed_calls: z.number().int(),
+  /** Planned requests never sent because a deadline passed, the trace was cancelled or the budget ran out. */
+  not_sent: z.number().int(),
   state: RowState,
   reason: z.string().nullable(),
 });

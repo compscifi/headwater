@@ -90,7 +90,10 @@ export interface TraceLimits {
   verifyConcurrency: number;
   /** Per-candidate limit on one verifyMatch call (two downloads plus ORB). */
   verifyTimeoutMs: number;
-  searchConcurrency: number;
+  /** Desearch searches in flight at once (its free tier allows 20 X searches a minute). */
+  desearchConcurrency: number;
+  /** Data Universe calls in flight at once. Each takes about 30 s by design, so all windows run together. */
+  dataUniverseConcurrency: number;
   amplifierAccounts: number;
 }
 
@@ -101,7 +104,8 @@ export const DEFAULT_LIMITS: TraceLimits = {
   maxVerify: 30,
   verifyConcurrency: 4,
   verifyTimeoutMs: 12_000,
-  searchConcurrency: 4,
+  desearchConcurrency: 4,
+  dataUniverseConcurrency: 10,
   amplifierAccounts: 3,
 };
 
@@ -203,14 +207,18 @@ interface SourceStats {
   subnet: SubnetName;
   platform: Platform;
   endpoint: string;
+  /** Requests actually sent. */
   calls: number;
   failed: number;
+  /** Planned requests never sent (step deadline, cancel, budget). */
+  notSent: number;
   firstError: string | null;
   configured: boolean;
 }
 
 function sourceOutcome(s: SourceStats): { state: RowState; reason: string | null } {
   if (!s.configured) return { state: "not_applicable", reason: `${SUBNET_LABEL[s.subnet]} is not configured` };
+  if (s.calls === 0 && s.notSent > 0) return { state: "not_checked", reason: s.firstError };
   if (s.calls === 0) return { state: "not_checked", reason: "No queries to send" };
   if (s.failed === s.calls) return { state: "not_checked", reason: s.firstError };
   return { state: "result", reason: null };
@@ -284,6 +292,121 @@ function platformGaps(
     else if (missing.length > 0) gaps.push(`${platform} was not searched in ${windowList(missing)}`);
   }
   return gaps.length > 0 ? `${gaps.join("; ")}.` : null;
+}
+
+interface AmplifierRun {
+  ctx: CallContext;
+  desearch: DesearchAdapter | null;
+  query: string | null;
+  hasImage: boolean;
+  spreadWindow: { start: string; end: string } | null;
+  viralAuthor: string | null;
+  viralKeys: Set<string>;
+  accountsLimit: number;
+  note: (text: string) => void;
+}
+
+interface AmplifierOutcome {
+  state: RowState;
+  reason: string | null;
+  call_id: string | null;
+  raw_response_url: string | null;
+  related_call_ids: string[];
+  accounts: Amplifiers["accounts"];
+  /** Unique posts in the spread window, or null when it was not searched. */
+  spreadCount: number | null;
+}
+
+/**
+ * One Desearch search over [viral post, +3 days], then a recent-posts sample for the largest accounts.
+ * Matches are by text query only; their images are not compared, and the row says so (`images_verified: false`).
+ */
+async function runAmplifiers(a: AmplifierRun): Promise<AmplifierOutcome> {
+  const empty = { call_id: null, raw_response_url: null, related_call_ids: [], accounts: [], spreadCount: null };
+  if (!a.spreadWindow) {
+    return { ...empty, state: "not_applicable", reason: "The viral post is less than an hour old, so there is no spread to measure yet" };
+  }
+  if (!a.query) return { ...empty, state: "not_checked", reason: "Nothing could be searched: there were no queries" };
+  if (!a.desearch) {
+    return { ...empty, state: "not_checked", reason: "Desearch (SN22) is not configured, and it is the only source searched for spread" };
+  }
+  const desearch = a.desearch;
+  let posts: SocialPost[];
+  let searchCall: CallRecord;
+  try {
+    const res = await desearch.searchX(a.ctx, {
+      query: a.query,
+      start_date: a.spreadWindow.start,
+      end_date: a.spreadWindow.end,
+      sort: "Top",
+      is_image: a.hasImage,
+    });
+    posts = res.posts;
+    searchCall = res.result.call;
+  } catch (err) {
+    const call = err instanceof AdapterCallError ? err.call : null;
+    return { ...empty, call_id: call?.call_id ?? null, raw_response_url: call?.raw_response_url ?? null, state: "not_checked", reason: reasonFor(err) };
+  }
+
+  const fromMs = Date.parse(a.spreadWindow.start);
+  const toMs = Date.parse(a.spreadWindow.end);
+  const viralAuthor = a.viralAuthor?.toLowerCase() ?? null;
+  const inWindow = posts.filter((p) => {
+    if (a.viralKeys.has(`${p.platform}:${p.id}`) || a.viralKeys.has(p.url)) return false;
+    const t = p.posted_at ? Date.parse(p.posted_at) : Number.NaN;
+    return t >= fromMs && t <= toMs;
+  });
+  const byAuthor = new Map<string, { posts: SocialPost[]; followers: number | null }>();
+  for (const p of inWindow) {
+    if (p.platform !== "x" || !p.author || p.author.toLowerCase() === viralAuthor) continue;
+    const entry = byAuthor.get(p.author) ?? { posts: [], followers: null };
+    if (!entry.posts.some((q) => q.id === p.id)) entry.posts.push(p);
+    if (p.author_followers !== null) entry.followers = Math.max(entry.followers ?? 0, p.author_followers);
+    byAuthor.set(p.author, entry);
+  }
+  const ranked = [...byAuthor.entries()]
+    .sort(([a1, x], [b1, y]) => (y.followers ?? -1) - (x.followers ?? -1) || y.posts.length - x.posts.length || (a1 < b1 ? -1 : 1))
+    .slice(0, a.accountsLimit);
+
+  const accounts = await mapPool(ranked, 2, async ([username, entry]) => {
+    let callId = searchCall.call_id;
+    let rawUrl = searchCall.raw_response_url ?? "";
+    let followers = entry.followers;
+    let sampled: number | null = null;
+    try {
+      const res = await desearch.userPosts(a.ctx, username);
+      callId = res.result.call.call_id;
+      rawUrl = res.result.call.raw_response_url ?? rawUrl;
+      followers = res.followers ?? followers;
+      sampled = res.posts.length;
+    } catch (err) {
+      a.note(`Could not sample @${username}'s recent posts: ${reasonFor(err)}.`);
+    }
+    return {
+      platform: "x" as const,
+      username,
+      followers,
+      matching_posts: entry.posts.length,
+      recent_posts_sampled: sampled,
+      call_id: callId,
+      raw_response_url: rawUrl,
+    };
+  });
+
+  const spanMs = toMs - Date.parse(a.spreadWindow.start);
+  const span =
+    spanMs >= SPREAD_DAYS * 86_400_000 - 1000
+      ? `in the ${SPREAD_DAYS} days after the viral post`
+      : `in the ${Math.floor(spanMs / 3_600_000)} hours since the viral post`;
+  const base = {
+    call_id: searchCall.call_id,
+    raw_response_url: searchCall.raw_response_url,
+    related_call_ids: accounts.map((acc) => acc.call_id).filter((id) => id !== searchCall.call_id),
+    accounts,
+    spreadCount: new Set(inWindow.map((p) => p.id)).size,
+  };
+  if (accounts.length === 0) return { ...base, state: "none_found", reason: `No other account posted matching text ${span}` };
+  return { ...base, state: "result", reason: null };
 }
 
 interface IngestResult {
@@ -703,7 +826,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     const key = `${subnet}|${platform}|${endpoint}`;
     let s = stats.get(key);
     if (!s) {
-      s = { subnet, platform, endpoint, calls: 0, failed: 0, firstError: null, configured };
+      s = { subnet, platform, endpoint, calls: 0, failed: 0, notSent: 0, firstError: null, configured };
       stats.set(key, s);
     }
     return s;
@@ -713,19 +836,20 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   stat("data_universe", "x", "POST OnDemandData (X)", Boolean(dataUniverse));
   stat("data_universe", "reddit", "POST OnDemandData (Reddit)", Boolean(dataUniverse));
 
-  const allPosts: SocialPost[] = [];
-  const webResults: WebResult[] = [];
-  /** Per window index and platform: unique post ids, or null when every call for it failed. */
+  /** Per window index and platform: unique post ids, and whether any call for it answered. */
   const windowCounts = windows.map(() => ({ x: new Set<string>(), reddit: new Set<string>(), xOk: false, redditOk: false }));
 
   interface SearchTask {
     row: string;
     label: string;
     windowIndex: number | null;
+    pool: "desearch" | "data_universe";
     run: (ctx: CallContext) => Promise<{ posts: SocialPost[]; web?: WebResult[]; callId: string }>;
     stat: SourceStats;
   }
+  // Built window by window, newest first. This order is also the merge order, so which subnet a duplicate is credited to is deterministic.
   const tasks: SearchTask[] = [];
+  const webTasks: SearchTask[] = [];
   if (queryTerms.length > 0) {
     windows.forEach((w, wi) => {
       if (desearch) {
@@ -734,6 +858,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
             row: `trace.desearch_x.${w.label}.${qi}`,
             label: `X via Desearch, ${w.label} window: ${q}`,
             windowIndex: wi,
+            pool: "desearch",
             stat: stat("desearch", "x", "GET /twitter", true),
             run: async (ctx) => {
               const { posts, result } = await desearch.searchX(ctx, {
@@ -756,6 +881,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
             row: `trace.du_${platform}.${w.label}`,
             label: `${source} via Data Universe, ${w.label} window: ${keywords.join(" ")}`,
             windowIndex: wi,
+            pool: "data_universe",
             stat: stat("data_universe", platform, `POST OnDemandData (${source})`, true),
             run: async (ctx) => {
               const { posts, result } = await dataUniverse.onDemand(ctx, {
@@ -773,10 +899,11 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     });
     if (desearch) {
       queryStrings.slice(0, limits.webQueries).forEach((q, qi) => {
-        tasks.push({
+        webTasks.push({
           row: `trace.desearch_web.${qi}`,
           label: `Web via Desearch: ${q}`,
           windowIndex: null,
+          pool: "desearch",
           stat: stat("desearch", "web", "GET /web", true),
           run: async (ctx) => {
             const { results, result } = await desearch.web(ctx, q);
@@ -786,139 +913,106 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       });
     }
   }
+  const allTasks = [...tasks, ...webTasks];
+  const taskResults: ({ posts: SocialPost[]; web: WebResult[] } | null)[] = allTasks.map(() => null);
 
-  // Amplifiers start as soon as the most recent window has answered, while older windows are still searched.
-  const window0Settlers = new Map<SearchTask, () => void>();
-  const window0Done = tasks
-    .filter((t) => t.windowIndex === 0)
-    .map((t) => new Promise<void>((resolve) => window0Settlers.set(t, resolve)));
+  const runTask = async (task: SearchTask, ctx: CallContext) => {
+    rowStarted(task.row, task.label);
+    try {
+      const { posts, web, callId } = await task.run(ctx);
+      task.stat.calls += 1;
+      taskResults[allTasks.indexOf(task)] = { posts, web: web ?? [] };
+      if (task.windowIndex !== null) {
+        const wc = windowCounts[task.windowIndex]!;
+        for (const p of posts) (p.platform === "reddit" ? wc.reddit : wc.x).add(p.id);
+        if (task.stat.platform === "reddit") wc.redditOk = true;
+        else wc.xOk = true;
+      }
+      const count = web ? web.length : posts.length;
+      rowResult(task.row, count > 0 ? "result" : "none_found", count > 0 ? null : "No matching posts in this window", [callId], {
+        count,
+      });
+    } catch (err) {
+      const call = err instanceof AdapterCallError ? err.call : null;
+      const reason = reasonFor(err);
+      // No call record means no request left (deadline passed, budget spent): skipped work, not a failed call.
+      if (call) {
+        task.stat.calls += 1;
+        task.stat.failed += 1;
+      } else task.stat.notSent += 1;
+      task.stat.firstError ??= reason;
+      rowResult(task.row, "not_checked", reason, call ? [call.call_id] : []);
+    }
+  };
+
+  // One pool per subnet, so slow Data Universe calls (about 30 s by design) never hold up Desearch.
+  // Desearch runs the newest window first, then the web searches, then the older windows.
+  const desearchOrder = [...tasks.filter((t) => t.pool === "desearch" && t.windowIndex === 0), ...webTasks, ...tasks.filter((t) => t.pool === "desearch" && t.windowIndex !== 0)];
+  const duOrder = tasks.filter((t) => t.pool === "data_universe");
   const traceStep = runStep("trace", async (signal) => {
     const ctx = ctxFor(signal);
-    await mapPool(tasks, limits.searchConcurrency, async (task) => {
-      const done = window0Settlers.get(task);
-      rowStarted(task.row, task.label);
-      task.stat.calls += 1;
-      try {
-        const { posts, web, callId } = await task.run(ctx);
-        allPosts.push(...posts);
-        if (web) webResults.push(...web);
-        if (task.windowIndex !== null) {
-          const wc = windowCounts[task.windowIndex]!;
-          for (const p of posts) (p.platform === "reddit" ? wc.reddit : wc.x).add(p.id);
-          if (task.stat.platform === "reddit") wc.redditOk = true;
-          else wc.xOk = true;
-        }
-        const count = web ? web.length : posts.length;
-        rowResult(task.row, count > 0 ? "result" : "none_found", count > 0 ? null : "No matching posts in this window", [callId], {
-          count,
-        });
-      } catch (err) {
-        task.stat.failed += 1;
-        const reason = reasonFor(err);
-        task.stat.firstError ??= reason;
-        rowResult(task.row, "not_checked", reason, err instanceof AdapterCallError && err.call ? [err.call.call_id] : []);
-      } finally {
-        done?.();
-      }
-    });
+    await Promise.all([
+      mapPool(desearchOrder, limits.desearchConcurrency, (t) => runTask(t, ctx)),
+      mapPool(duOrder, limits.dataUniverseConcurrency, (t) => runTask(t, ctx)),
+    ]);
   });
 
-  // Spread is measured from the day before the viral post through up to three days after it.
+  // Spread: who posted matching text from the viral post's time through three days after it. Earlier
+  // posters are candidates for the origin, not amplifiers, so they are never counted here.
   const spreadEndMs = Math.min(now().getTime(), reference.getTime() + SPREAD_DAYS * 86_400_000);
   const spreadWindow =
     spreadEndMs - reference.getTime() >= 3_600_000
       ? { start: windows[0]!.end, end: new Date(Math.floor(spreadEndMs / 1000) * 1000).toISOString().replace(".000Z", "Z") }
       : null;
-  let spreadCount: number | null = null;
 
   rowStarted("amplifiers", "Who is spreading it");
-  const amplifierStep = runStep("amplifiers", async (signal): Promise<{ accounts: Amplifiers["accounts"]; callIds: string[] }> => {
-    const ctx = ctxFor(signal);
-    const spreadPosts: SocialPost[] = [];
-    const forward =
-      desearch && spreadWindow && queryStrings[0]
-        ? desearch
-            .searchX(ctx, { query: queryStrings[0], start_date: spreadWindow.start, end_date: spreadWindow.end, sort: "Top" })
-            .then(({ posts }) => {
-              spreadPosts.push(...posts);
-              spreadCount = new Set(posts.map((p) => p.id)).size;
-            })
-            .catch((err: unknown) => note(`Could not search for posts after the viral one: ${reasonFor(err)}.`))
-        : Promise.resolve();
-    await abortable(Promise.all([...window0Done, forward]), signal).catch(() => undefined);
-    const viralAuthor = viral.author?.toLowerCase() ?? null;
-    const fromMs = Date.parse(windows[0]!.start);
-    const toMs = spreadWindow ? Date.parse(spreadWindow.end) : Date.parse(windows[0]!.end);
-    const byAuthor = new Map<string, { posts: SocialPost[]; followers: number | null }>();
-    for (const p of [...allPosts, ...spreadPosts]) {
-      if (p.platform !== "x" || !p.author || !p.posted_at) continue;
-      const t = Date.parse(p.posted_at);
-      if (t < fromMs || t > toMs) continue;
-      if (p.author.toLowerCase() === viralAuthor) continue;
-      const entry = byAuthor.get(p.author) ?? { posts: [], followers: null };
-      if (!entry.posts.some((q) => q.id === p.id)) entry.posts.push(p);
-      if (p.author_followers !== null) entry.followers = Math.max(entry.followers ?? 0, p.author_followers);
-      byAuthor.set(p.author, entry);
-    }
-    const ranked = [...byAuthor.entries()]
-      .sort(([a, x], [b, y]) => (y.followers ?? -1) - (x.followers ?? -1) || y.posts.length - x.posts.length || (a < b ? -1 : 1))
-      .slice(0, limits.amplifierAccounts);
-    const callIds: string[] = [];
-    const accounts = await mapPool(ranked, 2, async ([username, entry]) => {
-      const first = entry.posts[0]!;
-      let callId = first.call_id;
-      let rawUrl = first.raw_response_url;
-      let followers = entry.followers;
-      let sampled: number | null = null;
-      if (desearch) {
-        try {
-          const res = await desearch.userPosts(ctx, username);
-          callId = res.result.call.call_id;
-          rawUrl = res.result.call.raw_response_url ?? rawUrl;
-          followers = res.followers ?? followers;
-          sampled = res.posts.length;
-        } catch (err) {
-          note(`Could not sample @${username}'s recent posts: ${reasonFor(err)}.`);
-        }
-      }
-      callIds.push(callId);
-      return {
-        platform: "x" as const,
-        username,
-        followers,
-        matching_posts: entry.posts.length,
-        recent_posts_sampled: sampled,
-        call_id: callId,
-        raw_response_url: rawUrl,
-      };
-    });
-    return { accounts, callIds };
-  });
+  const amplifierStep = runStep("amplifiers", (signal) =>
+    runAmplifiers({
+      ctx: ctxFor(signal),
+      desearch,
+      query: queryStrings[0] ?? null,
+      hasImage: Boolean(image),
+      spreadWindow,
+      viralAuthor: viral.author,
+      viralKeys: ingest.viralKeys,
+      accountsLimit: limits.amplifierAccounts,
+      note,
+    }),
+  );
 
   await traceStep;
   const amplifierResult = await amplifierStep;
+  const allPosts = taskResults.flatMap((r) => r?.posts ?? []);
+  const webResults = taskResults.flatMap((r) => r?.web ?? []);
 
+  const answered = (s: SourceStats) => s.calls > s.failed;
   const desearchX = stat("desearch", "x", "GET /twitter", Boolean(desearch));
-  const duAny = [stat("data_universe", "x", "POST OnDemandData (X)", Boolean(dataUniverse)), stat("data_universe", "reddit", "POST OnDemandData (Reddit)", Boolean(dataUniverse))];
-  const desearchDown = desearchX.calls > 0 && desearchX.failed === desearchX.calls;
-  const duWorked = duAny.some((s) => s.calls > s.failed);
-  if ((desearchDown || !desearch) && duWorked) {
+  const duStats = [stat("data_universe", "x", "POST OnDemandData (X)", Boolean(dataUniverse)), stat("data_universe", "reddit", "POST OnDemandData (Reddit)", Boolean(dataUniverse))];
+  if ((!desearch || (desearchX.calls + desearchX.notSent > 0 && !answered(desearchX))) && duStats.some(answered)) {
     note("Desearch (SN22) did not answer, so the trace used Data Universe (SN13) alone.");
   }
-  if (dataUniverse && duAny.every((s) => s.calls > 0 && s.failed === s.calls) && desearchX.calls > desearchX.failed) {
+  if (dataUniverse && duStats.every((s) => s.calls + s.notSent > 0 && !answered(s)) && answered(desearchX)) {
     note("Data Universe (SN13) did not answer, so the trace used Desearch (SN22) alone and Reddit was not searched.");
   }
 
-  const seen = new Set<string>();
-  const candidates: SocialPost[] = [];
+  // Merge in task order. A post found by more than one call keeps the first as its source and lists the others.
+  const byKey = new Map<string, { post: SocialPost; related: string[] }>();
+  const candidateList: { post: SocialPost; related: string[] }[] = [];
   for (const p of allPosts) {
     const key = `${p.platform}:${p.id}`;
-    if (seen.has(key) || seen.has(p.url)) continue;
-    seen.add(key);
-    seen.add(p.url);
+    const existing = byKey.get(key) ?? byKey.get(p.url);
+    if (existing) {
+      if (p.call_id !== existing.post.call_id && !existing.related.includes(p.call_id)) existing.related.push(p.call_id);
+      continue;
+    }
+    const entry = { post: p, related: [] as string[] };
+    byKey.set(key, entry);
+    byKey.set(p.url, entry);
     if (ingest.viralKeys.has(key) || ingest.viralKeys.has(p.url)) continue;
-    candidates.push(p);
+    candidateList.push(entry);
   }
+  const relatedOf = new Map(candidateList.map((c) => [c.post, c.related]));
+  const candidates = candidateList.map((c) => c.post);
   const refMs = reference.getTime();
   const earlier = candidates
     .filter((p): p is SocialPost & { posted_at: string } => p.posted_at !== null && Date.parse(p.posted_at) < refMs)
@@ -982,7 +1076,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         netuid: NETUID[p.subnet],
         call_id: p.call_id,
         raw_response_url: p.raw_response_url,
-        related_call_ids: [],
+        related_call_ids: relatedOf.get(p) ?? [],
         state: skip ? "not_checked" : "result",
         reason: skip?.detail ?? null,
         copy_id: copyId,
@@ -994,7 +1088,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         match,
       };
       copies.push(copy);
-      rowResult(`copy.${copyId}`, copy.state, copy.reason, [p.call_id], copy);
+      rowResult(`copy.${copyId}`, copy.state, copy.reason, [p.call_id, ...copy.related_call_ids], copy);
     });
   });
   const overLimit = comparable.length - toCompare.length;
@@ -1166,30 +1260,18 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       return { start: w.start, end: w.end, x: wc.xOk ? wc.x.size : null, reddit: wc.redditOk ? wc.reddit.size : null };
     })
     .reverse();
-  if (spreadWindow) mentionCurve.push({ start: spreadWindow.start, end: spreadWindow.end, x: spreadCount, reddit: null });
-  const searchCallIds = calls.filter((c) => c.subnet !== "local" && c.subnet !== "chutes" && c.subnet !== "its_ai").map((c) => c.call_id);
-  const hasCurve = mentionCurve.some((b) => b.x !== null || b.reddit !== null);
-  const ampCallIds = amplifierResult.callIds.length > 0 ? amplifierResult.callIds : searchCallIds;
-  const firstAmpCall = calls.find((c) => c.call_id === ampCallIds[0]);
-  let ampState: RowState = "result";
-  let ampReason: string | null = null;
-  if (amplifierResult.accounts.length === 0 && hasCurve) {
-    ampState = "none_found";
-    ampReason = "No other account posted matching text between a day before and three days after the viral post";
-  } else if (amplifierResult.accounts.length === 0) {
-    ampState = "not_checked";
-    ampReason = "No search source answered, so spread could not be measured";
-  }
-  const ampAnchor = amplifierResult.accounts[0] ?? (hasCurve ? firstAmpCall : undefined);
+  if (spreadWindow) mentionCurve.push({ start: spreadWindow.start, end: spreadWindow.end, x: amplifierResult.spreadCount, reddit: null });
   const amplifiers: Amplifiers = {
     platform: "x",
-    subnet: firstAmpCall?.subnet ?? "desearch",
-    netuid: firstAmpCall ? firstAmpCall.netuid : NETUID.desearch,
-    call_id: ampAnchor?.call_id ?? null,
-    raw_response_url: ampAnchor?.raw_response_url ?? null,
-    related_call_ids: ampCallIds.filter((id) => id !== ampAnchor?.call_id),
-    state: ampState,
-    reason: ampReason,
+    subnet: "desearch",
+    netuid: NETUID.desearch,
+    call_id: amplifierResult.call_id,
+    raw_response_url: amplifierResult.raw_response_url,
+    related_call_ids: amplifierResult.related_call_ids,
+    state: amplifierResult.state,
+    reason: amplifierResult.reason,
+    window: spreadWindow,
+    images_verified: false,
     accounts: amplifierResult.accounts,
     mention_curve: mentionCurve,
   };
@@ -1202,6 +1284,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     endpoint: s.endpoint,
     calls: s.calls,
     failed_calls: s.failed,
+    not_sent: s.notSent,
     ...sourceOutcome(s),
   }));
 
