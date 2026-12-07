@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -113,7 +113,7 @@ jobs:
             core/package-lock.json
             matcher/package-lock.json
       # The same install Vercel runs: web, plus core and matcher when their
-      # lockfiles are on this ref, because the site imports their sources.
+      # package.json is on this ref, because the site imports their sources.
       - name: Install (vercel.json installCommand)
         run: sh -ec "$(jq -er .installCommand vercel.json)"
       - run: npm run lint
