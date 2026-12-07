@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 
-import type { Receipt } from "@headwater/core";
+import { createAdapters, Receipt as CoreReceipt, type Receipt } from "@headwater/core";
 
 import type { TraceEvent } from "@/lib/trace-events";
 
@@ -8,9 +8,10 @@ import { buildList, buildModel, buildSearches, reachableCallIds, sampleBannerTex
 import { foldEvents } from "@/lib/receipt-view";
 
 import { sharedMatcherPool } from "./matcher";
+import { buildChips } from "@/data/chips";
 import { planTrace } from "./plan";
 import { RawCache } from "./raw-cache";
-import { produceTrace } from "./trace-producer";
+import { produceTrace, nullUnreturnedViralUrl } from "./trace-producer";
 
 async function collect(chip: string, deps: Parameters<typeof produceTrace>[2] = {}) {
   const plan = planTrace({ kind: "chip", id: chip }, {});
@@ -115,4 +116,47 @@ describe("cancelling", () => {
     const done = events.find((e) => e.type === "done");
     expect(done?.type === "done" && done.receipt?.copies.every((c) => c.state === "not_checked")).toBe(true);
   }, 30_000);
+});
+
+describe("a live trace started from a chip", () => {
+  const [chip] = buildChips([], {
+    chips: [{ id: "c1", label: "C1", display_label: "X post, Mar 2023", link: "https://x.com/someone/status/1", provisional: false }],
+  });
+  const keys = { DESEARCH_API_KEY: "a", MACROCOSMOS_API_KEY: "b", CHUTES_API_KEY: "c" };
+  const emptyAnswer = async () => new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+
+  it("sends core's receipt unchanged, with the link only in the call records", async () => {
+    const plan = planTrace({ kind: "chip", id: "c1" }, keys, () => chip);
+    if (plan.kind !== "run") throw new Error("expected a runnable plan");
+    const adapters = createAdapters({ mode: "live", env: keys, shared: { fetchImpl: emptyAnswer as typeof fetch, maxRetries: 0 } });
+    const events: TraceEvent[] = [];
+    for await (const e of produceTrace(plan, new AbortController().signal, { rawCache: new RawCache(), env: keys, adapters })) events.push(e);
+
+    expect(events[0]).toMatchObject({ type: "receipt_started", source: "live", inputLabel: "X post, Mar 2023" });
+    const done = events.find((e) => e.type === "done");
+    if (done?.type !== "done") throw new Error("expected done");
+    const parsed = CoreReceipt.safeParse(done.receipt);
+    expect(parsed.success).toBe(true);
+    const receipt = done.receipt as Receipt;
+    expect(receipt.input).toEqual({ kind: "x_url", url: "https://x.com/someone/status/1" });
+    expect(receipt.viral_post.state).not.toBe("result");
+    expect(receipt.viral_post.url).toBeNull();
+    expect(receipt.calls.length).toBeGreaterThan(0);
+
+    const handle = "someone";
+    const progress = events.filter((e) => e.type === "row_started" || e.type === "row_result");
+    expect(JSON.stringify(progress)).not.toContain(handle);
+    const { calls, input, ...rows } = receipt;
+    void input;
+    expect(JSON.stringify(rows)).not.toContain(handle);
+    expect(JSON.stringify(calls)).toContain(handle);
+    expect(JSON.stringify(events.filter((e) => e.type === "call_recorded"))).toContain(handle);
+  }, 30_000);
+
+  it("keeps a viral row that a subnet returned", () => {
+    const base = { viral_post: { state: "result", url: "https://x.com/b/status/2" } } as unknown as Receipt;
+    expect(nullUnreturnedViralUrl(base).viral_post.url).toBe("https://x.com/b/status/2");
+    const plan = planTrace({ kind: "link", linkKind: "x_post", url: "https://x.com/a/status/1" }, keys);
+    expect(plan.kind === "run" && plan.inputLabel).toBeFalsy();
+  });
 });
