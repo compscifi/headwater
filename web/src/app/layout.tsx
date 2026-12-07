@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Libre_Franklin, Source_Serif_4 } from "next/font/google";
 
+import { PIPELINE_CONNECTED } from "@/lib/pipeline-status";
+
 import "./globals.css";
 
 const serif = Source_Serif_4({
@@ -23,8 +25,9 @@ const mono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: "Headwater",
-  description:
-    "Trace anything upstream. Find the earliest copy of a viral post or image on X, Reddit and the web, and see how its caption changed.",
+  description: PIPELINE_CONNECTED
+    ? "Trace anything upstream. Find the earliest copy of a viral post or image on X, Reddit and the web, and see how its caption changed."
+    : "Trace anything upstream. A receipt for where a viral post or image came from. In development: the trace pipeline is not connected yet.",
 };
 
 export const viewport: Viewport = {

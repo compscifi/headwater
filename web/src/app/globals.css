@@ -14,7 +14,7 @@
   --size-body: 1.0625rem;
   --size-ui: 0.875rem;
 
-  --measure: 40rem;
+  --measure: 36rem;
   --radius: 4px;
 }
 
@@ -56,6 +56,16 @@ ol,
 dl,
 dd {
   margin: 0;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+p,
+dd {
+  text-wrap: pretty;
 }
 
 button,

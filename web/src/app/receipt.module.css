@@ -12,10 +12,14 @@
   font-variation-settings: "opsz" 32;
 }
 
-.body {
-  margin-top: 1rem;
+.body,
+.stack {
   display: grid;
   gap: 1rem;
+}
+
+.body {
+  margin-top: 1rem;
 }
 
 .lead {
@@ -44,15 +48,6 @@
 }
 
 .fine {
-  color: var(--ink-2);
-}
-
-.status {
-  padding-top: 1rem;
-  border-top: 1px solid var(--rule);
-  font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: var(--size-ui);
-  line-height: 1.5;
   color: var(--ink-2);
 }
 
