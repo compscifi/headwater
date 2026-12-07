@@ -1,6 +1,7 @@
 import { MATCH_CONFIG } from "./config.ts";
 import { hammingDistance, hashToHex } from "./hash.ts";
-import { loadBytes, prepareImage, type FetchOptions, type ImageInput, type PreparedImage } from "./image.ts";
+import type { FetchOptions } from "./fetch.ts";
+import { loadBytes, prepareImage, type ImageInput, type PreparedImage } from "./image.ts";
 import { matchKeypoints, type KeypointResult } from "./keypoints.ts";
 
 /** The contract the Headwater pipeline consumes. */
