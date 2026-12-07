@@ -1,0 +1,29 @@
+{
+  "name": "@headwater/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Headwater trace pipeline: subnet adapters, deterministic checks and the receipt orchestrator.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "trace": "node scripts/trace.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
