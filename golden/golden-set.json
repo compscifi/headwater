@@ -1544,7 +1544,7 @@
       "id": "epstein-tel-aviv-reddit-ai-2026",
       "title": "AI photo of a man said to be Epstein alive in Tel Aviv",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "gemini", "reddit_earliest", "label_is_the_venue", "cropped_copy"],
+      "tags": ["ai_generated", "gemini", "reddit_earliest", "label_is_the_venue", "cropped_copy", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "PolitiFact",
@@ -1657,7 +1657,7 @@
       "id": "mamdani-epstein-meme-ai-2026",
       "title": "AI beach photo of a young Mamdani with Epstein, Maxwell, Clinton, Gates and Bezos",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "gemini_synthid", "meme_account", "x_earliest", "watermark_cropped"],
+      "tags": ["ai_generated", "gemini_synthid", "meme_account", "x_earliest", "watermark_cropped", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -1708,7 +1708,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2026-01-31",
+        "target_date": "2026-01-31T15:50:35Z",
         "kind": "exact",
         "input_date": "2026-07-04T02:59:09Z",
         "note": "Snopes: the account first shared the image on Jan. 31, 2026; the snowflake gives 2026-01-31T15:50Z. Snopes also cites a second, later copy dated 2026-02-01.",
@@ -1742,6 +1742,12 @@
           "value": "private_acct_13",
           "keep_private": true,
           "reason": "X account of the viral copy; status unconfirmed, treated as private"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_15",
+          "keep_private": true,
+          "reason": "non-official individual or meme account that originated the image; named by the fact check"
         }
       ]
     },
@@ -1800,7 +1806,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2026-06-25",
+        "target_date": "2026-06-25T15:06:21Z",
         "kind": "exact",
         "input_date": "2026-06-25T21:54:24Z",
         "note": "Snowflake of the origin post: 2026-06-25T15:06Z; the viral copy followed about 7 hours later. The origin is a video, so matching a still to it is a keyframe comparison.",
@@ -1841,7 +1847,7 @@
       "id": "trump-jfk-gandhi-jesus-satire-2026",
       "title": "Image of Trump with JFK, Gandhi and Jesus, shown as a Truth Social post",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "satire_account", "x_earliest", "fake_screenshot"],
+      "tags": ["ai_generated", "satire_account", "x_earliest", "fake_screenshot", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -1892,7 +1898,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2026-07-27",
+        "target_date": "2026-07-27T15:03:23Z",
         "kind": "exact",
         "input_date": "2026-07-28T09:12:31Z",
         "note": "Snowflake of the origin post: 2026-07-27T15:03Z, about 18 hours before the viral copy. Lead Stories says the image 'appears to have originated' there.",
@@ -1920,87 +1926,12 @@
           "value": "private_acct_18",
           "keep_private": true,
           "reason": "private individual's X account cited by the fact check"
-        }
-      ]
-    },
-    {
-      "id": "disney-world-milton-satire-ai-2024",
-      "title": "AI images of Disney World 'destroyed by Hurricane Milton'",
-      "category": "ai_label_lost",
-      "tags": ["ai_generated", "satire_site", "web_earliest", "disaster", "label_is_the_venue"],
-      "factcheck_urls": [
-        {
-          "outlet": "Lead Stories",
-          "url": "https://leadstories.com/hoax-alert/2024/10/fact-check-images-of-disney-world-destroyed-by-hurricane-milton-are-not-authentic-its-ai-generated.html",
-          "title": "Fact Check: Images Of 'Disney World Destroyed By Hurricane Milton' Are NOT Authentic -- It's AI-Generated Content From Website With Satire Label",
-          "published": "2024-10-11",
-          "fetched_at_pt": "2026-12-07T01:52:19-08:00",
-          "http_status": 200
-        }
-      ],
-      "viral_post": {
-        "platform": "x",
-        "url": "https://x.com/private_acct_45/status/1844338187902255462",
-        "url_status": "cited_in_factcheck",
-        "date": "2024-10-10T11:24:24Z",
-        "date_source": "x_snowflake_id",
-        "caption_excerpt": null,
-        "liveness": {
-          "checked_at_pt": "2026-12-07T01:26:08-08:00",
-          "method": "x_oembed",
-          "status": "live"
-        }
-      },
-      "expected_earliest": {
-        "platform": "web",
-        "url": "https://mousetrapnews.com/breaking-disney-world-destroyed-by-hurricane-milton/",
-        "url_status": "cited_in_factcheck",
-        "date": "2024-10-10",
-        "date_source": "factcheck_text",
-        "caption_excerpt": null,
-        "said_it_was": "An article on Mouse Trap News, which describes itself as a satire and parody site writing fake stories about Disney Parks."
-      },
-      "earliest_on_covered_platforms": null,
-      "media": {
-        "type": "image",
-        "description": "AI images of a collapsed fairy-tale castle and flooded theme park.",
-        "transformations": ["stills lifted from the article and re-shared without the disclaimer"],
-        "reference_urls": []
-      },
-      "trace_input": {
-        "kind": "post_url",
-        "url": "https://x.com/private_acct_45/status/1844338187902255462"
-      },
-      "scoring": {
-        "target_platform": "web",
-        "target_date": "2024-10-10",
-        "kind": "exact",
-        "input_date": "2024-10-10T11:24:24Z",
-        "note": "The page's own article:published_time meta tag reads 2024-10-10T08:14:27Z, about 3 hours before the X copy (11:24Z). Day precision used. Lead Stories says only 'first posted on a website with a satire label'.",
-        "confirmed_older_copies": []
-      },
-      "search_hints": ["disney world destroyed hurricane milton", "mousetrapnews disney", "magic kingdom hurricane milton ai"],
-      "subnet_depth_note": "October 2024: likely inside Desearch web search, uncertain for SN13.",
-      "difficulty": "medium",
-      "difficulty_notes": "The origin is a web page, not a post, and the gap to the viral copy is about 3 hours on the same day, so ordering matters. The X post is from an aggregator account.",
-      "verified_by": [
-        {
-          "outlet": "Lead Stories",
-          "url": "https://leadstories.com/hoax-alert/2024/10/fact-check-images-of-disney-world-destroyed-by-hurricane-milton-are-not-authentic-its-ai-generated.html",
-          "quote": "Those pictures were generated by AI and first posted on a website with a satire label.",
-          "establishes": "Earliest copy: the Mouse Trap News satire site."
-        }
-      ],
-      "unverified_fields": [
-        "expected_earliest.date (from the origin page's own metadata, not from the fact check; the date_source enum has no page-metadata value)",
-        "whether the X post shows the same stills as the site"
-      ],
-      "publication_limits": [
+        },
         {
           "kind": "private_handle",
-          "value": "private_acct_45",
+          "value": "private_acct_17",
           "keep_private": true,
-          "reason": "aggregator-style X account cited by the fact check; status unconfirmed, treated as private"
+          "reason": "non-official individual or meme account that originated the image; named by the fact check"
         }
       ]
     },
@@ -2059,7 +1990,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2024-06-20",
+        "target_date": "2024-06-20T12:13:14Z",
         "kind": "exact",
         "input_date": "2024-06-22T22:05:06Z",
         "note": "Snopes: originally posted June 20, 2024; the snowflake gives 2024-06-20T12:13Z. The viral copy is two days later. Reddit also holds a repost in r/artificial.",
@@ -2094,6 +2025,12 @@
           "value": "private_acct_28",
           "keep_private": true,
           "reason": "Reddit user who reposted the video; named by the fact check"
+        },
+        {
+          "kind": "private_handle",
+          "value": "private_acct_21",
+          "keep_private": true,
+          "reason": "non-official individual or meme account that originated the image; named by the fact check"
         }
       ]
     },
@@ -2101,7 +2038,7 @@
       "id": "kuwait-oil-fires-1991-nasa-2026",
       "title": "1991 satellite photo of Kuwait oil well fires shared as a current Middle East fire",
       "category": "recycled_old_photo",
-      "tags": ["real_photo", "nasa", "web_earliest", "space", "disaster"],
+      "tags": ["real_photo", "nasa", "web_earliest", "space", "disaster", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -2147,10 +2084,10 @@
       },
       "scoring": {
         "target_platform": "web",
-        "target_date": "1991-04-30",
-        "kind": "event_date",
+        "target_date": "2008-10-20T13:52:40Z",
+        "kind": "upper_bound",
         "input_date": "2026-03-08T22:14:01Z",
-        "note": "NASA dates the photograph to April 1991 (month only; last day used). The web page's own online date is later and unknown; Lead Stories also cites a 2008 Wayback capture.",
+        "note": "Lead Stories: the image 'was archived by the Internet Archive as early as 2008'. The cited Wayback capture of NASA's Gateway page is stamped 2008-10-20 13:52:40Z, so a web copy on or before that is the target; older web copies go to review. The photograph itself is from April 1991, but no web copy can be dated that early.",
         "confirmed_older_copies": []
       },
       "search_hints": ["oil well fires kuwait 1991 nasa", "STS037-152-091", "kuwait smoke satellite photo"],
@@ -2163,9 +2100,19 @@
           "url": "https://leadstories.com/hoax-alert/2026/03/fact-check-satellite-image-shows-kuwait-oil-well-fires-in-1991-not-a-recent-picture-of-middle-east.html",
           "quote": "A reverse image search with Google Lens found the image in NASA's \"Earth From Space\" collection, dated April 1991",
           "establishes": "Earliest copy: NASA Earth From Space, April 1991."
+        },
+        {
+          "outlet": "Lead Stories",
+          "url": "https://leadstories.com/hoax-alert/2026/03/fact-check-satellite-image-shows-kuwait-oil-well-fires-in-1991-not-a-recent-picture-of-middle-east.html",
+          "quote": "It was archived by the Internet Archive as early as 2008",
+          "establishes": "A web copy existed by 2008 (cited Wayback capture dated 2008-10-20)."
         }
       ],
-      "unverified_fields": ["expected_earliest.date (month only)", "when the NASA page itself went online"],
+      "unverified_fields": [
+        "expected_earliest.date (month only)",
+        "when the NASA page itself went online",
+        "scoring.target_date (the capture time is read from the Wayback URL the fact check cites, not stated in its text)"
+      ],
       "publication_limits": [
         {
           "kind": "private_handle",
@@ -2380,10 +2327,10 @@
       },
       "scoring": {
         "target_platform": "web",
-        "target_date": "1944-12-31",
-        "kind": "event_date",
+        "target_date": "2016-03-04T09:59:57Z",
+        "kind": "upper_bound",
         "input_date": "2026-08-10T07:37:33Z",
-        "note": "The photograph is from 1944 (year only; the last day of the year is used). When IWM put it online is unknown.",
+        "note": "The fact check cites a Wayback capture of the IWM media file stamped 2016-03-04 09:59:57Z, so the image was online by then. The photograph is from 1944; no web copy can be dated that early, so the target is the earliest cited online capture.",
         "confirmed_older_copies": []
       },
       "search_hints": [
@@ -2404,7 +2351,8 @@
       ],
       "unverified_fields": [
         "expected_earliest.date (year only: 1944)",
-        "which IWM item number is this exact frame (the page links item 205201569 and a media file)"
+        "which IWM item number is this exact frame (the page links item 205201569 and a media file)",
+        "scoring.target_date (read from the Wayback URL the fact check cites, not stated in its text)"
       ],
       "publication_limits": [
         {
@@ -2561,9 +2509,9 @@
       "scoring": {
         "target_platform": "web",
         "target_date": "1919-12-31",
-        "kind": "event_date",
+        "kind": "origin_unknown",
         "input_date": "2024-11-11T20:37:16Z",
-        "note": "The photograph is from 1919 (year only; the last day of the year is used). When the LOC put it online is unknown. Snopes also links 2022 Reddit copies (r/pics); they are later copies, not scored.",
+        "note": "The photograph is from 1919 but the fact check cites no dated online copy of it (the 2019 blog post and 2022 Reddit copies are not shown to be the earliest). Recorded, not scored.",
         "confirmed_older_copies": []
       },
       "search_hints": ["soldiers formation horse head camp cody 1919", "almeron newman horse head formation", "wwi horse tribute photo soldiers"],
@@ -2677,7 +2625,7 @@
       "id": "kid-rock-pentagon-miscaptioned-2026",
       "title": "Real photo of Kid Rock at the Pentagon, captioned as an address on the Strait of Hormuz",
       "category": "caption_drift",
-      "tags": ["real_photo", "celebrity", "x_earliest", "joke_caption", "official_account"],
+      "tags": ["real_photo", "celebrity", "x_earliest", "joke_caption", "official_account", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Snopes",
@@ -2728,7 +2676,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2026-04-28",
+        "target_date": "2026-04-28T01:14:04Z",
         "kind": "exact",
         "input_date": "2026-04-28T02:34:08Z",
         "note": "Snowflake: 2026-04-28T01:14Z (Snopes says April 27, US time). The viral caption was posted about 80 minutes later by an account Snopes describes as sharing humorous content.",
@@ -2753,7 +2701,7 @@
       "id": "harris-rally-crowd-parody-ai-2024",
       "title": "AI photo of a rally crowd from a parody account, shared as a campaign photo",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "parody_account", "x_earliest", "label_added_later", "depth_probe"],
+      "tags": ["ai_generated", "parody_account", "x_earliest", "label_added_later", "depth_probe", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -2804,7 +2752,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2024-08-10",
+        "target_date": "2024-08-10T17:05:36Z",
         "kind": "exact",
         "input_date": "2024-08-10T22:55:05Z",
         "note": "Snowflake of the origin post: 2024-08-10T17:05Z. The viral copy is 5.8 hours later. The origin post itself is no longer publicly viewable (protected or deleted).",
@@ -2823,13 +2771,20 @@
         }
       ],
       "unverified_fields": ["whether the origin post is retrievable by either subnet (it is not publicly viewable now)", "origin caption"],
-      "publication_limits": []
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_35",
+          "keep_private": true,
+          "reason": "non-official individual or meme account that originated the image; named by the fact check"
+        }
+      ]
     },
     {
       "id": "netanyahu-idf-handshake-2018-2026",
       "title": "2018 photo of Netanyahu with soldiers shared as proof he was alive in March 2026",
       "category": "recycled_old_photo",
-      "tags": ["real_photo", "x_earliest", "official_account", "depth_probe"],
+      "tags": ["real_photo", "x_earliest", "official_account", "depth_probe", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -2880,7 +2835,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2018-10-17",
+        "target_date": "2018-10-17T12:57:30Z",
         "kind": "exact",
         "input_date": "2026-03-14T16:11:26Z",
         "note": "Snowflake: 2018-10-17T12:57Z. A depth probe for X: the origin is eight years older than the viral copy.",
@@ -2912,7 +2867,7 @@
       "id": "turkey-protest-pikachu-batman-ai-2025",
       "title": "AI photo of Turkish protesters dressed as Pikachu, Batman, Joker and Spider-Man",
       "category": "ai_label_lost",
-      "tags": ["ai_generated", "x_earliest", "bio_disclaimer", "protest"],
+      "tags": ["ai_generated", "x_earliest", "bio_disclaimer", "protest", "politics_or_war"],
       "factcheck_urls": [
         {
           "outlet": "Lead Stories",
@@ -2963,7 +2918,7 @@
       },
       "scoring": {
         "target_platform": "x",
-        "target_date": "2025-03-27",
+        "target_date": "2025-03-27T12:44:00Z",
         "kind": "exact",
         "input_date": "2025-03-27T15:00:07Z",
         "note": "Snowflake of the origin post: 2025-03-27T12:44Z, about 2.3 hours before the viral copy.",
@@ -2985,7 +2940,14 @@
         "exact quote text (the page spells the name with a Turkish dotless i; verify-sources checks it)",
         "whether the origin post is still public"
       ],
-      "publication_limits": []
+      "publication_limits": [
+        {
+          "kind": "private_handle",
+          "value": "private_acct_16",
+          "keep_private": true,
+          "reason": "non-official individual or meme account that originated the image; named by the fact check"
+        }
+      ]
     },
     {
       "id": "negative-commons-taitung-scale-2026",
