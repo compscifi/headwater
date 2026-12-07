@@ -129,6 +129,7 @@ describe("end-to-end fixture trace: recycled photo from an X link", () => {
 
   it("streams typed events: rows start before they finish, every call is announced, done comes last", async () => {
     const { receipt, events } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}));
+    expect(events[0]).toMatchObject({ type: "receipt_started", receipt_id: "rcpt_fixture", input: { kind: "x_url", url: VIRAL_URL } });
     const last = events.at(-1);
     expect(last?.type).toBe("done");
     const callEvents = events.filter((e) => e.type === "call_recorded");
@@ -488,5 +489,37 @@ describe("deadlines: unsent work is skipped, not faked", () => {
     expect(receipt.amplifiers.window).toBeNull();
     expect(receipt.amplifiers.reason).toBe("The viral post is less than an hour old, so there is no spread to measure yet");
     expect(receipt.calls.some((c) => c.endpoint === "GET /twitter/user/posts")).toBe(false);
+  });
+});
+
+describe("cancelling a trace", () => {
+  it("stops sending calls once the caller aborts, and still returns an honest receipt", async () => {
+    const ac = new AbortController();
+    const events: TraceEvent[] = [];
+    const receipt = await traceReceipt(
+      { kind: "x_url", url: VIRAL_URL },
+      {
+        adapters: scenarioAdapters({}),
+        verifyMatch: fixtureVerifyMatch("recycled-photo"),
+        rawStore: new MemoryRawStore(),
+        now: () => FIXED_NOW,
+        signal: ac.signal,
+        onEvent: (e) => {
+          events.push(e);
+          if (e.type === "row_result" && e.row === "viral_post") ac.abort();
+        },
+      },
+    );
+    expect(() => Receipt.parse(receipt)).not.toThrow();
+    // Only the ingest call went out.
+    expect(receipt.calls.map((c) => c.endpoint)).toEqual(["GET /twitter/urls"]);
+    expect(receipt.viral_post.state).toBe("result");
+    expect(receipt.describe.state).toBe("not_checked");
+    expect(receipt.describe.reason).toBe("Chutes (SN64) call was not sent: the trace was cancelled by the caller");
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.headwater.reason).toMatch(/^The trace was cancelled before it finished/);
+    expect(receipt.amplifiers.state).toBe("not_checked");
+    expect(receipt.notes).toContain("The trace was cancelled before it finished; work that did not run is marked not checked.");
+    expect(events.at(-1)?.type).toBe("done");
   });
 });

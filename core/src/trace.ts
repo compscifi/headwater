@@ -122,6 +122,11 @@ export interface TraceOptions {
   fetchImage?: (url: string, signal: AbortSignal) => Promise<ImageRef>;
   /** Shown on the text-check row when It's AI is off. */
   itsAiOffReason?: string;
+  /**
+   * Cancels the trace (client gone, overall deadline). Calls in flight stop, nothing new is sent, and the
+   * receipt still comes back with the unfinished rows marked not_checked.
+   */
+  signal?: AbortSignal;
   now?: () => Date;
   receiptId?: string;
 }
@@ -133,6 +138,8 @@ const SUBNET_LABEL: Record<SubnetName, string> = {
   its_ai: "It's AI (SN32)",
   local: "Headwater (local)",
 };
+
+const CANCELLED = "the trace was cancelled by the caller";
 
 const ITS_AI_OFF_REASON = "It's AI (SN32) is off: its API needs an Enterprise plan, which this build has not adopted";
 
@@ -224,11 +231,14 @@ function sourceOutcome(s: SourceStats): { state: RowState; reason: string | null
   return { state: "result", reason: null };
 }
 
-type UncheckedKind = "matcher_unavailable" | "verify_deadline" | "candidate_timeout" | "image_unreadable" | "matcher_error";
+type UncheckedKind = "cancelled" | "matcher_unavailable" | "verify_deadline" | "candidate_timeout" | "image_unreadable" | "matcher_error";
 
 /** Why a candidate got no verdict. Only the matcher returning `verified: false` means "not a copy". */
 function uncheckedFrom(err: unknown, stepSignal: AbortSignal, perCandidateMs: number): { kind: UncheckedKind; detail: string } {
-  if (stepSignal.aborted) return { kind: "verify_deadline", detail: `Not compared: ${abortReasonText(stepSignal.reason)}` };
+  if (stepSignal.aborted) {
+    const why = abortReasonText(stepSignal.reason);
+    return { kind: why === CANCELLED ? "cancelled" : "verify_deadline", detail: `Not compared: ${why}` };
+  }
   const name = err instanceof Error ? err.name : "";
   const message = err instanceof Error ? err.message : String(err);
   if (name === "MatcherUnavailableError") return { kind: "matcher_unavailable", detail: `Not compared: ${message}` };
@@ -263,6 +273,7 @@ function uncheckedSummary(
 ): string {
   const count = (kind: UncheckedKind) => unchecked.filter((u) => u.kind === kind).length;
   const parts: string[] = [];
+  if (count("cancelled") > 0) parts.push("the trace was cancelled");
   if (count("matcher_unavailable") > 0) parts.push("image matcher unavailable");
   if (count("verify_deadline") > 0) parts.push(`verify deadline reached after ${compared} of ${selected}`);
   const timeouts = count("candidate_timeout");
@@ -409,9 +420,27 @@ async function runAmplifiers(a: AmplifierRun): Promise<AmplifierOutcome> {
   return { ...base, state: "result", reason: null };
 }
 
+function toReceiptInput(input: TraceInput): ReceiptInput {
+  switch (input.kind) {
+    case "x_url":
+    case "reddit_url":
+    case "image_url":
+      return { kind: input.kind, url: input.url };
+    case "image_upload":
+      return {
+        kind: "image_upload",
+        sha256: createHash("sha256").update(input.bytes).digest("hex"),
+        mime: input.mime,
+        byte_length: input.bytes.byteLength,
+        filename: input.filename ?? null,
+      };
+    case "text":
+      return { kind: "text", text: input.text };
+  }
+}
+
 interface IngestResult {
   viral: ViralPost;
-  receiptInput: ReceiptInput;
   image: ImageRef | null;
   caption: string | null;
   reference: Date;
@@ -471,12 +500,16 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   async function runStep<T>(name: StepName, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error(`the ${name} step deadline (${stepTimeouts[name]} ms) passed`)), stepTimeouts[name]);
+    const cancel = () => ac.abort(new Error(CANCELLED));
+    if (opts.signal?.aborted) cancel();
+    else opts.signal?.addEventListener("abort", cancel, { once: true });
     const started = now();
     const s0 = performance.now();
     try {
       return await fn(ac.signal);
     } finally {
       clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", cancel);
       steps.push({ step: name, started_at: started.toISOString(), duration_ms: Math.round(performance.now() - s0) });
     }
   }
@@ -522,6 +555,8 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     return call;
   }
 
+  const receiptInput = toReceiptInput(input);
+  emit({ type: "receipt_started", receipt_id: receiptId, input: receiptInput, at: at() });
   rowStarted("viral_post", "Reading the post");
   const ingest = await runStep("ingest", async (signal): Promise<IngestResult> => {
     const ctx = ctxFor(signal);
@@ -577,12 +612,10 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
 
     switch (input.kind) {
       case "x_url": {
-        const receiptInput: ReceiptInput = { kind: "x_url", url: input.url };
         if (!X_STATUS.test(input.url)) {
           const call = await recordLocal("local:parse-url", { url: input.url, error: "not an X post link" });
           return {
             viral: blankViral("x", "local", "not_applicable", "This is not a link to an X post", input.url, call),
-            receiptInput,
             image: null,
             caption: null,
             reference: now(),
@@ -620,7 +653,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
           const state: RowState = last && last.outcome === "ok" ? "none_found" : "not_checked";
           return {
             viral: { ...blankViral("x", last?.subnet ?? "desearch", state, failures.join("; "), input.url, last), related_call_ids: related },
-            receiptInput,
             image: null,
             caption: null,
             reference: now(),
@@ -630,7 +662,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         const reference = post.posted_at ? new Date(post.posted_at) : now();
         return {
           viral: fromPost(post, related.filter((id) => id !== post.call_id)),
-          receiptInput,
           image: await imageFromPost(post),
           caption: post.text,
           reference,
@@ -638,12 +669,10 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         };
       }
       case "reddit_url": {
-        const receiptInput: ReceiptInput = { kind: "reddit_url", url: input.url };
         if (!REDDIT_POST.test(input.url)) {
           const call = await recordLocal("local:parse-url", { url: input.url, error: "not a Reddit post link" });
           return {
             viral: blankViral("reddit", "local", "not_applicable", "This is not a link to a Reddit post", input.url, call),
-            receiptInput,
             image: null,
             caption: null,
             reference: now(),
@@ -653,7 +682,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         if (!desearch) {
           return {
             viral: blankViral("reddit", "desearch", "not_checked", "Desearch (SN22) is not configured, and it is the only source that reads a Reddit link", input.url, null),
-            receiptInput,
             image: null,
             caption: null,
             reference: now(),
@@ -664,7 +692,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
           const { post } = await desearch.redditPost(ctx, input.url);
           return {
             viral: fromPost(post, []),
-            receiptInput,
             image: await imageFromPost(post),
             caption: post.text,
             reference: post.posted_at ? new Date(post.posted_at) : now(),
@@ -674,7 +701,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
           const call = err instanceof AdapterCallError ? err.call : null;
           return {
             viral: blankViral("reddit", "desearch", "not_checked", reasonFor(err), input.url, call),
-            receiptInput,
             image: null,
             caption: null,
             reference: now(),
@@ -698,13 +724,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
             reason: null,
             posted_at: posted,
             caption: input.caption ?? null,
-          },
-          receiptInput: {
-            kind: "image_upload",
-            sha256,
-            mime: input.mime,
-            byte_length: input.bytes.byteLength,
-            filename: input.filename ?? null,
           },
           image: { bytes: input.bytes, mime: input.mime, sha256 },
           caption: input.caption ?? null,
@@ -735,7 +754,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
             caption: input.caption ?? null,
             media_url: input.url,
           },
-          receiptInput: { kind: "image_url", url: input.url },
           image,
           caption: input.caption ?? null,
           reference: posted ? new Date(posted) : now(),
@@ -747,7 +765,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         const call = await recordLocal("local:text", { chars: input.text.length });
         return {
           viral: { ...blankViral("text", "local", "result", "", null, call), reason: null, posted_at: posted, caption: input.text },
-          receiptInput: { kind: "text", text: input.text },
           image: null,
           caption: input.text,
           reference: posted ? new Date(posted) : now(),
@@ -757,7 +774,6 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     }
   });
   const { viral, image, caption, reference } = ingest;
-  emit({ type: "receipt_started", receipt_id: receiptId, input: ingest.receiptInput, at: at() });
   rowResult("viral_post", viral.state, viral.reason, viral.call_id ? [viral.call_id] : [], viral);
 
   const hasSubject = Boolean(image) || Boolean(caption?.trim());
@@ -1041,7 +1057,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       let skip: Unchecked | null = null;
       rowStarted(`copy.${copyId}`, `Comparing ${p.url}`);
       if (signal.aborted) {
-        skip = { kind: "verify_deadline", detail: `Not compared: ${abortReasonText(signal.reason)}` };
+        skip = uncheckedFrom(signal.reason, signal, limits.verifyTimeoutMs);
         match = matchNotCompared(skip.detail);
       } else if (image && media) {
         const perCandidate = AbortSignal.any([signal, AbortSignal.timeout(limits.verifyTimeoutMs)]);
@@ -1146,7 +1162,8 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       gap_ms: null,
     };
     const problems: string[] = [];
-    if (queryTerms.length === 0) problems.push("Nothing could be searched: there were no queries");
+    if (opts.signal?.aborted) problems.push("The trace was cancelled before it finished");
+    else if (queryTerms.length === 0) problems.push("Nothing could be searched: there were no queries");
     else if (!searchedSomething) problems.push("No search source answered, so nothing was searched");
     else if (failedWindows.length > 0) problems.push(`${capitalize(windowList(failedWindows))} failed on every source`);
     if (notCompared > 0) {
@@ -1296,6 +1313,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     webLeads.push(r);
   }
 
+  if (opts.signal?.aborted) note("The trace was cancelled before it finished; work that did not run is marked not checked.");
   const subnetCalls = calls.filter((c) => c.mode !== "local");
   const modes = new Set(subnetCalls.map((c) => c.mode));
   const liveCalls = subnetCalls.filter((c) => c.mode === "live");
@@ -1314,7 +1332,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     fixture: modes.has("fixture"),
     fixture_kinds: fixtureKinds,
     reference_time: reference.toISOString(),
-    input: ingest.receiptInput,
+    input: receiptInput,
     viral_post: viral,
     describe,
     copies,
