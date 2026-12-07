@@ -39,6 +39,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     runAmplifiers(run, {
       query: queries[0] ?? null,
       hasImage: Boolean(image),
+      postedAtKnown: viral.posted_at !== null,
       spreadWindow,
       viralAuthor: viral.author,
       viralKeys: ingest.viralKeys,

@@ -171,6 +171,10 @@ describe("honest negatives and fallbacks", () => {
     expect(receipt.headwater.reason).toMatch(/^No earlier copy found in the searched window \(2025-12-06 to 2026-12-06\)$/);
     expect(receipt.copies).toEqual([]);
     expect(receipt.drift.state).toBe("not_applicable");
+    expect(receipt.amplifiers).toMatchObject({
+      state: "not_applicable",
+      reason: "The post's time is not known, so there is no window after it to measure spread in",
+    });
     expect(receipt.searched.windows.map((w) => w.label)).toEqual(["1d", "7d", "30d", "180d", "365d"]);
     expect(receipt.searched.queries).toEqual(["fog reservoir trail", "misty reservoir morning", "foggy lake trail"]);
     expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
@@ -285,6 +289,7 @@ describe("fixture data never reads as live", () => {
     expect(receipt.calls.every((c) => c.mode === "local")).toBe(true);
     expect(receipt.mode).toBe("local");
     expect(receipt.fixture).toBe(false);
+    expect(receipt.amplifiers.reason).toBe("Nothing could be searched: there were no queries");
   });
 });
 

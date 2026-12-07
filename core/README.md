@@ -44,7 +44,7 @@ npm run -s trace -- --mode live --input https://x.com/<user>/status/<id> --event
 **Other flags:**
 - `--events` writes the event stream to stderr as NDJSON.
 - `--its-ai` turns on the It's AI adapter.
-- `--matcher <module>` loads a module that exports `verifyMatch`. Without it, live mode cannot verify any image match, so it names no headwater and says so on every copy.
+- `--matcher <module>` loads the matcher package (or any module exporting its `verifyMatch`). Without it, live mode cannot compare any candidate, so every copy is `not_checked` and the headwater says "N earlier candidates were not compared: image matcher unavailable".
 
 ### Scenarios
 
@@ -85,9 +85,12 @@ const receipt = await traceReceipt(
     rawStore: new FsRawStore({ dir: "/tmp/raw", urlFor: (r, c) => `/api/raw/${r}/${c}` }),
     fetchImage: httpFetchImage,                      // optional; without it, image URLs are passed on
     onEvent: (e: TraceEvent) => sse.send(e),
+    signal: request.signal,                          // optional; cancels the trace when the client goes away
   },
 );
 ```
+
+**Cancelling.** `signal` aborts every step: calls in flight stop, nothing new is sent, and the receipt still comes back with unfinished rows `not_checked` ("... call was not sent: the trace was cancelled by the caller") and a note.
 
 **Inputs** (`TraceInput`):
 - `x_url`
@@ -96,17 +99,29 @@ const receipt = await traceReceipt(
 - `image_url`
 - `text`
 
-**The matcher contract:**
+**The matcher contract.** Core does not import the matcher package; it wraps it:
 
 ```ts
-type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal?: AbortSignal) => Promise<MatchEvidence>;
-// ImageRef      = { url?: string; bytes?: Uint8Array; mime?: string; sha256?: string }
-// MatchEvidence = { method: "exact_bytes" | "phash" | "keypoint_ransac" | "text_exact" | "unavailable",
-//                   phash_distance: number | null, inliers: number | null, inlier_ratio: number | null,
-//                   verified: boolean, detail: string | null }
+import * as matcher from "@headwater/matcher";
+const verifyMatch = matcherVerifyMatch(matcher);   // passes bytes when core has them, else the URL
+
+type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) => Promise<MatcherAnswer>;
+// MatcherAnswer = matcher/src/verify.ts MatchEvidence:
+//   { method: "perceptual_hash" | "orb_ransac" | "none", phash_distance, dhash_distance,
+//     inliers, inlier_ratio, verified, reason }
 ```
 
-The candidate usually arrives as a URL only. The matcher fetches it, or the caller wraps `verifyMatch` with a fetcher. When `verifyMatch` throws, that copy is recorded as `method: "unavailable", verified: false` with the reason.
+Every answer is validated (`MatcherEvidence` in `src/schema.ts`): `verified` must be true exactly when `method` is `perceptual_hash` or `orb_ransac`. An answer that fails validation is treated as "could not check".
+
+Each call runs under `limits.verifyTimeoutMs` (12 s: two downloads plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
+
+### Confirmed match
+
+A copy is confirmed if and only if the matcher says `verified: true`, which it does only when either:
+- **near duplicate:** pHash distance ≤ 10 **and** dHash distance ≤ 10 (out of 64), method `perceptual_hash`; or
+- **keypoint match:** ORB keypoints, a RANSAC homography that passes the matcher's geometry checks (≥ 25 inliers, inlier ratio ≥ 0.4, inliers spread over ≥ 5% of both images, sane scale and shear), and the photometric check (aligned pixels agree in ≥ 55% of at least 6 textured cells), method `orb_ransac`.
+
+The thresholds live in `matcher/src/config.ts` (`matcher/v1`). For a text input, the only confirming method is `text_exact`: the viral text appears verbatim in the candidate. `selectEarliestVerified` accepts only these three methods, whatever the `verified` flag says, and the schema rejects a copy that claims `verified` with any other method. No model output can confirm a copy.
 
 ## The receipt
 
@@ -127,7 +142,13 @@ The schema lives in `src/schema.ts` (`Receipt`, version `headwater.receipt.v1`).
 
 **Local work** (hashing an upload, reading pasted text) gets a `subnet: "local"`, `mode: "local"` call record. Its row still links a raw document, which holds the hash, never the image.
 
-**`copies[]`** holds every earlier candidate that was compared, with its match evidence, ordered by time. **`headwater`** is the earliest copy with `match.verified === true`. Ties are broken by platform (X, Reddit, web), then by URL.
+**`copies[]`** holds every earlier candidate handed to the matcher, ordered by time: compared ones (confirmed or rejected) as `result`, ones that got no verdict as `not_checked` with the reason. A post found by several calls (for example by SN22 and SN13) is one copy whose `related_call_ids` list the other calls.
+
+**`headwater`** is the earliest confirmed copy (see "Confirmed match"). Ties are broken by platform (X, Reddit, web), then by URL. When there is none:
+- `none_found`, "No earlier copy found in the searched window (start to end)", **only** when every window had at least one source answer and every comparable candidate got a verdict. Platforms missing from some windows are named ("Reddit was not searched in the 365-day window.").
+- otherwise `not_checked`, with exactly what was missing, e.g. "6 earlier candidates were not compared: image matcher unavailable", "6 earlier candidates were not compared: verify deadline reached after 0 of 6", "The 365-day window failed on every source", "The trace was cancelled before it finished".
+
+When a headwater is named but earlier candidates could not be compared, or a window failed, a note says an earlier copy may exist.
 
 **`drift.quotes[]`** keeps every quote the model gave, each with a `verified` flag from the local check in `src/quoteCheck.ts`:
 - normalization: NFC, curly quotes made straight, whitespace collapsed; nothing fuzzier
@@ -136,27 +157,36 @@ The schema lives in `src/schema.ts` (`Receipt`, version `headwater.receipt.v1`).
 The UI must show only verified quotes. If none verify, the drift label is withheld.
 
 **`searched`** lists:
-- every source with its call and failure counts, and the reason a source failed
+- every source with its counts of calls sent, failed and `not_sent` (planned but never sent: deadline, cancel or budget), and the reason a source failed
 - the date windows
 - the queries
-- the candidate counts
+- the candidate counts: found, earlier than the viral post, comparable, compared, not compared, verified
 - the platforms not covered: Facebook, Instagram, TikTok and Telegram
 
-**`calls[]`** holds a `CallRecord` per call: endpoint, redacted request, HTTP status, outcome, attempts, timing, cost, mode, raw link. Cost comes from `X-Desearch-Cost-Usd` when Desearch sends it. Otherwise it is an estimate from list prices, labelled `estimate_from_list_price`: Data Universe records × $0.15/1K, and Chutes token usage × model price.
+**`calls[]`** holds a `CallRecord` per request actually sent: endpoint, redacted request, HTTP status, outcome, attempts, timing, cost, mode, raw link. A call that would have started after its deadline is not sent and has no record; its row is `not_checked` instead. A call cut mid-flight by a step deadline says "stopped after N ms: the trace step deadline (45000 ms) passed", not that the server was slow.
+
+**Cost and mode never mix fixture data with spend:**
+- `cost.reported_usd`: live calls, from `X-Desearch-Cost-Usd` (or a body `cost_usd`).
+- `cost.estimated_usd`: live calls, list-price estimates (`estimate_from_list_price`): Data Universe records × $0.15/1K (per returned record; Gate 0 budgets per `limit`, the worst case), Chutes token usage × model price.
+- `cost.fixture_usd`: the same arithmetic on replayed fixtures (`cost_source: "fixture"`). Never spend.
+- `mode` comes from the subnet calls made: `live`, `fixture`, `mixed`, or `local` when no subnet call was made. Never `live` by default.
+- `fixture: true` and `fixture_kinds` (`hand_written`, `recorded`) tell the UI to badge a receipt that contains replayed data; each call carries `fixture_kind`.
 
 **`timings`** has per-step durations for p50/p95 measurement.
 
 ## Pipeline
 
 ```
-Ingest ─► Describe (Chutes) ─► Trace: Desearch X ×(2 queries × 5 windows) ∥ Desearch web ×2
-                                       ∥ Data Universe X and Reddit × 5 windows
-                               ∥ Amplifiers: window 1d + one search up to 3 days after the post
+Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×2, web ×2, X 7d…365d ×2 each
+                                       ∥ Data Universe pool (10 at once): X and Reddit × 5 windows
+                               ∥ Amplifiers: one Desearch X search over [post, post + 3 days]
                                              → Desearch user posts for the top 3 accounts
-                             ─► Verify (injected verifyMatch, earliest first, max 30)
+                             ─► Verify (matcher, earliest first, max 30, 4 at once, 12 s each)
                              ─► Drift (Chutes, quotes checked locally) ∥ Text check (It's AI, if on)
                              ─► Compose + schema validation
 ```
+
+**Code layout.** `src/trace.ts` is the orchestrator. Each step lives in `src/steps/`: `ingest`, `describe`, `search` (task building, per-subnet pools, window stats, candidate merge), `amplifiers`, `verify`, `drift`, `textCheck` and `compose` (headwater, cost, receipt). `run.ts` holds the per-receipt state they share (events, call log, notes, budget, step deadlines); `types.ts` holds the public option types.
 
 **Windows.** They step backward from the viral post's time: 1, 7, 30, 180 and 365 days. They do not overlap, and both ends are inclusive to the second.
 
@@ -173,7 +203,23 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch X ×(2 queries × 5 windo
 | Chutes | 2 |
 | It's AI | 2 |
 
-**Timeouts.** Each call has a timeout: Desearch 20 s, Data Universe 40 s, Chutes and It's AI 30 s. Each step also has a deadline (`DEFAULT_STEP_TIMEOUTS_MS`) that aborts any call still running.
+**Amplifiers.** Only accounts posting matching text from the viral post's time through three days after it (or until now, if sooner) count; anyone earlier is a candidate for the origin, not an amplifier. The search adds `is_image` when there is an image, but the accounts' images are **not** compared: the row carries `images_verified: false` and its `window`, and the UI must label it "accounts posting matching text (images not verified)". A post under an hour old, or one whose time is unknown (an upload with no `posted_at`), gives `not_applicable`. Amplifiers do not wait for any trace window.
+
+**Timeouts.** Each call has a timeout: Desearch 20 s, Data Universe 40 s, Chutes and It's AI 30 s, each verify 12 s. Each step also has a deadline (`DEFAULT_STEP_TIMEOUTS_MS`) that aborts any call still running; calls not yet started at the deadline are never sent.
+
+### Timing budget against the 45 s p95 target
+
+None of these numbers is measured yet; they are the documented or expected latencies until the first live receipts fill `timings.steps`.
+
+| Step | Work on the critical path | Expected | Deadline |
+| --- | --- | --- | --- |
+| Ingest | Desearch `/twitter/urls` (DU URL mode only if Desearch fails, about 30 s) | about 2 s | 25 s |
+| Describe | one Chutes vision call | 3 to 10 s | 35 s |
+| Trace ∥ Amplifiers | DU: 10 calls at once, miners are scored near 30 s. Desearch: 12 calls, 4 at a time, about 2 s each (about 6 s). Amplifiers: 1 search + 3 samples, about 6 s, in parallel | about 30 s (DU) | 45 s / 30 s |
+| Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (two downloads + ORB) | 8 to 20 s | 40 s, 12 s each |
+| Drift ∥ Text check | one Chutes text call | about 3 s | 30 s / 35 s |
+
+Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over the 45 s p95 target**, and Data Universe's ~30 s design latency is most of it. Desearch alone would finish the trace in about 6 s. Options, to be chosen on measured numbers, not assumed: start verifying Desearch candidates while DU is still running; lower DU's per-call timeout (about 25 s) and accept fewer DU answers; or drop DU's oldest window. Worst case with every deadline hit is the sum of the deadlines (about 3.5 minutes), which only happens when subnets hang; the receipt then says which rows were cut.
 
 **Retries:**
 - A 429 is retried with backoff: `Retry-After`, then `rate_limit.retry_after_seconds`, then 500 ms × 2ⁿ capped at 8 s. At most 3 retries.
@@ -191,7 +237,7 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch X ×(2 queries × 5 windo
 
 | `type` | Payload |
 | --- | --- |
-| `receipt_started` | `receipt_id`, `input` |
+| `receipt_started` | `receipt_id`, `input`. Always the first event |
 | `row_started` | `row`, `label` |
 | `row_result` | `row`, `state`, `reason`, `call_ids`, `data` (the finished row object when there is one) |
 | `call_recorded` | `call` (a `CallRecord`) |
@@ -200,7 +246,7 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch X ×(2 queries × 5 windo
 
 **Row ids** are stable within a run:
 - `viral_post`, `describe`, `headwater`, `drift`, `text_check`, `amplifiers`
-- `trace.desearch_x.<window>.<query>`, `trace.du_x.<window>`, `trace.du_reddit.<window>`, `trace.desearch_web.<n>`
+- `trace.desearch_x.<window>.<query>`, `trace.du_x.<window>`, `trace.du_reddit.<window>`, `trace.desearch_web.<n>`. A planned call that was never sent still gets its row, `not_checked` with an empty `call_ids` and the reason
 - `copy.<copy_id>`
 
 ## Raw responses
@@ -213,10 +259,9 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch X ×(2 queries × 5 windo
 - A blob store for Vercel implements the same `put` and `get`.
 
 **Redaction** (`src/redact.ts`, tested in `test/adapter.test.ts`):
-- Secret headers become `[REDACTED]`: Authorization, API-key headers, cookies, Bittensor signatures.
-- URL query parameters named `key`, `api_key`, `token` and similar become `[REDACTED]`.
-- Body fields with those exact names become `[REDACTED]` in requests and responses. The match is exact on purpose, so `keywords` survives.
-- Inline base64 images are replaced by their byte count and SHA-256.
-- Finally, the configured key is scrubbed from the serialized document wherever it appears.
+- Requests (built by us): credential headers (Authorization, API-key headers, cookies, Bittensor signatures), credential query parameters (`key`, `api_key`, `token` and similar) and body fields with those exact names become `[REDACTED]`. The match is exact on purpose, so `keywords` survives. Inline base64 images become their byte count and SHA-256.
+- Responses are kept **as received**, except that our API key is removed wherever it appears, in its literal, URL-encoded (either case), form-encoded, base64 and base64url forms, in values and object keys. A response field merely named `token` is kept. `set-cookie` is redacted.
+- Every change is listed in the raw document's `redactions: [{path, reason}]` (e.g. `{path: "response.body.detail", reason: "contained the API key"}`), so the viewer can mark it.
+- Error text (call records, thrown `AdapterCallError` messages, SSE events) is built from the scrubbed response, and scrubbed before it is truncated, so a key cannot leak through an error or as a prefix cut at 300 characters.
 
-**Image downloads.** `httpFetchImage` refuses non-HTTP URLs, literal private or loopback hosts, and redirects. It does not resolve DNS, so a public deployment still needs an egress rule against private ranges.
+**Image downloads.** `httpFetchImage` refuses non-HTTP URLs and redirects; strips trailing dots (`localhost.`); refuses `localhost`, `*.local`, `*.internal`, and any literal or DNS-resolved address that is private, loopback, link-local, CGNAT (100.64/10), 0/8, multicast or reserved (IPv6 only in global unicast, so mapped and NAT64 forms are refused); and reads the body in chunks, stopping at 8 MB even without a `content-length`. The fetch resolves the name again, so DNS rebinding between the check and the request is not fully stopped; a public deployment still wants an egress rule.

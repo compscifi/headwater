@@ -25,6 +25,16 @@ export function spreadWindowFor(reference: Date, now: Date): SpreadWindow | null
   return { start: iso(reference.getTime()), end: iso(endMs) };
 }
 
+export interface AmplifierPlan {
+  query: string | null;
+  hasImage: boolean;
+  /** False when the viral post's time is unknown (an upload or text with no posted_at): there is no "after" to search. */
+  postedAtKnown: boolean;
+  spreadWindow: SpreadWindow | null;
+  viralAuthor: string | null;
+  viralKeys: ReadonlySet<string>;
+}
+
 export interface AmplifierOutcome {
   state: RowState;
   reason: string | null;
@@ -43,7 +53,7 @@ export interface AmplifierOutcome {
  */
 export async function runAmplifiers(
   run: TraceRun,
-  a: { query: string | null; hasImage: boolean; spreadWindow: SpreadWindow | null; viralAuthor: string | null; viralKeys: ReadonlySet<string> },
+  a: AmplifierPlan,
 ): Promise<AmplifierOutcome> {
   run.rowStarted("amplifiers", "Who is spreading it");
   return run.runStep("amplifiers", (signal) => sampleSpread(run, a, signal));
@@ -51,15 +61,18 @@ export async function runAmplifiers(
 
 async function sampleSpread(
   run: TraceRun,
-  a: { query: string | null; hasImage: boolean; spreadWindow: SpreadWindow | null; viralAuthor: string | null; viralKeys: ReadonlySet<string> },
+  a: AmplifierPlan,
   signal: AbortSignal,
 ): Promise<AmplifierOutcome> {
   const { desearch } = run.adapters;
   const empty = { call_id: null, raw_response_url: null, related_call_ids: [], accounts: [], spreadCount: null };
+  if (!a.query) return { ...empty, state: "not_checked", reason: "Nothing could be searched: there were no queries" };
+  if (!a.postedAtKnown) {
+    return { ...empty, state: "not_applicable", reason: "The post's time is not known, so there is no window after it to measure spread in" };
+  }
   if (!a.spreadWindow) {
     return { ...empty, state: "not_applicable", reason: "The viral post is less than an hour old, so there is no spread to measure yet" };
   }
-  if (!a.query) return { ...empty, state: "not_checked", reason: "Nothing could be searched: there were no queries" };
   if (!desearch) {
     return { ...empty, state: "not_checked", reason: "Desearch (SN22) is not configured, and it is the only source searched for spread" };
   }
