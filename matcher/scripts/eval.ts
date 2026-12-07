@@ -55,6 +55,14 @@ function printMargins(results: PairResult[]): void {
     console.log(`  min inlier spread over keypoint-decided positives: ${Math.min(...orbPos.map((r) => Math.min(r.details.keypoints.spreadViral, r.details.keypoints.spreadCandidate))).toFixed(3)}`);
     console.log(`  min photometric agreement over keypoint-decided positives: ${Math.min(...orbPos.map(weakerAgreement)).toFixed(3)}   min cells compared: ${Math.min(...orbPos.map((r) => Math.min(r.details.keypoints.photometric.cellsCompared, r.details.keypoints_reverse.photometric.cellsCompared)))}`);
   }
+  const photoSpread = (r: PairResult) => {
+    const f = r.details.keypoints;
+    const b = r.details.keypoints_reverse;
+    return Math.max(f.photoSpreadViral, f.photoSpreadCandidate, b.photoSpreadViral, b.photoSpreadCandidate);
+  };
+  if (orbPos.length) console.log(`  min photo-region spread over keypoint-decided positives: ${Math.min(...orbPos.map(photoSpread)).toFixed(3)}`);
+  const negSpread = neg.filter((r) => r.details.reason.includes("matched region spans"));
+  if (negSpread.length) console.log(`  max photo-region spread over negatives stopped only by it: ${Math.max(...negSpread.map(photoSpread)).toFixed(3)} (${negSpread.length} pairs)`);
   const negAligned = neg.filter((r) => r.details.keypoints.photometric.cellsCompared > 0 && r.details.keypoints_reverse.photometric.cellsCompared > 0);
   if (negAligned.length) {
     console.log(`  max photometric agreement over negatives: ${Math.max(...negAligned.map(weakerAgreement)).toFixed(3)}`);
