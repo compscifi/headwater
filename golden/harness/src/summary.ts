@@ -63,8 +63,13 @@ export interface ConfusionGroup {
   recall: Proportion;
   /** TN / (TN + FP + inconclusive + errors). */
   negative_pass_rate: Proportion;
-  /** TP / (TP + false_match): of the verified headwaters, how many were right. */
-  precision: Proportion;
+  /** Hits whose URL no person has put in `confirmed_older_copies` or `rejected_copies`. */
+  unreviewed_hits: number;
+  /**
+   * TP / (TP + false_match): of the verified headwaters, how many were right. Null while any hit is unreviewed,
+   * because an unreviewed hit has not been checked by a person and would count as right by default.
+   */
+  precision: Proportion | null;
 }
 
 export interface SplitConfusion {
@@ -80,7 +85,16 @@ export interface Failure {
   split: Split;
   category: Category;
   kind: FailureKind;
+  /** The raw outcome (miss, fail, error, ...). A rehearsal lists these instead of FN/FP labels. */
+  outcome: string;
   reason: string;
+}
+
+export interface UnreviewedHit {
+  id: string;
+  split: Split;
+  url: string | null;
+  posted_at: string | null;
 }
 
 /** Computed only for a live run. A rehearsal computes no rate of any kind. */
@@ -88,7 +102,16 @@ export interface Rates {
   positives: Rate & { misses: number; errors: number };
   by_category: Partial<Record<Category, Rate>>;
   by_kind: Partial<Record<ScoringKind, Rate>>;
-  negatives: { scored: number; passes: number; fails: number; inconclusive: number; errors: number; pass_rate: number | null };
+  negatives: {
+    scored: number;
+    passes: number;
+    fails: number;
+    inconclusive: number;
+    errors: number;
+    pass_rate: number | null;
+    ci_low: number | null;
+    ci_high: number | null;
+  };
 }
 
 export interface RunSummary {
@@ -104,6 +127,8 @@ export interface RunSummary {
   confusion: Partial<Record<Split, SplitConfusion>> | null;
   /** Every FN, FP, false_match, inconclusive and negative error, by case id with its reason. */
   failures: Failure[];
+  /** Hits no person has reviewed yet. Precision is withheld while this is non-empty. */
+  unreviewed_hits: UnreviewedHit[];
   review: { id: string; split: Split; url: string | null; posted_at: string | null; reason: string }[];
   recorded: string[];
   not_covered: { checked: number; named: number; missing: string[] };
@@ -193,6 +218,7 @@ function confusionGroup(rs: CaseResult[]): ConfusionGroup {
   const fp = count(negatives, "fail");
   const inconclusive = count(negatives, "inconclusive");
   const negativeErrors = count(negatives, "error");
+  const unreviewed = positives.filter((r) => outcomeOf(r) === "hit" && r.score?.reviewed !== true).length;
   return {
     tp,
     fn,
@@ -204,7 +230,8 @@ function confusionGroup(rs: CaseResult[]): ConfusionGroup {
     pending_review: count(rs, "review"),
     recall: wilson(tp, tp + fn + falseMatch),
     negative_pass_rate: wilson(tn, tn + fp + inconclusive + negativeErrors),
-    precision: wilson(tp, tp + falseMatch),
+    unreviewed_hits: unreviewed,
+    precision: unreviewed > 0 ? null : wilson(tp, tp + falseMatch),
   };
 }
 
@@ -231,7 +258,7 @@ function failuresOf(results: CaseResult[]): Failure[] {
   for (const r of results) {
     const o = outcomeOf(r);
     const reason = (r.error ?? r.score?.reason ?? "").replace(/\s+/g, " ");
-    const row = (kind: FailureKind): void => void out.push({ id: r.id, split: r.split, category: r.category, kind, reason });
+    const row = (kind: FailureKind): void => void out.push({ id: r.id, split: r.split, category: r.category, kind, outcome: o, reason });
     if (inHitRate(r)) {
       if (o === "miss" || o === "error") row("FN");
       else if (o === "false_match") row("false_match");
@@ -242,6 +269,12 @@ function failuresOf(results: CaseResult[]): Failure[] {
     }
   }
   return out;
+}
+
+function unreviewedHits(results: CaseResult[]): UnreviewedHit[] {
+  return results
+    .filter((r) => inHitRate(r) && outcomeOf(r) === "hit" && r.score?.reviewed !== true)
+    .map((r) => ({ id: r.id, split: r.split, url: r.score?.found?.url ?? null, posted_at: r.score?.found?.posted_at ?? null }));
 }
 
 function liveRates(results: CaseResult[]): Rates {
@@ -258,6 +291,8 @@ function liveRates(results: CaseResult[]): Rates {
       inconclusive: count(negScored, "inconclusive"),
       errors: count(negScored, "error"),
       pass_rate: rateOf(count(negScored, "pass"), negScored.length),
+      ci_low: wilson(count(negScored, "pass"), negScored.length).ci_low,
+      ci_high: wilson(count(negScored, "pass"), negScored.length).ci_high,
     },
   };
 }
@@ -286,6 +321,7 @@ export function summarize(results: CaseResult[]): RunSummary {
     rates: live ? liveRates(results) : null,
     confusion: live ? confusionBySplit(results) : null,
     failures: failuresOf(results),
+    unreviewed_hits: unreviewedHits(results),
     review: results
       .filter((r) => outcomeOf(r) === "review")
       .map((r) => ({
@@ -318,32 +354,18 @@ const secs = (ms: number | null | undefined): string => fmt(ms == null ? null : 
 
 const rateLine = (r: Rate): string => formatProportion({ k: r.hits, n: r.scored, rate: r.hit_rate, ci_low: r.ci_low, ci_high: r.ci_high });
 
-function rateLines(rates: Rates | null): string[] {
-  if (!rates) {
-    return [
-      "- Hit rate: not computed (rehearsal).",
-      "- Honest-negative pass rate: not computed (rehearsal).",
-    ];
-  }
-  const { positives, by_category, by_kind, negatives } = rates;
-  return [
-    `- Trace hit rate: ${rateLine(positives)}; errors count as misses (${positives.errors} errors).`,
-    ...Object.entries(by_category).map(([k, r]) => `  - ${k}: ${rateLine(r as Rate)}`),
-    `- By scoring kind: ${Object.entries(by_kind).map(([k, r]) => `${k} ${rateLine(r as Rate)}`).join(", ") || "–"}.`,
-    `- Honest negatives: ${negatives.passes}/${negatives.scored} said "no earlier copy found" (${negatives.inconclusive} not fully checked, ${negatives.errors} errors).`,
-  ];
-}
-
 const groupLines = (label: string, g: ConfusionGroup): string[] => [
   `  - ${label}: TP ${g.tp}, FN ${g.fn}, false match ${g.false_match}; TN ${g.tn}, FP ${g.fp}, inconclusive ${g.inconclusive}, errors on negatives ${g.negative_errors}; ${g.pending_review} pending review.`,
-  `    - Recall: ${formatProportion(g.recall)}`,
-  `    - Precision on verified headwaters: ${formatProportion(g.precision)}`,
+  `    - Recall: ${formatProportion(g.recall)}${g.unreviewed_hits > 0 ? `; ${g.unreviewed_hits} of ${g.tp} hit${g.tp === 1 ? "" : "s"} unreviewed` : ""}`,
+  `    - Precision on verified headwaters: ${g.precision ? formatProportion(g.precision) : `not computed, ${g.unreviewed_hits} hit${g.unreviewed_hits === 1 ? "" : "s"} unreviewed`}`,
   `    - Negative pass rate: ${formatProportion(g.negative_pass_rate)}`,
 ];
 
 export interface ProtocolNote {
   /** Entries in the held-out ledger after this run's own entry (if any) was added. */
   heldout_ledger_runs: number;
+  /** "Counted run (first live held-out run)" or "Repeat #k": printed above every rate. Held-out runs only. */
+  run_label?: string;
   /** The split this run was asked to cover. */
   split: Split;
 }
@@ -360,10 +382,14 @@ function confusionLines(s: RunSummary): string[] {
   return lines;
 }
 
-function failureLines(s: RunSummary): string[] {
-  const lines = ["", "## Failures and pending reviews", ""];
-  if (s.failures.length === 0) lines.push("No FN, FP, false match, inconclusive or errored negative.");
-  for (const f of s.failures) lines.push(`- ${f.id} (${f.split}, ${f.category}): ${f.kind}. ${f.reason}`);
+function failureLines(s: RunSummary, rehearsal: boolean): string[] {
+  const lines = ["", rehearsal ? "## Pipeline-check outcomes (rehearsal, not failures)" : "## Failures and pending reviews", ""];
+  if (s.failures.length === 0) lines.push(rehearsal ? "No miss, fail, inconclusive or error outcome." : "No FN, FP, false match, inconclusive or errored negative.");
+  for (const f of s.failures) lines.push(`- ${f.id} (${f.split}, ${f.category}): ${rehearsal ? f.outcome : f.kind}. ${f.reason}`);
+  if (!rehearsal && s.unreviewed_hits.length > 0) {
+    lines.push("", `Hits no person has reviewed (precision is withheld while any remain). Put each URL in \`confirmed_older_copies\` or \`rejected_copies\`, then run \`npm run rescore\`:`);
+    for (const h of s.unreviewed_hits) lines.push(`- ${h.id} (${h.split}): ${h.url ?? "no URL"} (${h.posted_at ?? "no date"})`);
+  }
   lines.push("", s.review.length === 0 ? "No reviews pending." : "Pending review, in no rate until a human moves the URL to `confirmed_older_copies` or `rejected_copies`:");
   for (const r of s.review) lines.push(`- ${r.id} (${r.split}): ${r.url ?? "no URL"} (${r.posted_at ?? "no date"}). ${r.reason}`);
   return lines;
@@ -374,6 +400,7 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
   const lines = [
     `# Golden set run ${runId}${rehearsal ? " (rehearsal)" : ""}`,
     "",
+    ...(protocol?.run_label ? [`**${protocol.run_label}**`, ""] : []),
     ...(protocol ? [`Split run: **${protocol.split}**.${protocol.split === "tuning" ? " These cases may be used to tune; their rates say nothing about unseen cases." : " Held-out cases: not used during tuning. This run is in the ledger."}`, ""] : []),
     rehearsal
       ? `**Rehearsal, not a measured result.** ${s.not_live.length ? `Not live: ${s.not_live.map((r) => `${r.id} (${r.mode}${r.fixture ? ", replayed fixtures" : ""})`).join(", ")}.` : "No receipt came back."} No rate is computed from this run; the table below is a pipeline check only.`
@@ -381,15 +408,18 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
     "",
     `A hit needs a verified image match dated no earlier than the known earliest copy and no later than ${toleranceDays} days after it, and never more than halfway to the input post. Older verified copies go to review.`,
     "",
-    ...rateLines(s.rates),
     ...confusionLines(s),
-    ...(protocol ? [`- Held-out ledger: ${protocol.heldout_ledger_runs} held-out run${protocol.heldout_ledger_runs === 1 ? "" : "s"} recorded (including this one, if it was one). Entries are never deleted.`] : []),
+    ...(protocol ? [`- Held-out ledger: ${protocol.heldout_ledger_runs} held-out run${protocol.heldout_ledger_runs === 1 ? "" : "s"} recorded. The harness never deletes an entry; the ledger file is tracked in git.`] : []),
     `- Review (left out of every rate until a human checks): ${s.review.map((r) => r.id).join(", ") || "none"}.`,
     `- Recorded, not scored: ${s.recorded.join(", ") || "none"}.`,
     `- Copies: ${s.copies.compared} compared (${s.copies.verified} verified), ${s.copies.not_compared} not compared and left unscored.`,
     `- Uncovered origin platform named in "not covered": ${s.not_covered.named} of ${s.not_covered.checked} cases${s.not_covered.missing.length ? ` (missing: ${s.not_covered.missing.join(", ")})` : ""}.`,
-    `- Latency, harness wall clock, p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s. Receipt total p95: ${secs(s.receipt_total_ms.p95)} s.`,
-    `- Step p95: ${Object.entries(s.step_p95_ms).map(([k, v]) => `${k} ${secs(v)} s`).join(", ") || "–"}.`,
+    ...(rehearsal
+      ? ["- Latency: not measured (rehearsal).", "- Step p95: not measured (rehearsal)."]
+      : [
+          `- Latency, harness wall clock, p50 / p95 / max: ${secs(s.latency_ms.p50)} s / ${secs(s.latency_ms.p95)} s / ${secs(s.latency_ms.max)} s. Receipt total p95: ${secs(s.receipt_total_ms.p95)} s.`,
+          `- Step p95: ${Object.entries(s.step_p95_ms).map(([k, v]) => `${k} ${secs(v)} s`).join(", ") || "–"}.`,
+        ]),
     `- Cost reported by the subnets: $${s.cost_usd.reported_total.toFixed(4)} total, $${fmt(s.cost_usd.reported_mean_per_receipt, 4)} mean per receipt. List-price estimates, not reported: $${s.cost_usd.estimated_total.toFixed(4)}. ${s.cost_usd.unpriced_calls} live calls carried no cost.`,
     "",
     "| Case | Split | Kind | Result | Gap (days) | Earliest found | Drift (not scored) | Latency (s) | Reported cost (USD) | Note |",
@@ -398,9 +428,9 @@ export function toMarkdown(runId: string, toleranceDays: number, results: CaseRe
   for (const r of results) {
     const note = (r.error ?? r.score?.reason ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").slice(0, 120);
     lines.push(
-      `| ${r.id} | ${r.split} | ${r.kind} | ${outcomeOf(r)} | ${fmt(r.score?.gap_days)} | ${r.score?.found?.posted_at ?? "–"} | ${r.drift?.label ?? r.drift?.state ?? "–"} | ${secs(r.latency_ms)} | ${fmt(r.cost?.reported_usd, 4)} | ${note} |`,
+      `| ${r.id} | ${r.split} | ${r.kind} | ${outcomeOf(r)} | ${fmt(r.score?.gap_days)} | ${r.score?.found?.posted_at ?? "–"} | ${r.drift?.label ?? r.drift?.state ?? "–"} | ${rehearsal ? "–" : secs(r.latency_ms)} | ${rehearsal ? "–" : fmt(r.cost?.reported_usd, 4)} | ${note} |`,
     );
   }
-  lines.push(...failureLines(s), "");
+  lines.push(...failureLines(s, rehearsal), "");
   return lines.join("\n");
 }

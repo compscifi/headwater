@@ -362,6 +362,7 @@ describe("summary", () => {
       gap_from_input_days: 1,
       deadline_at: null,
       not_covered_named: null,
+      reviewed: false,
       copies: { compared: 0, not_compared: 0, verified: 0 },
     },
     latency_ms: 1000,
@@ -403,7 +404,7 @@ describe("summary", () => {
     negative.score = negative.score && { ...negative.score, outcome: "pass" };
     const results = [scored("a", "hit", live), scored("b", "miss", fixture), negative];
     const md = toMarkdown("run1", 7, results, summarize(results));
-    expect(md).toMatch(/Hit rate: not computed \(rehearsal\)/);
+    expect(md).toMatch(/TP \/ FN \/ FP: not computed \(rehearsal\)/);
     expect(md).not.toContain("%");
     expect(md).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
     expect(md).toMatch(/\| a \| tuning \| exact \| hit \|/);
@@ -411,7 +412,7 @@ describe("summary", () => {
 
   it("prints the hit rate for a live run", () => {
     const results = [scored("a", "hit", live), scored("b", "miss", live)];
-    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Trace hit rate: 1\/2 = 50\.0% \(95% CI 9\.5% to 90\.5%\)/);
+    expect(toMarkdown("run1", 7, results, summarize(results))).toMatch(/Recall: 1\/2 = 50\.0% \(95% CI 9\.5% to 90\.5%\); 1 of 1 hit unreviewed/);
   });
 
   it("never counts a local-mode receipt (no subnet call) toward a headline rate", async () => {
