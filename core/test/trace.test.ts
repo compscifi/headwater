@@ -6,8 +6,9 @@ import { ItsAiAdapter } from "../src/adapters/itsAi.ts";
 import type { TraceEvent } from "../src/events.ts";
 import { MemoryRawStore } from "../src/rawStore.ts";
 import { Copy, NOT_COVERED, Receipt } from "../src/schema.ts";
-import { createAdapters, fixtureVerifyMatch } from "../src/setup.ts";
-import { traceReceipt, type TraceAdapters, type TraceInput } from "../src/trace.ts";
+import { AdapterCallError, type CallContext } from "../src/adapter.ts";
+import { createAdapters, fixtureVerifyMatch, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
+import { traceReceipt, type TraceAdapters, type TraceInput, type TraceOptions, type VerifyMatch } from "../src/trace.ts";
 import { FIXED_NOW } from "./helpers.ts";
 
 const VIRAL_URL = "https://x.com/example_viral/status/1991000000000000001";
@@ -22,7 +23,7 @@ function scenarioAdapters(s: { desearch?: string; du?: string; chutes?: string; 
   };
 }
 
-async function run(input: TraceInput, adapters: TraceAdapters, matcherScenario = "recycled-photo") {
+async function run(input: TraceInput, adapters: TraceAdapters, matcherScenario = "recycled-photo", extra: Partial<TraceOptions> = {}) {
   const events: TraceEvent[] = [];
   const rawStore = new MemoryRawStore();
   const receipt = await traceReceipt(input, {
@@ -32,6 +33,7 @@ async function run(input: TraceInput, adapters: TraceAdapters, matcherScenario =
     onEvent: (e) => events.push(e),
     now: () => FIXED_NOW,
     receiptId: "rcpt_fixture",
+    ...extra,
   });
   return { receipt, events, rawStore };
 }
@@ -275,5 +277,153 @@ describe("fixture data never reads as live", () => {
     expect(receipt.calls.every((c) => c.mode === "local")).toBe(true);
     expect(receipt.mode).toBe("local");
     expect(receipt.fixture).toBe(false);
+  });
+});
+
+describe("the honest negative only when everything was searched and compared", () => {
+  const FRESH = { desearch: "fresh-photo", du: "fresh-photo", chutes: "fresh-photo" };
+  const freshUpload: TraceInput = {
+    kind: "image_upload",
+    bytes: new TextEncoder().encode("pretend jpeg bytes for a photo we took ourselves"),
+    mime: "image/jpeg",
+    caption: "Morning fog over the reservoir trail, taken on my walk today",
+  };
+
+  it("no matcher connected: candidates are kept as not compared, and no 'nothing found' is claimed", async () => {
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}), "recycled-photo", {
+      verifyMatch: unavailableVerifyMatch,
+    });
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.headwater.reason).toBe("6 earlier candidates were not compared: image matcher unavailable");
+    expect(receipt.copies).toHaveLength(6);
+    for (const c of receipt.copies) {
+      expect(c.state).toBe("not_checked");
+      expect(c.match).toMatchObject({ method: "not_compared", verified: false });
+      expect(c.reason).toBe("Not compared: image matcher not connected");
+    }
+    expect(receipt.searched.candidates).toMatchObject({ comparable: 6, compared: 0, not_compared: 6, verified: 0 });
+    expect(receipt.drift.state).toBe("not_applicable");
+  });
+
+  it("verify deadline reached before any comparison finished", async () => {
+    const hangs: VerifyMatch = (_v, _c, signal) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}), "recycled-photo", {
+      verifyMatch: hangs,
+      stepTimeoutsMs: { verify: 30 },
+    });
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.headwater.reason).toBe("6 earlier candidates were not compared: verify deadline reached after 0 of 6");
+    expect(receipt.copies.every((c) => c.state === "not_checked" && c.reason === "Not compared: the verify step deadline (30 ms) passed")).toBe(true);
+  });
+
+  it("a candidate that hangs past the per-candidate limit is not compared, not rejected", async () => {
+    const hangs: VerifyMatch = (_v, _c, signal) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}), "recycled-photo", {
+      verifyMatch: hangs,
+      limits: { verifyTimeoutMs: 20 },
+    });
+    expect(receipt.headwater.reason).toBe("6 earlier candidates were not compared: 6 hit the 0.02 s per-candidate limit");
+  });
+
+  it("the oldest window failed on every source", async () => {
+    const oldestStart = "2025-12-06T12:00:00Z";
+    const fail = (subnet: "desearch" | "data_universe") =>
+      new AdapterCallError("http", subnet, "HTTP 503: unavailable", null);
+    class FlakyDesearch extends DesearchAdapter {
+      override searchX(ctx: CallContext, p: Parameters<DesearchAdapter["searchX"]>[1]) {
+        return p.start_date === oldestStart ? Promise.reject(fail("desearch")) : super.searchX(ctx, p);
+      }
+    }
+    class FlakyDu extends DataUniverseAdapter {
+      override onDemand(ctx: CallContext, p: Parameters<DataUniverseAdapter["onDemand"]>[1]) {
+        return p.start_date === oldestStart ? Promise.reject(fail("data_universe")) : super.onDemand(ctx, p);
+      }
+    }
+    const adapters: TraceAdapters = {
+      ...scenarioAdapters(FRESH),
+      desearch: new FlakyDesearch({ mode: "fixture", scenario: "fresh-photo" }),
+      dataUniverse: new FlakyDu({ mode: "fixture", scenario: "fresh-photo" }),
+    };
+    const { receipt } = await run(freshUpload, adapters, "fresh-photo");
+    expect(receipt.searched.windows.at(-1)?.start).toBe(oldestStart);
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.headwater.reason).toBe("The 365-day window failed on every source");
+    expect(receipt.amplifiers.mention_curve[0]).toMatchObject({ start: oldestStart, x: null, reddit: null });
+  });
+
+  it("an unreadable candidate image is not compared, and a later confirmed copy is named with a caveat", async () => {
+    const replay = fixtureVerifyMatch("recycled-photo");
+    const verifyMatch: VerifyMatch = async (viral, candidate, signal) => {
+      if (candidate.url === "https://pbs.twimg.com/media/FIXTURE-artist-original.jpg") {
+        throw Object.assign(new Error("HTTP 404 for https://pbs.twimg.com/media/FIXTURE-artist-original.jpg"), { name: "ImageInputError" });
+      }
+      return replay(viral, candidate, signal);
+    };
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}), "recycled-photo", { verifyMatch });
+    const artist = receipt.copies.find((c) => c.author === "example_artist");
+    expect(artist).toMatchObject({ state: "not_checked", match: { method: "not_compared", verified: false } });
+    expect(artist?.reason).toMatch(/^Not compared: the image could not be loaded \(HTTP 404/);
+    expect(receipt.headwater.state).toBe("result");
+    expect(receipt.headwater.author).not.toBe("example_artist");
+    expect(receipt.notes).toContain(
+      "This is the earliest confirmed copy found, but 1 earlier candidate could not be compared, so an earlier copy may exist.",
+    );
+  });
+
+  it("evidence that claims verified without a confirming method is not accepted", async () => {
+    const verifyMatch: VerifyMatch = async () => ({
+      method: "none",
+      phash_distance: 40,
+      dhash_distance: 40,
+      inliers: 3,
+      inlier_ratio: 0.1,
+      verified: true,
+      reason: "inconsistent",
+    });
+    const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({}), "recycled-photo", { verifyMatch });
+    expect(receipt.headwater.state).toBe("not_checked");
+    expect(receipt.copies.every((c) => c.match.method === "not_compared")).toBe(true);
+    expect(receipt.headwater.reason).toBe("6 earlier candidates were not compared: 6 matcher errors");
+  });
+
+  it("names a platform that was never searched in an otherwise honest negative", async () => {
+    const { receipt } = await run(freshUpload, { ...scenarioAdapters(FRESH), dataUniverse: null }, "fresh-photo");
+    expect(receipt.headwater.state).toBe("none_found");
+    expect(receipt.headwater.reason).toBe("No earlier copy found in the searched window (2025-12-06 to 2026-12-06). Reddit was not searched.");
+  });
+});
+
+describe("matcher package contract", () => {
+  // Copied from matcher/src/verify.ts and image.ts on origin/lead/matcher, so a signature change breaks typecheck here.
+  interface PackageMatchEvidence {
+    method: string;
+    phash_distance: number;
+    dhash_distance: number;
+    inliers: number;
+    inlier_ratio: number;
+    verified: boolean;
+    reason: string;
+  }
+  type PackageImageInput = Buffer | Uint8Array | string | URL;
+  type PackageVerifyMatch = (
+    viral: PackageImageInput,
+    candidate: PackageImageInput,
+    opts?: { maxBytes?: number; timeoutMs?: number; allowPrivateHosts?: boolean },
+  ) => Promise<PackageMatchEvidence>;
+
+  it("wraps the package's verifyMatch: bytes when we have them, otherwise the URL", async () => {
+    const seen: unknown[][] = [];
+    const verifyMatch: PackageVerifyMatch = async (viral, candidate, opts) => {
+      seen.push([viral, candidate, opts]);
+      return { method: "perceptual_hash", phash_distance: 2, dhash_distance: 3, inliers: 300, inlier_ratio: 0.95, verified: true, reason: "near duplicate" };
+    };
+    const pkg = { verifyMatch } satisfies MatcherModule;
+    const wrapped = matcherVerifyMatch(pkg, { timeoutMs: 8000 });
+    const bytes = new Uint8Array([1, 2, 3]);
+    const answer = await wrapped({ bytes, url: "https://example.org/viral.jpg" }, { url: "https://example.org/c.jpg" }, new AbortController().signal);
+    expect(answer.verified).toBe(true);
+    expect(seen).toEqual([[bytes, "https://example.org/c.jpg", { timeoutMs: 8000 }]]);
   });
 });

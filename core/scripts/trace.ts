@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { FsRawStore } from "../src/rawStore.ts";
-import { createAdapters, fixtureVerifyMatch, httpFetchImage, unavailableVerifyMatch } from "../src/setup.ts";
+import { createAdapters, fixtureVerifyMatch, httpFetchImage, matcherVerifyMatch, unavailableVerifyMatch, type MatcherModule } from "../src/setup.ts";
 import { traceReceipt, type TraceInput, type VerifyMatch } from "../src/trace.ts";
 
 const MIME: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" };
@@ -56,11 +56,12 @@ async function parseInput(value: string): Promise<TraceInput> {
 
 async function loadMatcher(): Promise<VerifyMatch> {
   if (values.matcher) {
-    const mod = (await import(path.resolve(values.matcher))) as { verifyMatch?: VerifyMatch };
-    return mod.verifyMatch ?? fail(`${values.matcher} does not export verifyMatch`);
+    const mod = (await import(path.resolve(values.matcher))) as Partial<MatcherModule>;
+    if (typeof mod.verifyMatch !== "function") fail(`${values.matcher} does not export verifyMatch`);
+    return matcherVerifyMatch(mod as MatcherModule);
   }
   if (mode === "fixture") return fixtureVerifyMatch(values.scenario);
-  process.stderr.write("trace: no --matcher given; image matches cannot be verified, so no headwater will be named\n");
+  process.stderr.write("trace: no --matcher given; no candidate can be compared, so no headwater will be named\n");
   return unavailableVerifyMatch;
 }
 

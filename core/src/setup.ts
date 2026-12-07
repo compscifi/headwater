@@ -7,8 +7,8 @@ import { DataUniverseAdapter } from "./adapters/dataUniverse.ts";
 import { DesearchAdapter } from "./adapters/desearch.ts";
 import { ItsAiAdapter } from "./adapters/itsAi.ts";
 import type { ImageRef } from "./posts.ts";
-import { MatchEvidence } from "./schema.ts";
-import type { TraceAdapters, VerifyMatch } from "./trace.ts";
+import { MatcherEvidence } from "./schema.ts";
+import type { MatcherAnswer, TraceAdapters, VerifyMatch } from "./trace.ts";
 
 export const KEY_ENV = {
   desearch: "DESEARCH_API_KEY",
@@ -58,15 +58,15 @@ export function createAdapters(setup: AdapterSetup): TraceAdapters {
   };
 }
 
-/** Used when no matcher is connected: nothing can be verified, and every copy says why. */
-export const unavailableVerifyMatch: VerifyMatch = async () => ({
-  method: "unavailable",
-  phash_distance: null,
-  inliers: null,
-  inlier_ratio: null,
-  verified: false,
-  detail: "image matcher not connected",
-});
+/** Thrown when no image matcher is connected; every candidate it touches is recorded as not compared. */
+export class MatcherUnavailableError extends Error {
+  override name = "MatcherUnavailableError";
+}
+
+/** Used when no matcher is connected: nothing can be verified, so no copy is confirmed and the headwater says why. */
+export const unavailableVerifyMatch: VerifyMatch = async () => {
+  throw new MatcherUnavailableError("image matcher not connected");
+};
 
 /**
  * Fixture-mode matcher: replays evidence from fixtures/matcher/<scenario>.json, keyed by candidate
@@ -74,14 +74,32 @@ export const unavailableVerifyMatch: VerifyMatch = async () => ({
  */
 export function fixtureVerifyMatch(scenario: string, fixtureDir = DEFAULT_FIXTURE_DIR): VerifyMatch {
   let table: Promise<Record<string, unknown>> | null = null;
-  return async (viral, candidate) => {
+  return async (_viral, candidate) => {
     table ??= readFile(path.join(fixtureDir, "matcher", `${scenario}.json`), "utf8")
       .then((text) => (JSON.parse(text) as { matches: Record<string, unknown> }).matches)
       .catch(() => ({}));
     const hit = candidate.url ? (await table)[candidate.url] : undefined;
-    if (!hit) return { ...(await unavailableVerifyMatch(viral, candidate)), detail: "no fixture evidence for this candidate" };
-    return MatchEvidence.parse(hit);
+    if (!hit) throw new MatcherUnavailableError("no fixture evidence for this candidate");
+    return MatcherEvidence.parse(hit);
   };
+}
+
+/** The part of the matcher package (`matcher/src/index.ts`) core needs, typed structurally so core does not import it. */
+export interface MatcherModule {
+  verifyMatch(viral: Uint8Array | string, candidate: Uint8Array | string, opts?: { timeoutMs?: number; maxBytes?: number }): Promise<MatcherAnswer>;
+}
+
+/**
+ * Wraps the matcher package as a VerifyMatch: bytes are passed when we have them, else the URL.
+ * The matcher throws `ImageInputError` when it cannot load an image; core records that candidate as not compared.
+ */
+export function matcherVerifyMatch(matcher: MatcherModule, opts: { timeoutMs?: number; maxBytes?: number } = {}): VerifyMatch {
+  const input = (ref: ImageRef): Uint8Array | string => {
+    const value = ref.bytes ?? ref.url;
+    if (value === undefined) throw Object.assign(new Error("no image bytes or URL"), { name: "ImageInputError" });
+    return value;
+  };
+  return async (viral, candidate) => matcher.verifyMatch(input(viral), input(candidate), opts);
 }
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;

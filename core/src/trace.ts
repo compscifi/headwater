@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { AdapterCallError, type CallContext } from "./adapter.ts";
+import { abortReasonText, AdapterCallError, type CallContext } from "./adapter.ts";
 import type { ChutesAdapter } from "./adapters/chutes.ts";
 import type { DataUniverseAdapter } from "./adapters/dataUniverse.ts";
 import type { DesearchAdapter } from "./adapters/desearch.ts";
@@ -12,6 +12,7 @@ import type { ImageRef, SocialPost, WebResult } from "./posts.ts";
 import { quoteAppearsIn } from "./quoteCheck.ts";
 import type { RawStore } from "./rawStore.ts";
 import {
+  MatcherEvidence,
   NETUID,
   NOT_COVERED,
   RECEIPT_SCHEMA_VERSION,
@@ -32,8 +33,23 @@ import {
   type ViralPost,
 } from "./schema.ts";
 
-/** Supplied by the matcher package. Must be deterministic for the same pair of images. */
-export type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal?: AbortSignal) => Promise<MatchEvidence>;
+/** The matcher's answer: structurally `MatchEvidence` from matcher/src/verify.ts. Core validates it before use. */
+export interface MatcherAnswer {
+  method: string;
+  phash_distance: number;
+  dhash_distance: number;
+  inliers: number;
+  inlier_ratio: number;
+  verified: boolean;
+  reason: string;
+}
+
+/**
+ * Compares the viral image with one candidate. Must be deterministic for the same pair of images.
+ * Throwing means "could not check" (the matcher's ImageInputError, no matcher, a crash), never "not a copy".
+ * `signal` fires at the per-candidate limit or the verify deadline; core stops waiting either way.
+ */
+export type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) => Promise<MatcherAnswer>;
 
 export type TraceInput =
   | { kind: "x_url"; url: string }
@@ -72,6 +88,8 @@ export interface TraceLimits {
   /** Most candidates handed to verifyMatch, earliest first. */
   maxVerify: number;
   verifyConcurrency: number;
+  /** Per-candidate limit on one verifyMatch call (two downloads plus ORB). */
+  verifyTimeoutMs: number;
   searchConcurrency: number;
   amplifierAccounts: number;
 }
@@ -82,6 +100,7 @@ export const DEFAULT_LIMITS: TraceLimits = {
   duLimit: 50,
   maxVerify: 30,
   verifyConcurrency: 4,
+  verifyTimeoutMs: 12_000,
   searchConcurrency: 4,
   amplifierAccounts: 3,
 };
@@ -197,6 +216,76 @@ function sourceOutcome(s: SourceStats): { state: RowState; reason: string | null
   return { state: "result", reason: null };
 }
 
+type UncheckedKind = "matcher_unavailable" | "verify_deadline" | "candidate_timeout" | "image_unreadable" | "matcher_error";
+
+/** Why a candidate got no verdict. Only the matcher returning `verified: false` means "not a copy". */
+function uncheckedFrom(err: unknown, stepSignal: AbortSignal, perCandidateMs: number): { kind: UncheckedKind; detail: string } {
+  if (stepSignal.aborted) return { kind: "verify_deadline", detail: `Not compared: ${abortReasonText(stepSignal.reason)}` };
+  const name = err instanceof Error ? err.name : "";
+  const message = err instanceof Error ? err.message : String(err);
+  if (name === "MatcherUnavailableError") return { kind: "matcher_unavailable", detail: `Not compared: ${message}` };
+  if (name === "ImageInputError") return { kind: "image_unreadable", detail: `Not compared: the image could not be loaded (${message})` };
+  if (name === "TimeoutError") {
+    return { kind: "candidate_timeout", detail: `Not compared: no answer within the ${perCandidateMs / 1000} s per-candidate limit` };
+  }
+  return { kind: "matcher_error", detail: `Not compared: the matcher failed (${message})` };
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "the 365-day window", "the 180-day and 365-day windows". */
+function windowList(ws: readonly { label: string }[]): string {
+  const names = ws.map((w) => w.label.replace(/d$/, "-day"));
+  const joined = names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `the ${joined} window${names.length === 1 ? "" : "s"}`;
+}
+
+function uncheckedSummary(
+  unchecked: readonly { kind: UncheckedKind }[],
+  compared: number,
+  selected: number,
+  overLimit: number,
+  limits: TraceLimits,
+): string {
+  const count = (kind: UncheckedKind) => unchecked.filter((u) => u.kind === kind).length;
+  const parts: string[] = [];
+  if (count("matcher_unavailable") > 0) parts.push("image matcher unavailable");
+  if (count("verify_deadline") > 0) parts.push(`verify deadline reached after ${compared} of ${selected}`);
+  const timeouts = count("candidate_timeout");
+  if (timeouts > 0) parts.push(`${timeouts} hit the ${limits.verifyTimeoutMs / 1000} s per-candidate limit`);
+  const unreadable = count("image_unreadable");
+  if (unreadable > 0) parts.push(`${plural(unreadable, "image")} could not be loaded`);
+  const errors = count("matcher_error");
+  if (errors > 0) parts.push(`${plural(errors, "matcher error")}`);
+  if (overLimit > 0) parts.push(`${overLimit} beyond the per-receipt limit of ${limits.maxVerify}`);
+  return parts.join(", ");
+}
+
+/** For an honest negative: which platforms were missing from which windows, or null when every one answered. */
+function platformGaps(
+  windows: readonly { label: string }[],
+  counts: readonly { xOk: boolean; redditOk: boolean }[],
+  xConfigured: boolean,
+  redditConfigured: boolean,
+): string | null {
+  const gaps: string[] = [];
+  for (const [platform, configured, ok] of [
+    ["X", xConfigured, (i: number) => counts[i]!.xOk],
+    ["Reddit", redditConfigured, (i: number) => counts[i]!.redditOk],
+  ] as const) {
+    const missing = windows.filter((_, i) => !ok(i));
+    if (!configured || missing.length === windows.length) gaps.push(`${platform} was not searched`);
+    else if (missing.length > 0) gaps.push(`${platform} was not searched in ${windowList(missing)}`);
+  }
+  return gaps.length > 0 ? `${gaps.join("; ")}.` : null;
+}
+
 interface IngestResult {
   viral: ViralPost;
   receiptInput: ReceiptInput;
@@ -258,7 +347,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
 
   async function runStep<T>(name: StepName, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(new Error(`${name} step deadline (${stepTimeouts[name]} ms) passed`)), stepTimeouts[name]);
+    const timer = setTimeout(() => ac.abort(new Error(`the ${name} step deadline (${stepTimeouts[name]} ms) passed`)), stepTimeouts[name]);
     const started = now();
     const s0 = performance.now();
     try {
@@ -836,40 +925,57 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
     .sort((a, b) => compareByTime(a, b));
   const comparable = earlier.filter((p) => (image ? p.media.length > 0 : p.text.trim().length > 0));
   const toCompare = comparable.slice(0, limits.maxVerify);
-  if (comparable.length > toCompare.length) {
-    note(`Only the earliest ${toCompare.length} of ${comparable.length} earlier candidates were compared (per-receipt limit).`);
-  }
 
+  type Unchecked = { kind: UncheckedKind; detail: string };
   const copies: Copy[] = [];
+  const unchecked: Unchecked[] = [];
   let compared = 0;
+  const matchNotCompared = (detail: string): MatchEvidence => ({
+    method: "not_compared",
+    phash_distance: null,
+    dhash_distance: null,
+    inliers: null,
+    inlier_ratio: null,
+    verified: false,
+    reason: detail,
+  });
   await runStep("verify", async (signal) => {
     await mapPool(toCompare, limits.verifyConcurrency, async (p) => {
-      if (signal.aborted) return;
       const copyId = `${p.platform}_${p.id}`.replace(/[^A-Za-z0-9_-]/g, "_");
-      rowStarted(`copy.${copyId}`, `Comparing ${p.url}`);
+      const media = image ? (p.media.find((m) => m.type === "photo") ?? p.media[0]!) : null;
       let match: MatchEvidence;
-      let mediaUrl: string | null = null;
-      if (image) {
-        const media = p.media.find((m) => m.type === "photo") ?? p.media[0]!;
-        mediaUrl = media.url;
+      let skip: Unchecked | null = null;
+      rowStarted(`copy.${copyId}`, `Comparing ${p.url}`);
+      if (signal.aborted) {
+        skip = { kind: "verify_deadline", detail: `Not compared: ${abortReasonText(signal.reason)}` };
+        match = matchNotCompared(skip.detail);
+      } else if (image && media) {
+        const perCandidate = AbortSignal.any([signal, AbortSignal.timeout(limits.verifyTimeoutMs)]);
         try {
-          match = await abortable(opts.verifyMatch(image, { url: media.url }, signal), signal);
+          const answer = MatcherEvidence.safeParse(await abortable(opts.verifyMatch(image, { url: media.url }, perCandidate), perCandidate));
+          if (answer.success) match = answer.data;
+          else {
+            skip = { kind: "matcher_error", detail: "Not compared: the matcher answered in a shape core does not accept" };
+            match = matchNotCompared(skip.detail);
+          }
         } catch (err) {
-          if (signal.aborted) return;
-          match = { method: "unavailable", phash_distance: null, inliers: null, inlier_ratio: null, verified: false, detail: reasonFor(err) };
+          skip = uncheckedFrom(err, signal, limits.verifyTimeoutMs);
+          match = matchNotCompared(skip.detail);
         }
       } else {
         const verified = caption ? quoteAppearsIn(caption, p.text) : false;
         match = {
           method: "text_exact",
           phash_distance: null,
+          dhash_distance: null,
           inliers: null,
           inlier_ratio: null,
           verified,
-          detail: verified ? "the viral text appears verbatim in this post" : "the viral text does not appear verbatim",
+          reason: verified ? "the viral text appears verbatim in this post" : "the viral text does not appear verbatim",
         };
       }
-      compared += 1;
+      if (skip) unchecked.push(skip);
+      else compared += 1;
       const copy: Copy = {
         platform: p.platform,
         subnet: p.subnet,
@@ -877,27 +983,41 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
         call_id: p.call_id,
         raw_response_url: p.raw_response_url,
         related_call_ids: [],
-        state: "result",
-        reason: null,
+        state: skip ? "not_checked" : "result",
+        reason: skip?.detail ?? null,
         copy_id: copyId,
         url: p.url,
         author: p.author,
         posted_at: p.posted_at,
         caption: p.text,
-        media_url: mediaUrl,
+        media_url: media?.url ?? null,
         match,
       };
       copies.push(copy);
-      rowResult(`copy.${copyId}`, "result", null, [p.call_id], copy);
+      rowResult(`copy.${copyId}`, copy.state, copy.reason, [p.call_id], copy);
     });
   });
-  if (compared < toCompare.length) {
-    note(`Image matching stopped at its deadline after ${compared} of ${toCompare.length} candidates.`);
-  }
+  const overLimit = comparable.length - toCompare.length;
   copies.sort(compareByTime);
 
   const searchedSomething = [...stats.values()].some((s) => s.calls > s.failed);
-  const earliest = selectEarliestVerified(copies, reference);
+  const earliest = selectEarliestVerified(
+    copies.filter((c) => c.state === "result"),
+    reference,
+  );
+  const failedWindows = windows.filter((_, i) => !windowCounts[i]!.xOk && !windowCounts[i]!.redditOk);
+  const notCompared = unchecked.length + overLimit;
+  if (earliest) {
+    const uncheckedBefore = copies.filter((c) => c.state === "not_checked" && compareByTime(c, earliest) < 0).length;
+    // Candidates over the limit are all later than the compared ones, so they cannot predate the headwater.
+    const caveats = [
+      uncheckedBefore > 0 ? `${plural(uncheckedBefore, "earlier candidate")} could not be compared` : null,
+      failedWindows.length > 0 ? `${windowList(failedWindows)} could not be searched` : null,
+    ].filter((c) => c !== null);
+    if (caveats.length > 0) {
+      note(`This is the earliest confirmed copy found, but ${caveats.join(" and ")}, so an earlier copy may exist.`);
+    }
+  }
   let headwater: Headwater;
   if (earliest) {
     headwater = {
@@ -931,14 +1051,24 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       caption: null,
       gap_ms: null,
     };
-    const searchedWindow = `${windows[windows.length - 1]!.start.slice(0, 10)} to ${windows[0]!.end.slice(0, 10)}`;
-    headwater = searchedSomething
-      ? { ...empty, state: "none_found", reason: `No earlier copy found in the searched window (${searchedWindow})` }
-      : {
-          ...empty,
-          state: "not_checked",
-          reason: queryTerms.length === 0 ? "Nothing could be searched: there were no queries" : "No search source answered, so nothing was searched",
-        };
+    const problems: string[] = [];
+    if (queryTerms.length === 0) problems.push("Nothing could be searched: there were no queries");
+    else if (!searchedSomething) problems.push("No search source answered, so nothing was searched");
+    else if (failedWindows.length > 0) problems.push(`${capitalize(windowList(failedWindows))} failed on every source`);
+    if (notCompared > 0) {
+      problems.push(`${plural(notCompared, "earlier candidate")} ${notCompared === 1 ? "was" : "were"} not compared: ${uncheckedSummary(unchecked, compared, toCompare.length, overLimit, limits)}`);
+    }
+    if (problems.length > 0) {
+      headwater = { ...empty, state: "not_checked", reason: problems.join(". ") };
+    } else {
+      const searchedWindow = `${windows[windows.length - 1]!.start.slice(0, 10)} to ${windows[0]!.end.slice(0, 10)}`;
+      const gaps = platformGaps(windows, windowCounts, Boolean(desearch) || Boolean(dataUniverse), Boolean(dataUniverse));
+      headwater = {
+        ...empty,
+        state: "none_found",
+        reason: `No earlier copy found in the searched window (${searchedWindow})${gaps ? `. ${gaps}` : ""}`,
+      };
+    }
   }
   rowResult("headwater", headwater.state, headwater.reason, headwater.call_id ? [headwater.call_id] : [], headwater);
 
@@ -1118,8 +1248,10 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
       candidates: {
         found: candidates.length,
         earlier_than_viral: earlier.length,
+        comparable: comparable.length,
         compared,
-        verified: copies.filter((c) => c.match.verified).length,
+        not_compared: notCompared,
+        verified: copies.filter((c) => c.state === "result" && c.match.verified).length,
       },
     },
     notes,

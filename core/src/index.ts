@@ -1,8 +1,8 @@
 export * from "./schema.ts";
 export type { TraceEvent, TraceEventHandler, RowId } from "./events.ts";
 export { traceReceipt, reasonFor, DEFAULT_LIMITS, DEFAULT_STEP_TIMEOUTS_MS } from "./trace.ts";
-export type { TraceInput, TraceOptions, TraceAdapters, TraceLimits, VerifyMatch, StepName } from "./trace.ts";
-export { SubnetAdapter, AdapterCallError, DEFAULT_FIXTURE_DIR } from "./adapter.ts";
+export type { TraceInput, TraceOptions, TraceAdapters, TraceLimits, VerifyMatch, MatcherAnswer, StepName } from "./trace.ts";
+export { SubnetAdapter, AdapterCallError, DEFAULT_FIXTURE_DIR, abortReasonText } from "./adapter.ts";
 export type { AdapterMode, AdapterOptions, CallContext, AdapterErrorKind } from "./adapter.ts";
 export { DesearchAdapter } from "./adapters/desearch.ts";
 export { DataUniverseAdapter } from "./adapters/dataUniverse.ts";
@@ -16,7 +16,16 @@ export { buildWindows, parseTimestamp, compareByTime, selectEarliestVerified, DE
 export type { SearchWindow } from "./dates.ts";
 export { normalizeForQuote, quoteAppearsIn, MIN_QUOTE_LENGTH } from "./quoteCheck.ts";
 export { keywordQueries, captionKeywords } from "./keywords.ts";
-export { redactBody, redactHeaders, redactUrl, scrubSecrets, REDACTED } from "./redact.ts";
+export { redactBody, redactHeaders, redactUrl, scrubSecrets, scrubSecretsDeep, REDACTED } from "./redact.ts";
+export type { Redaction } from "./redact.ts";
 export type { ImageRef, SocialPost, WebResult } from "./posts.ts";
-export { createAdapters, fixtureVerifyMatch, unavailableVerifyMatch, httpFetchImage, KEY_ENV } from "./setup.ts";
-export type { AdapterSetup } from "./setup.ts";
+export {
+  createAdapters,
+  fixtureVerifyMatch,
+  unavailableVerifyMatch,
+  matcherVerifyMatch,
+  MatcherUnavailableError,
+  httpFetchImage,
+  KEY_ENV,
+} from "./setup.ts";
+export type { AdapterSetup, MatcherModule } from "./setup.ts";

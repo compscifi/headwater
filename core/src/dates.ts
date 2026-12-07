@@ -1,4 +1,4 @@
-import type { Platform } from "./schema.ts";
+import { CONFIRMING_METHODS, type MatchMethod, type Platform } from "./schema.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -94,13 +94,15 @@ export function compareByTime(a: Dated, b: Dated): number {
   return a.url < b.url ? -1 : a.url > b.url ? 1 : 0;
 }
 
-/** The earliest verified copy strictly before the reference time, or null. */
-export function selectEarliestVerified<T extends Dated & { match: { verified: boolean } }>(
+/** The earliest copy strictly before the reference time that a confirming method verified, or null. */
+export function selectEarliestVerified<T extends Dated & { match: { verified: boolean; method: MatchMethod } }>(
   copies: readonly T[],
   reference: Date,
 ): T | null {
   const ref = reference.getTime();
-  const eligible = copies.filter((c) => c.match.verified && Date.parse(c.posted_at) < ref);
+  const eligible = copies.filter(
+    (c) => c.match.verified && CONFIRMING_METHODS.includes(c.match.method) && Date.parse(c.posted_at) < ref,
+  );
   if (eligible.length === 0) return null;
   return [...eligible].sort(compareByTime)[0] ?? null;
 }

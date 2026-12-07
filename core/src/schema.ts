@@ -71,17 +71,50 @@ export const ReceiptInput = z.discriminatedUnion("kind", [
 ]);
 export type ReceiptInput = z.infer<typeof ReceiptInput>;
 
-export const MatchMethod = z.enum(["exact_bytes", "phash", "keypoint_ransac", "text_exact", "unavailable"]);
+/**
+ * What the matcher package returns (`MatchEvidence` in matcher/src/verify.ts). Core validates every
+ * answer against this before using it.
+ */
+export const MatcherEvidence = z
+  .object({
+    method: z.enum(["perceptual_hash", "orb_ransac", "none"]),
+    phash_distance: z.number().int().min(0).max(64),
+    dhash_distance: z.number().int().min(0).max(64),
+    inliers: z.number().int().nonnegative(),
+    inlier_ratio: z.number().min(0).max(1),
+    verified: z.boolean(),
+    reason: z.string(),
+  })
+  .refine((m) => m.verified === (m.method !== "none"), {
+    message: "verified must be true exactly when method is perceptual_hash or orb_ransac",
+    path: ["verified"],
+  });
+export type MatcherEvidence = z.infer<typeof MatcherEvidence>;
+
+/**
+ * `perceptual_hash`, `orb_ransac`: the matcher confirmed a copy. `none`: the matcher compared and rejected it.
+ * `text_exact`: text input, checked by exact substring. `not_compared`: the candidate could not be checked.
+ */
+export const MatchMethod = z.enum(["perceptual_hash", "orb_ransac", "none", "text_exact", "not_compared"]);
 export type MatchMethod = z.infer<typeof MatchMethod>;
 
-export const MatchEvidence = z.object({
-  method: MatchMethod,
-  phash_distance: z.number().nullable(),
-  inliers: z.number().int().nullable(),
-  inlier_ratio: z.number().min(0).max(1).nullable(),
-  verified: z.boolean(),
-  detail: z.string().nullable().default(null),
-});
+/** The only methods that may confirm a copy. See "Confirmed match" in core/README.md. */
+export const CONFIRMING_METHODS: readonly MatchMethod[] = ["perceptual_hash", "orb_ransac", "text_exact"];
+
+export const MatchEvidence = z
+  .object({
+    method: MatchMethod,
+    phash_distance: z.number().nullable(),
+    dhash_distance: z.number().nullable(),
+    inliers: z.number().int().nullable(),
+    inlier_ratio: z.number().min(0).max(1).nullable(),
+    verified: z.boolean(),
+    reason: z.string(),
+  })
+  .refine((m) => !m.verified || CONFIRMING_METHODS.includes(m.method), {
+    message: "only perceptual_hash, orb_ransac or text_exact can confirm a copy",
+    path: ["verified"],
+  });
 export type MatchEvidence = z.infer<typeof MatchEvidence>;
 
 export const ViralPost = z
@@ -226,7 +259,12 @@ export const Searched = z.object({
   candidates: z.object({
     found: z.number().int(),
     earlier_than_viral: z.number().int(),
+    /** Earlier candidates that could be compared at all (have an image, or text for a text input). */
+    comparable: z.number().int(),
+    /** Compared by the matcher (or the exact text check) and given a verdict. */
     compared: z.number().int(),
+    /** Comparable but never given a verdict: matcher unavailable, deadline, unreadable image, or over the limit. */
+    not_compared: z.number().int(),
     verified: z.number().int(),
   }),
 });
