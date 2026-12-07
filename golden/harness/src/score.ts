@@ -6,6 +6,9 @@ const DAY_MS = 86_400_000;
 
 /**
  * - hit / miss: positive cases, counted in the hit rate.
+ * - false_match: the verified headwater is a URL a human listed in `scoring.rejected_copies` (not the same
+ *   image, or not an earlier copy). A false positive; it also counts against the hit rate, since the true
+ *   earliest copy was not found.
  * - review: a verified copy older than the known earliest (or, for a nothing_earlier case,
  *   newer than an uncovered origin). Left out of every rate until a human checks it.
  * - pass / fail / inconclusive: nothing_earlier cases, scored on the copies rather than on whether a
@@ -19,7 +22,7 @@ const DAY_MS = 86_400_000;
  * so the hit rate is never raised by leaving cases out.
  * - recorded: run and stored but not scored (origin_unknown, text input).
  */
-export type Outcome = "hit" | "miss" | "review" | "pass" | "fail" | "inconclusive" | "recorded";
+export type Outcome = "hit" | "miss" | "false_match" | "review" | "pass" | "fail" | "inconclusive" | "recorded";
 
 export interface FoundCopy {
   url: string | null;
@@ -174,7 +177,7 @@ export function notCoveredNamed(c: GoldenCase, receipt: Receipt): boolean | null
 const sameUrl = (a: string, b: string): boolean => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 
 export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: number): CaseScore {
-  const { kind, target_date, input_date, confirmed_older_copies } = c.scoring;
+  const { kind, target_date, input_date, confirmed_older_copies, rejected_copies = [] } = c.scoring;
   const reading = readHeadwater(receipt);
   const found = reading.kind === "none" ? null : reading.found;
   const foundMs = found ? toMs(found.posted_at) : null;
@@ -231,6 +234,9 @@ export function scoreCase(c: GoldenCase, receipt: Receipt, maxToleranceDays: num
   if (reading.kind !== "verified") return result("miss", `${reading.reason}${uncheckedNote}`);
   const url = reading.found.url;
   if (!earlier || deadline === null) return result("miss", "headwater is not older than the input");
+  if (url && rejected_copies.some((u) => sameUrl(u, url))) {
+    return result("false_match", "the verified headwater is a copy a human reviewed and rejected (rejected_copies)");
+  }
   if (url && confirmed_older_copies.some((u) => sameUrl(u, url))) return result("hit", "a human-confirmed older copy");
   if (foundMs < toMs(target_date)) return result("review", "verified copy older than the known earliest; needs human review");
   if (foundMs <= deadline) return result("hit", "verified copy within tolerance of the known earliest");

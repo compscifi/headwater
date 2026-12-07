@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { splitOf } from "./split.js";
 
 /** Platforms Headwater searches (via Desearch SN22 and Data Universe SN13). */
 export const COVERED_PLATFORMS = ["x", "reddit", "web"] as const;
@@ -48,6 +49,14 @@ export const FactCheck = z.object({
   http_status: z.literal(200),
 });
 
+/** Whether a post could still be opened when someone last looked. Recorded by a person or script, never by the pipeline. */
+export const Liveness = z.object({
+  checked_at_pt: z.string().min(1),
+  method: z.enum(["x_oembed", "reddit_json", "http_get"]),
+  status: z.enum(["live", "gone", "unknown"]),
+});
+export type Liveness = z.infer<typeof Liveness>;
+
 export const Post = z.object({
   platform: Platform,
   url: HttpsUrl.nullable(),
@@ -57,6 +66,7 @@ export const Post = z.object({
   date: IsoDate.nullable(),
   date_source: DateSource.nullable(),
   caption_excerpt: z.string().nullable(),
+  liveness: Liveness.optional(),
 });
 
 export const EarliestCopy = Post.extend({
@@ -142,6 +152,11 @@ export const Scoring = z.object({
    * Until a URL is listed here, finding it scores `review`, not `hit`.
    */
   confirmed_older_copies: z.array(HttpsUrl),
+  /**
+   * URLs a human reviewed and found NOT to be the same image, or not an earlier copy. A receipt whose
+   * verified headwater is listed here scores `false_match`, a false positive. Absent means none so far.
+   */
+  rejected_copies: z.array(HttpsUrl).optional(),
 });
 export type Scoring = z.infer<typeof Scoring>;
 
@@ -169,6 +184,16 @@ export const GoldenCase = z.object({
   verified_by: z.array(Quote),
   unverified_fields: z.array(z.string()),
   publication_limits: z.array(PublicationLimit),
+  /**
+   * True for a case added after the first live run: it is always held out, whatever its id hashes to.
+   * The split itself is never stored; see `splitOf`.
+   */
+  added_after_first_live_run: z.boolean().optional(),
+  /**
+   * Marks a case as a demo candidate (a chip, a reel). Demo cases are picked by hand, so they must come
+   * from the tuning split: a held-out case is never a demo.
+   */
+  demo: z.boolean().optional(),
 });
 export type GoldenCase = z.infer<typeof GoldenCase>;
 
@@ -178,7 +203,7 @@ export const GoldenSet = z
     compiled_at_pt: z.string().min(1),
     covered_platforms: z.array(Platform),
     not_covered_platforms: z.array(Platform),
-    cases: z.array(GoldenCase).min(12).max(22),
+    cases: z.array(GoldenCase).min(12).max(80),
   })
   .superRefine((set, ctx) => {
     const seen = new Set<string>();
@@ -187,6 +212,19 @@ export const GoldenSet = z
         ctx.addIssue({ code: "custom", path: ["cases", i, "id"], message: `duplicate id ${c.id}` });
       }
       seen.add(c.id);
+      if (c.demo === true && splitOf(c) === "heldout") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["cases", i, "demo"],
+          message: `demo is not allowed on a held-out case (${c.id}); demo cases are hand-picked, so they must come from the tuning split`,
+        });
+      }
+      const rejected = new Set(c.scoring.rejected_copies ?? []);
+      for (const u of c.scoring.confirmed_older_copies) {
+        if (rejected.has(u)) {
+          ctx.addIssue({ code: "custom", path: ["cases", i, "scoring"], message: `${u} is both confirmed and rejected` });
+        }
+      }
       const isNegative = c.category === "negative_proxy";
       if (!isNegative && c.factcheck_urls.length === 0) {
         ctx.addIssue({ code: "custom", path: ["cases", i], message: "needs a fact check" });
