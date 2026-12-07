@@ -32,6 +32,36 @@ beforeAll(async () => {
   live = asLive(fixture);
 });
 
+describe("same-day day-only target", () => {
+  it("hits a correct origin posted late on the day the input was posted", () => {
+    const c = makeCase({ target_date: "2026-11-20", kind: "exact", input_date: "2026-11-20T14:05:00Z" });
+    expect(deadlineMs(c, 7)).toBe(Date.parse("2026-11-20T14:05:00Z"));
+    expect(scoreCase(c, withHeadwater(live, { posted_at: "2026-11-20T12:30:00Z" }), 7).outcome).toBe("hit");
+    expect(scoreCase(c, withHeadwater(live, { posted_at: "2026-11-20T14:10:00Z" }), 7).outcome).toBe("miss");
+  });
+
+  it("keeps the halfway rule when the input is on a later day", () => {
+    const c = makeCase({ target_date: "2026-11-20", kind: "exact", input_date: "2026-11-30T00:00:00Z" });
+    expect(deadlineMs(c, 30)).toBe(Date.parse("2026-11-25T12:00:00Z"));
+  });
+});
+
+describe("video media", () => {
+  it("is recorded, not scored, even with a verified headwater, and is left out of the hit rate", () => {
+    const video = makeCase({}, { media: { type: "video" } } as never);
+    expect(isScoredPositive(video)).toBe(false);
+    const s = scoreCase(video, withHeadwater(live, { posted_at: "2026-02-04T00:00:00Z" }), 7);
+    expect(s.outcome).toBe("recorded");
+    expect(s.reason).toMatch(/video/);
+    expect(isScoredPositive(makeCase({}))).toBe(true);
+    const r: CaseResult = {
+      id: "v", split: "tuning", category: "recycled_old_photo", kind: "exact", input_kind: "post_url", media_type: "video", status: "error",
+      score: null, latency_ms: 1, receipt_mode: null, timings: null, cost: null, drift: null, error: "timeout", receipt: live,
+    };
+    expect(summarize([r]).rates?.positives.scored).toBe(0);
+  });
+});
+
 describe("hit rule", () => {
   const c = makeCase({});
 
@@ -158,14 +188,15 @@ describe("tolerance", () => {
     expect(scoreCase(pope, withHeadwater(live, { posted_at: "2023-03-25T08:00:00Z" }), 7).outcome).toBe("miss");
   });
 
-  it("keeps a day-precision target's deadline before a same-day input (helene)", () => {
+  it("makes the deadline the input time for a day-precision target with a same-day input (helene)", () => {
     const helene = set.cases.find((gc) => gc.id === "helene-girl-puppy-2024");
     if (!helene) throw new Error("helene case missing");
     const deadline = deadlineMs(helene, 0);
-    expect(new Date(deadline).toISOString()).toBe("2024-10-03T08:45:30.500Z");
-    expect(deadline).toBeLessThan(Date.parse(helene.scoring.input_date));
+    expect(deadline).toBe(Date.parse(helene.scoring.input_date));
     const justBefore = new Date(Date.parse(helene.scoring.input_date) - 60_000).toISOString();
-    expect(scoreCase(helene, withHeadwater(live, { posted_at: justBefore }), 7).outcome).toBe("miss");
+    expect(scoreCase(helene, withHeadwater(live, { posted_at: justBefore }), 7).outcome).toBe("hit");
+    const atInput = helene.scoring.input_date;
+    expect(scoreCase(helene, withHeadwater(live, { posted_at: atInput }), 7).outcome).toBe("miss");
   });
 });
 
@@ -281,7 +312,7 @@ describe("runCase", () => {
     writeFileSync(
       script,
       `import { runCase } from ${JSON.stringify(runCaseUrl)};
-const c = { id: "hang", category: "recycled_old_photo", trace_input: { kind: "image_url", url: "https://a.example/1.jpg" }, scoring: { kind: "exact" } };
+const c = { id: "hang", category: "recycled_old_photo", media: { type: "image" }, trace_input: { kind: "image_url", url: "https://a.example/1.jpg" }, scoring: { kind: "exact" } };
 const r = await runCase(c as never, () => new Promise(() => undefined), 7, 20, 20);
 console.log(JSON.stringify({ status: r.status, error: r.error }));
 `,
@@ -352,6 +383,7 @@ describe("summary", () => {
     category: "recycled_old_photo",
     kind: "exact",
     input_kind: "post_url",
+    media_type: "image",
     status: "done",
     score: {
       outcome,

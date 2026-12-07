@@ -108,6 +108,7 @@ export function makeCase(scoring: Partial<GoldenCase["scoring"]>, extra: Partial
     tags: [],
     trace_input: { kind: "post_url", url: FIXTURE_VIRAL_URL },
     expected_earliest: { platform: "x" },
+    media: { type: "image" },
     ...extra,
     scoring: {
       target_platform: "x",

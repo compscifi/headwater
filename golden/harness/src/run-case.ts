@@ -42,6 +42,7 @@ export async function runCase(
     category: c.category,
     kind: c.scoring.kind,
     input_kind: c.trace_input.kind,
+    media_type: c.media.type,
     receipt_mode: null,
     timings: null,
     cost: null,

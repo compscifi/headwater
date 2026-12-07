@@ -21,6 +21,8 @@ export interface CaseResult {
   category: Category;
   kind: ScoringKind;
   input_kind: TraceInput["kind"];
+  /** Video cases are run and recorded, not scored, like text inputs. */
+  media_type: "image" | "video";
   status: "done" | "error";
   score: CaseScore | null;
   /** Harness wall-clock time for the whole receipt. */
@@ -186,7 +188,7 @@ const outcomeOf = (r: CaseResult): Outcome | "error" => (r.status === "error" ? 
 
 /** Cases that count toward the hit rate: hits, misses, wrong matches and errors. Review and recorded cases are left out. */
 function inHitRate(r: CaseResult): boolean {
-  if (!POSITIVE_KINDS.includes(r.kind) || r.input_kind === "text") return false;
+  if (!POSITIVE_KINDS.includes(r.kind) || r.input_kind === "text" || r.media_type !== "image") return false;
   const o = outcomeOf(r);
   return o === "hit" || o === "miss" || o === "error" || o === "false_match";
 }
@@ -352,7 +354,6 @@ export function summarize(results: CaseResult[]): RunSummary {
 const fmt = (v: number | null | undefined, digits = 2): string => (v == null ? "–" : v.toFixed(digits));
 const secs = (ms: number | null | undefined): string => fmt(ms == null ? null : ms / 1000, 1);
 
-const rateLine = (r: Rate): string => formatProportion({ k: r.hits, n: r.scored, rate: r.hit_rate, ci_low: r.ci_low, ci_high: r.ci_high });
 
 const groupLines = (label: string, g: ConfusionGroup): string[] => [
   `  - ${label}: TP ${g.tp}, FN ${g.fn}, false match ${g.false_match}; TN ${g.tn}, FP ${g.fp}, inconclusive ${g.inconclusive}, errors on negatives ${g.negative_errors}; ${g.pending_review} pending review.`,
