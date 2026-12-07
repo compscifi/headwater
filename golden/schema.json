@@ -1,0 +1,722 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "compiled_at_pt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "covered_platforms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "x",
+          "reddit",
+          "web",
+          "youtube",
+          "facebook",
+          "instagram",
+          "threads",
+          "tiktok",
+          "truth_social",
+          "telegram",
+          "unknown"
+        ]
+      }
+    },
+    "not_covered_platforms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "x",
+          "reddit",
+          "web",
+          "youtube",
+          "facebook",
+          "instagram",
+          "threads",
+          "tiktok",
+          "truth_social",
+          "telegram",
+          "unknown"
+        ]
+      }
+    },
+    "cases": {
+      "minItems": 12,
+      "maxItems": 22,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "ai_label_lost",
+              "ai_presented_as_real",
+              "recycled_old_photo",
+              "caption_drift",
+              "negative_proxy"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "factcheck_urls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outlet": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "published": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}(-\\d{2}(T\\d{2}:\\d{2}:\\d{2}Z)?)?$"
+                },
+                "fetched_at_pt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "http_status": {
+                  "type": "number",
+                  "const": 200
+                }
+              },
+              "required": [
+                "outlet",
+                "url",
+                "title",
+                "published",
+                "fetched_at_pt",
+                "http_status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "viral_post": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "x",
+                      "reddit",
+                      "web",
+                      "youtube",
+                      "facebook",
+                      "instagram",
+                      "threads",
+                      "tiktok",
+                      "truth_social",
+                      "telegram",
+                      "unknown"
+                    ]
+                  },
+                  "url": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uri",
+                        "pattern": "^https://"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "url_status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cited_in_factcheck",
+                          "cited_deleted",
+                          "archived_only",
+                          "not_public"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "date": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}(-\\d{2}(T\\d{2}:\\d{2}:\\d{2}Z)?)?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "date_source": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "x_snowflake_id",
+                          "factcheck_text",
+                          "news_report",
+                          "commons_api",
+                          "exif_via_commons_api"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "caption_excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "platform",
+                  "url",
+                  "url_status",
+                  "date",
+                  "date_source",
+                  "caption_excerpt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected_earliest": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "reddit",
+                  "web",
+                  "youtube",
+                  "facebook",
+                  "instagram",
+                  "threads",
+                  "tiktok",
+                  "truth_social",
+                  "telegram",
+                  "unknown"
+                ]
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uri",
+                    "pattern": "^https://"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "url_status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "cited_in_factcheck",
+                      "cited_deleted",
+                      "archived_only",
+                      "not_public"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}(-\\d{2}(T\\d{2}:\\d{2}:\\d{2}Z)?)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "date_source": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "x_snowflake_id",
+                      "factcheck_text",
+                      "news_report",
+                      "commons_api",
+                      "exif_via_commons_api"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "caption_excerpt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "said_it_was": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "platform",
+              "url",
+              "url_status",
+              "date",
+              "date_source",
+              "caption_excerpt",
+              "said_it_was"
+            ],
+            "additionalProperties": false
+          },
+          "earliest_on_covered_platforms": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "x",
+                      "reddit",
+                      "web",
+                      "youtube",
+                      "facebook",
+                      "instagram",
+                      "threads",
+                      "tiktok",
+                      "truth_social",
+                      "telegram",
+                      "unknown"
+                    ]
+                  },
+                  "url": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uri",
+                        "pattern": "^https://"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "url_status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cited_in_factcheck",
+                          "cited_deleted",
+                          "archived_only",
+                          "not_public"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "date": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}(-\\d{2}(T\\d{2}:\\d{2}:\\d{2}Z)?)?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "date_source": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "x_snowflake_id",
+                          "factcheck_text",
+                          "news_report",
+                          "commons_api",
+                          "exif_via_commons_api"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "caption_excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "said_it_was": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "platform",
+                  "url",
+                  "url_status",
+                  "date",
+                  "date_source",
+                  "caption_excerpt",
+                  "said_it_was"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "media": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "image",
+                  "video"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "transformations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reference_urls": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "description",
+              "transformations",
+              "reference_urls"
+            ],
+            "additionalProperties": false
+          },
+          "trace_input": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "post_url"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "pattern": "^https://"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "image_url"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "pattern": "^https://"
+                  },
+                  "posted_at": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "text"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "scoring": {
+            "type": "object",
+            "properties": {
+              "target_platform": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "reddit",
+                  "web",
+                  "youtube",
+                  "facebook",
+                  "instagram",
+                  "threads",
+                  "tiktok",
+                  "truth_social",
+                  "telegram",
+                  "unknown"
+                ]
+              },
+              "target_date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}Z)?$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "upper_bound",
+                  "event_date",
+                  "nothing_earlier",
+                  "origin_unknown"
+                ]
+              },
+              "input_date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}Z)?$"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              },
+              "confirmed_older_copies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://"
+                }
+              }
+            },
+            "required": [
+              "target_platform",
+              "target_date",
+              "kind",
+              "input_date",
+              "note",
+              "confirmed_older_copies"
+            ],
+            "additionalProperties": false
+          },
+          "search_hints": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "subnet_depth_note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "easy",
+              "medium",
+              "hard"
+            ]
+          },
+          "difficulty_notes": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verified_by": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outlet": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://"
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "establishes": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "outlet",
+                "url",
+                "quote",
+                "establishes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "unverified_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "publication_limits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "private_handle",
+                    "private_creator",
+                    "visual"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "keep_private": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "value",
+                "keep_private",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "category",
+          "tags",
+          "factcheck_urls",
+          "viral_post",
+          "expected_earliest",
+          "earliest_on_covered_platforms",
+          "media",
+          "trace_input",
+          "scoring",
+          "search_hints",
+          "subnet_depth_note",
+          "difficulty",
+          "difficulty_notes",
+          "verified_by",
+          "unverified_fields",
+          "publication_limits"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "compiled_at_pt",
+    "covered_platforms",
+    "not_covered_platforms",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "title": "Headwater golden set",
+  "description": "Generated from golden/harness/src/schema.ts by `npm run emit-schema`. Rules JSON Schema cannot express (unique ids, quotes of at most 25 words, a quote per positive case) live in the zod schema."
+}
