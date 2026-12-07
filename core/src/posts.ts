@@ -35,6 +35,8 @@ export interface ImageRef {
    * forwarded to a vendor: Chutes would fetch it from its side, and the URL names an internal host.
    */
   withheld?: boolean;
+  /** Set by the fixture image loader on an image we made ourselves: what it is, in one sentence. */
+  note?: string;
 }
 
 /** An image that could not be loaded or was not passed as bytes; its candidate is recorded as not compared. */

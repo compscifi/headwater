@@ -182,6 +182,13 @@ describe("honest negatives and fallbacks", () => {
     const requests = JSON.stringify(receipt.calls.filter((c) => c.subnet === "desearch" || c.subnet === "data_universe").map((c) => c.request));
     for (const q of receipt.searched.queries_sent) expect(requests.replaceAll("+", " ").replaceAll("%20", " ")).toContain(q);
     expect(requests.replaceAll("+", " ")).not.toContain("foggy lake trail");
+    expect(receipt.searched.queries_unsent).toEqual([{ query: "foggy lake trail", reason: "per_window_limit" }]);
+    const duKeywords = receipt.calls
+      .filter((c) => c.subnet === "data_universe")
+      .map((c) => (c.request.body as { keywords?: string[] } | null)?.keywords)
+      .filter((k): k is string[] => Array.isArray(k));
+    expect(duKeywords.length).toBeGreaterThan(0);
+    for (const k of duKeywords) expect(k.filter((w) => !w.startsWith("r/")).join(" ")).toBe(receipt.searched.queries[0]);
     expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
     const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
     expect(bySource["desearch/x"]).toMatchObject({ calls: 10, failed_calls: 0, state: "result" });
@@ -191,6 +198,20 @@ describe("honest negatives and fallbacks", () => {
     // The upload row links its local record, which holds the hash, not the image.
     const local = receipt.calls.find((c) => c.call_id === receipt.viral_post.call_id);
     expect(local?.mode).toBe("local");
+  });
+
+  it("no Desearch: the queries only it would have sent are recorded as unsent for that reason", async () => {
+    const bytes = new TextEncoder().encode("pretend jpeg bytes for a photo we took ourselves");
+    const { receipt } = await run(
+      { kind: "image_upload", bytes, mime: "image/jpeg", filename: "fog.jpg", caption: "Morning fog over the reservoir trail, taken on my walk today" },
+      { ...scenarioAdapters({ du: "fresh-photo", chutes: "fresh-photo" }), desearch: null },
+      "fresh-photo",
+    );
+    expect(receipt.searched.queries_sent).toEqual(["fog reservoir trail"]);
+    expect(receipt.searched.queries_unsent).toEqual([
+      { query: "misty reservoir morning", reason: "no_adapter" },
+      { query: "foggy lake trail", reason: "no_adapter" },
+    ]);
   });
 
   it("Chutes down: queries come from caption keywords, drift is skipped, and the receipt says so", async () => {
@@ -630,6 +651,9 @@ describe("the demo images", () => {
     expect(image.mime).toBe("image/jpeg");
     expect(image.bytes!.byteLength).toBeGreaterThan(50_000);
     expect(image.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(image.note).toBeUndefined();
+    const derived = await load("https://pbs.twimg.com/media/FIXTURE-eiffel-scan-a.jpg", new AbortController().signal);
+    expect(derived.note).toMatch(/we made/);
     await expect(load("https://pbs.twimg.com/media/unknown.jpg", new AbortController().signal)).rejects.toThrow(/no fixture image/);
   });
 });

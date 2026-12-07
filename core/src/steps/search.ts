@@ -33,6 +33,8 @@ export interface SearchOutcome {
   web: WebResult[];
   /** Unique query strings that left in at least one request, in task order. */
   queriesSent: string[];
+  /** Queries Chutes wrote that no request carried, with the reason. */
+  queriesUnsent: { query: string; reason: "per_window_limit" | "deadline" | "no_adapter" }[];
 }
 
 interface SearchTask {
@@ -102,7 +104,7 @@ export async function runSearch(
         });
       }
       if (dataUniverse) {
-        const keywords = plan.queryTerms[0]!.slice(0, 3);
+        const keywords = plan.queryTerms[0]!;
         for (const source of ["X", "Reddit"] as const) {
           const platform: Platform = source === "X" ? "x" : "reddit";
           tasks.push({
@@ -199,7 +201,14 @@ export async function runSearch(
     posts: results.flatMap((r) => r?.posts ?? []),
     web: results.flatMap((r) => r?.web ?? []),
     queriesSent: [...new Set(allTasks.filter((_, i) => sent[i]).map((t) => t.query))],
+    queriesUnsent: [],
   };
+  const sentSet = new Set(outcome.queriesSent);
+  for (const query of new Set(queryStrings)) {
+    if (sentSet.has(query)) continue;
+    const planned = allTasks.some((t) => t.query === query);
+    outcome.queriesUnsent.push({ query, reason: planned ? "deadline" : desearch ? "per_window_limit" : "no_adapter" });
+  }
   noteFallbacks(run, outcome);
   return outcome;
 }

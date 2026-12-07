@@ -90,16 +90,21 @@ export function fixtureVerifyMatch(scenario: string, fixtureDir = defaultFixture
  * An unknown URL is an `ImageInputError`: that candidate is recorded as not compared.
  */
 export function fixtureFetchImage(fixtureDir = defaultFixtureDir()): (url: string, signal: AbortSignal) => Promise<ImageRef> {
-  let index: Promise<Record<string, string>> | null = null;
+  let index: Promise<{ images: Record<string, string>; derived: Record<string, string> }> | null = null;
   return async (url, signal) => {
     signal.throwIfAborted();
     index ??= readFile(path.join(fixtureDir, "demo-images", "index.json"), "utf8")
-      .then((text) => (JSON.parse(text) as { images: Record<string, string> }).images)
-      .catch(() => ({}));
-    const file = (await index)[url];
+      .then((text) => {
+        const parsed = JSON.parse(text) as { images: Record<string, string>; derived?: Record<string, string> };
+        return { images: parsed.images, derived: parsed.derived ?? {} };
+      })
+      .catch(() => ({ images: {}, derived: {} }));
+    const { images, derived } = await index;
+    const file = images[url];
     if (!file || file !== path.basename(file)) throw new ImageInputError(`no fixture image for ${url}`);
     const bytes = new Uint8Array(await readFile(path.join(fixtureDir, "demo-images", file)));
-    return { url, bytes, mime: "image/jpeg", sha256: createHash("sha256").update(bytes).digest("hex") };
+    const note = derived[file];
+    return { url, bytes, mime: "image/jpeg", sha256: createHash("sha256").update(bytes).digest("hex"), ...(note ? { note } : {}) };
   };
 }
 
