@@ -11,7 +11,7 @@ const noKeypoints: KeypointResult = {
   spreadCandidate: 0,
   homography: null,
   geometryProblem: "too few keypoints",
-  photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0 },
+  photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0, cellPx: 0 },
   ms: 0,
 };
 const fine = (cellsCompared: number, cellsDisagreeing: number, largestCluster: number): FineAgreement => ({

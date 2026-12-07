@@ -4,7 +4,7 @@
  * `npm run eval` (the README records the table the values were picked from).
  */
 export const MATCH_CONFIG = {
-  version: "matcher/v2",
+  version: "matcher/v3",
 
   input: {
     /** Download cap for URL inputs. */
@@ -67,25 +67,23 @@ export const MATCH_CONFIG = {
   },
 
   photometric: {
-    /** The viral image is split into gridCells x gridCells cells. */
-    gridCells: 8,
-    /** Both images are area-averaged to this long side first, so grain and fine texture do not count. */
-    maxSide: 160,
-    /** A cell is compared only if this share of it lands inside the candidate. */
-    minCellCoverage: 0.9,
+    /** Cells are square tiles of whole blocks, sized so the photo-on-both-sides region holds about this many. */
+    targetCells: 64,
+    /** Both images are area-averaged so a cell is about this many samples across, so grain and fine texture do not count. */
+    cellSamples: 12,
     /** Cells flatter than this grey-level std dev (in either image) are skipped. */
     minCellStd: 6,
     /** A cell agrees when its aligned pixels' normalised cross-correlation reaches this. */
     minCellNcc: 0.6,
     /**
-     * Rendered-UI test. Measured share of 16 px blocks flagged: phone
-     * screenshots 0.38 to 0.46 (their chrome), photos 0 to 0.10.
+     * Rendered-UI test, on blocks of the working image. Measured share of
+     * 16 px blocks flagged: phone screenshots 0.38 to 0.46 (their chrome),
+     * photos 0 to 0.10. A block is photo only when it and its eight
+     * neighbours are all unflagged.
      */
     flatBlockPx: 16,
     /** A block counts as rendered UI when this share of its pixels sits within one grey level of one value. */
     flatBlockShare: 0.6,
-    /** A cell is not scored when more than this share of its samples fall in UI blocks on either side. */
-    maxGraphicShare: 0.5,
   },
 
   fine: {
@@ -93,6 +91,8 @@ export const MATCH_CONFIG = {
     maxSide: 320,
     /** Fixed cell size at that scale. */
     cellPx: 16,
+    /** A cell is scored only if this share of it lands inside the candidate. */
+    minCellCoverage: 0.9,
     /** A cell is scored when either side's grey-level std dev reaches this. */
     minCellStd: 6,
     /** A cell disagrees below this normalised cross-correlation. */
@@ -138,11 +138,12 @@ export const MATCH_CONFIG = {
     minInlierSpread: 0.05,
     /**
      * Minimum share of compared photo cells whose aligned pixels agree.
-     * Measured: shared app chrome or caption text over different photos
-     * reaches 0.375, the weakest true copy 0.658.
+     * Measured (matcher/v3, photo-only cells): different photos under a
+     * shared caption, app chrome or identical post chrome reach 0.143, the
+     * weakest true copy 0.667.
      */
     minAgreement: 0.55,
-    /** Minimum photo cells the photometric check could compare. Measured: true copies compare 11 or more. */
+    /** Minimum photo cells the photometric check could compare. Measured: true copies compare 9 or more. */
     minCellsCompared: 6,
     /** Homography sanity: isotropic scale sqrt(|det A|) within these bounds. */
     minScale: 0.1,

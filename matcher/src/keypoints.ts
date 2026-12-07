@@ -126,7 +126,7 @@ export async function matchFeatures(
       spreadCandidate: 0,
       homography: null,
       geometryProblem: "too few keypoints",
-      photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0 },
+      photometric: { cellsCompared: 0, cellsAgreeing: 0, agreement: 0, cellsGraphic: 0, cellPx: 0 },
     };
     if (fa.count < 2 || fb.count < 2) return { ...base, ms: performance.now() - start };
 
