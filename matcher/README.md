@@ -23,8 +23,10 @@ const evidence = await pool.verifyMatch(viralBytesOrUrl, candidateBytesOrUrl);
 // A crop of the original pasted over 42% of another photo:
 // {
 //   method: "none", verified: false,
-//   reason: "not confirmed as a copy: pHash 24/64, dHash 34/64; 739 RANSAC inliers of 745 matches (99%); the matched region spans 38% and 40% of the two photos, need 45% of one (a crop pasted into another photo looks like this)"
+//   reason: "not confirmed as a copy: pHash 24/64, dHash 34/64; 739 RANSAC inliers of 745 matches (99%); the matching area covers too little of the photo: 38% and 40% of the two photos, need 45% of one. This happens when a crop is pasted into another photo, or when the photo's detail fills only part of its frame"
 // }
+// The same refusal also hits an unedited screenshot of a photo whose detail fills only part of its frame,
+// such as a wave under a dark sky, so the reason names both causes.
 ```
 
 ## What "verified" means
@@ -80,28 +82,32 @@ Every number above lives in `src/config.ts` with the measurement behind it. If y
 
 Measured on macOS arm64 (Node 24.5.0, sharp 0.35.6, libvips 8.18.8, OpenCV.js 5.0.0-release.1); `npm run eval` and `npm run sealed:eval` print the platform with every table. Results move by a pair or two across decoders and CPUs (see the sealed set below), so the numbers for the deployed function should be re-taken on Linux x64.
 
-Thresholds are picked on the in-sample corpora only. The critic's held-out set is used to diagnose; the sealed set and the critic's chrome sweep are only ever run to report a number. Pairs are unordered for the critic's set and directed (each argument order once) elsewhere; v3 is symmetric, so both orders always agree.
+Thresholds are picked on the in-sample corpora only. Two held-out sets were built independently, with their own generators, photos and scripts (not in the repo). Independent set 1 is used to diagnose; its chrome sweep, independent set 2 and the sealed set are only ever run to report a number. Pairs are unordered for the independent sets and directed (each argument order once) elsewhere; v3 is symmetric, so both orders always agree.
 
 | Corpus | Pairs | TP | FN | TN | FP | FP outside the same-standpoint class |
 | --- | --- | --- | --- | --- | --- | --- |
 | In-sample (tuning) | 327 directed | 167 | 0 | 160 | 0 | 0 |
 | In-sample identical chrome (tuning) | 1080 directed | 216 | 0 | 864 | 0 | 0 |
 | In-sample composites, stickers, meme text (tuning) | 48 directed | 28 | 0 | 20 | 0 | 0 |
-| Critic r2 held-out set (diagnosis) | 232 unordered | 72 | 9 | 139 | 1 | 0 |
-| Critic r2 identical-chrome sweep (held out) | 540 unordered | . | . | 540 | 0 | 0 |
+| Independent set 1 (diagnosis) | 232 unordered | 72 | 9 | 139 | 1 | 0 |
+| Independent set 1, identical-chrome sweep (held out) | 540 unordered | . | . | 540 | 0 | 0 |
+| Independent set 2 (held out, never tuned on) | 1565 unordered | 179 | 103 | 1243 | 0 | 0 |
 | Sealed held-out set (never tuned on) | 337 directed | 192 | 6 | 132 | 7 | 0 |
 
-The same corpora under v2 (same machine): identical chrome TP 190, FN 26, TN 672, **FP 192**; critic r2 set TP 76, FN 5, TN 137, FP 3; critic chrome sweep **75 of 540 FP**; sealed TP 184, FN 14, TN 130, FP 9.
+The same corpora under v2 (same machine): identical chrome TP 190, FN 26, TN 672, **FP 192**; set 1 TP 76, FN 5, TN 137, FP 3; set 1 chrome sweep **75 of 540 FP**; set 2 TP 189, FN 93, TN 984, **FP 259**; sealed TP 184, FN 14, TN 130, FP 9.
 
 What changed and why, in order:
 
-1. **Photo-only cells.** v2 confirmed two different posts in identical app chrome (13.9% of the critic's sweep) because coarse cells straddling the photo frame were scored as photo and the shared border made them agree. v3 scores only cells with no UI, text, frame edge or image border in them on either side.
-2. **Composite rule.** With finer, photo-only cells, a crop of one photo pasted into another agreed wherever the two overlapped. This showed up on the critic's set (2 of 6 composites against the source of the pasted crop verified, after v2 had rejected all 6). The 45% rule and its threshold were set on new in-sample composites (`scripts/composites.ts`, a different design from the critic's) and then frozen; the critic's set was re-run once after that.
-3. The critic's chrome sweep was run once when the photo-only cells were frozen (0 of 540) and once more after the composite rule, which can only reject more (0 of 540). The sealed set was run at the same two points: TP 192, FN 6, TN 130, FP 9 before the composite rule, and the numbers in the table after it.
+1. **Photo-only cells.** v2 confirmed two different posts in identical app chrome (13.9% of set 1's chrome sweep) because coarse cells straddling the photo frame were scored as photo and the shared border made them agree. v3 scores only cells with no UI, text, frame edge or image border in them on either side.
+2. **Composite rule.** With finer, photo-only cells, a crop of one photo pasted into another agreed wherever the two overlapped. This showed up on set 1 (2 of 6 composites against the source of the pasted crop verified, after v2 had rejected all 6). The 45% rule and its threshold were set on new in-sample composites (`scripts/composites.ts`, a different design from set 1's) and then frozen; set 1 was re-run once after that.
+3. Set 1's chrome sweep was run once when the photo-only cells were frozen (0 of 540) and once more after the composite rule, which can only reject more (0 of 540). The sealed set was run at the same two points: TP 192, FN 6, TN 130, FP 9 before the composite rule, and the numbers in the table after it.
+4. Set 2 was built after v3 was frozen, on chrome layouts, fonts, photos and composite constructions v3 had never seen, and run once. With the composite rule switched off (`minPhotoSpread` 0) the same set gives TP 201, FN 81, TN 1240, FP 3.
 
-**Remaining false positives are all the same-standpoint class**: on the sealed set, the 7 waterfall tripod frames 0.5 to 10 s apart (hash route); on the critic's set, two handheld frames from nearly the same spot (CSD Berlin 03 and 04). The two stadium shots from one balcony that v2 confirmed are now rejected by the composite rule. None of this means the matcher has no other false positives; it means none were found on these sets.
+**Remaining false positives are all the same-standpoint class**: on the sealed set, the 7 waterfall tripod frames 0.5 to 10 s apart (hash route); on set 1, two handheld frames from nearly the same spot (CSD Berlin 03 and 04). Set 2 has none in 1,243 negatives, including identical chrome on a textured wallpaper. The two stadium shots from one balcony that v2 confirmed are now rejected by the composite rule. None of this means the matcher has no other false positives; it means none were found on these sets.
 
-**What v3 loses.** On the critic's set 8 of the 9 misses are the tea cup on a white background (v2 missed 3 of them); the ninth is the tornado-damage photo in the critic's phone screenshot. The two low-contrast aerial tornado pairs v2 missed now verify. The white backdrop counts toward the cup photo's region, so after a crop the matched cup spans only 12 to 29% of it and the composite rule refuses. That is 4 recall pairs fewer than v2 on that set. Using the bounding box of the photo's keypoints instead of its photo blocks would recover the cup (checked on the critic's set, so it is a diagnosis, not a measurement), but it also raised the critic's 25%-scaled composite to 0.46 and verified it, so it was not adopted. A product-shot case in the in-sample set is the way to revisit this.
+**What v3 loses.** The composite rule also refuses unedited screenshots of photos whose detail sits in under about 45% of the frame (a wave under a dark sky, a lone subject on sky or sea). On independent set 2 it refused 22 of 282 true copies, 15 of them one storm photo, while blocking 3 of 30 composite false positives that the rule-free version confirmed. The cause: a photo's region counts its textured but featureless sky, sea or backdrop, so the matched detail spans less than 45% of it. This is a common shape for viral disaster images. Trading those misses for no false "earlier copy" results is deliberate: a miss reads "no earlier copy found", which is honest. The tea cup on white in set 1 is the same mechanism (8 of its 9 misses there; the matched cup spans 12 to 29% of its photo region after a crop), 4 recall pairs fewer than v2 on that set. Using the bounding box of the photo's keypoints instead of its photo blocks would recover the cup (a diagnosis on set 1, not a measurement), but it also raised set 1's 25%-scaled composite to 0.46 and verified it, so it was not adopted. Measuring the matched share of each image's own keypoints, tuned on new in-sample sky-heavy and product-shot screenshots, is the way to revisit this.
+
+**Small photos inside screenshots mostly miss.** This predates v3 (v2 shows it too). On set 2, a 220 px link-card thumbnail misses 22 of 22; a 520×390 photo bubble in an 828×1792 chat screenshot misses 25 of 33; a 520 px photo in a 1440 px desktop article misses 15 of 22; and the same photo in two different apps' chrome misses 20 of 30. 64 of the set's 103 misses fail "inliers cover at least 5% of the image", which is measured against the whole screenshot. Forwarded chat screenshots are a main way such images travel, so this is the largest recall gap.
 
 ### In-sample corpus (`npm run eval`)
 
@@ -169,14 +175,14 @@ category                                         n  TP  FN  TN  FP
 Photo-region spread: composites stopped by the rule 0.403 at most; weakest copy 0.731 (0.467 in the chrome corpus, 0.644 in the main corpus).
 ```
 
-### Critic r2 held-out set (not in the repo)
+### Independent held-out set 1 (not in the repo)
 
-16 public-domain and CC0 Commons files (bison, a protest crowd, a tornado traffic-cam still and an aerial view, tornado damage, 4 frames of a Berlin crowd sequence, a ranger photo, a tea cup on white and Commons' own crop of it, a mug, a sneaker), 8 transforms and 47 adversarial images the critic designed, in `/tmp/hw-r2/` on the build Mac. Run with the critic's own script.
+16 public-domain and CC0 Commons files (bison, a protest crowd, a tornado traffic-cam still and an aerial view, tornado damage, 4 frames of a Berlin crowd sequence, a ranger photo, a tea cup on white and Commons' own crop of it, a mug, a sneaker), 8 transforms and 47 adversarial images, built and run with their author's own scripts.
 
 ```
 category                                                 n  TP FN TN FP
 + crop70 (centre 70%, q70)                              10   9  1  .  .
-+ phone-light (critic's chrome, photo inside)           10   8  2  .  .
++ phone-light (phone post chrome, photo inside)         10   8  2  .  .
 + lowres-400-q35                                        10  10  0  .  .
 + meme-bar (white caption bar above)                    10   9  1  .  .
 + crop-ar-bright (16:9 or 9:16 crop, +12%)              10   9  1  .  .
@@ -195,7 +201,34 @@ ADV4 composite vs source of the pasted element           6   .  .  6  0
 TOTAL                                                  232  72  9 139  1
 ```
 
-Not counted: a composite verifies against its background photo in 5 of 6 cases, an original with a foreign element pasted over 12 to 30% of it in 3 of 3, the same photo in the same meme bar with other text in 1 of 1, and the text post with its last line edited in 1 of 1. The critic's identical-chrome sweep (one account's chrome, 10 photos, light and dark, photo heights 300, 420 and 560 px, same and different text): **0 of 540** verified.
+Not counted: a composite verifies against its background photo in 5 of 6 cases, an original with a foreign element pasted over 12 to 30% of it in 3 of 3, the same photo in the same meme bar with other text in 1 of 1, and the text post with its last line edited in 1 of 1. Set 1's identical-chrome sweep (one account's chrome, 10 photos, light and dark, photo heights 300, 420 and 560 px, same and different text): **0 of 540** verified.
+
+### Independent held-out set 2 (not in the repo, never tuned on)
+
+14 public-domain and CC0 Commons files (a storm-surge lifeguard stand and a second frame from the same series, a 1975 storm-surge wave, aerial and ground views of a train derailment, a container ship, harbour cranes, an iceberg at dusk, a hailstone, a packed metro platform, a night market, a tape measure on white). Five chrome layouts unlike the in-sample ones, in other fonts and sizes: a 1440×900 desktop news article (light and dark), a 1080×1080 brand card, an 828×1792 chat screenshot on a flat or a textured doodle wallpaper, a 1080×1920 story on a gradient, and a 750×1000 link card with a 220 px thumbnail, each with other text and with the same text. Composites unlike the in-sample ones: a rotated ellipse cutout, a sky or strip replacement, two separate patches, a 45% half splice, and a before/after diptych.
+
+```
+category                                                n    TP  FN   TN  FP   (v2 FP)
++ L1 news desktop, screenshot vs original              77    56  21    .   .
++ L2 brand card                                         66    60   6    .   .
++ L3 chat, doodle wallpaper                             33     9  24    .   .
++ L3 chat, flat wallpaper                               22    14   8    .   .
++ L4 gradient story                                     22    21   1    .   .
++ L5 link card, 220 px thumb                            22     0  22    .   .
++ same photo in two different chromes                   30    10  20    .   .
++ diptych vs either photo                               10     9   1    .   .
+- L1 identical chrome, other photo (+ same text)       385     .   .  385   0   (75)
+- L2 identical chrome, other photo (+ same text)       330     .   .  330   0    (2)
+- L3 identical chrome, doodle wallpaper (+ same text)  165     .   .  165   0   (73)
+- L3 identical chrome, flat wallpaper                  110     .   .  110   0   (44)
+- L4 identical chrome, other photo                     110     .   .  110   0    (1)
+- L5 identical chrome, other photo (+ same text)       110     .   .  110   0   (64)
+- composite vs source of the pasted part                30     .   .   30   0    (0)
+- same event, other frame (plain photos)                 3     .   .    3   0    (0)
+TOTAL                                                 1565   179 103 1243   0  (259)
+```
+
+Not counted: a composite verifies against its background photo in 7 of 15 ellipse cases, 7 of 10 strip cases and 3 of 5 two-patch cases; the 45% splice verifies against its 55% background in 3 of 5 and against its 45% source in 0 of 5. On the doodle wallpaper a 620×760 chat photo misses 6 of 11 against 1 of 11 on the flat one, because the per-cell keypoint budget lands on the doodles.
 
 ### Sealed held-out set (`npm run sealed:fetch`, `npm run sealed:eval`)
 
@@ -285,13 +318,15 @@ OpenCV.js is the single-file build: the WASM is embedded in `opencv.js`, so no `
 
 ## Limits
 
-- **Edited copies are confirmed, and the wording says so.** On the critic's set a composite verified against its background photo in 5 of 6 cases (with up to 35% of the frame foreign), an original with a foreign element pasted over 12 to 30% of it in 3 of 3, and a text post whose last line changed from "More soon." to "40 missing." on the near-duplicate route, every fine cell agreeing: at 320 px a phone text line is about 7 px tall, so **a one-line text edit in a screenshot is not detected**. In-sample, 8 of 24 composites verified against their background. Edits covering up to about a third of the frame are not detected either.
-- **A crop pasted into another photo** is refused when the match spans less than 45% of both photos' photo regions (20 of 20 in-sample, 6 of 6 on the critic's set). A larger pasted crop is confirmed as an edited copy.
-- **Frames shot moments apart from a fixed camera are confirmed.** Tripod frames 0.5 to 10 s apart verified on the sealed set (the waterfall clip; the creek clip, with more motion, was rejected) and, under v2, 6 of 6 tripod pairs on the critic's earlier set. Such frames differ less than genuine re-uploads do, so no threshold separates them without losing real copies.
+- **Edited copies are confirmed, and the wording says so.** On independent set 1 a composite verified against its background photo in 5 of 6 cases (with up to 35% of the frame foreign), an original with a foreign element pasted over 12 to 30% of it in 3 of 3, and a text post whose last line changed from "More soon." to "40 missing." on the near-duplicate route, every fine cell agreeing: at 320 px a phone text line is about 7 px tall, so **a one-line text edit in a screenshot is not detected**. In-sample, 8 of 24 composites verified against their background. Edits covering up to about a third of the frame are not detected either.
+- **A crop pasted into another photo** is refused when the match spans less than 45% of both photos' photo regions (20 of 20 in-sample, 6 of 6 on independent set 1, 30 of 30 on set 2). The largest spread among set 2's stopped composites was 0.44, just under the threshold, so a larger pasted crop is confirmed as an edited copy.
+- **Photos whose detail sits in under about 45% of the frame** (a wave under a dark sky, a lone subject on sky or sea, an object on a white backdrop) are refused by the same rule even as unedited screenshots: 22 of 282 true copies on independent set 2, 15 of them one storm photo. The refusal reason names both causes. These are safe misses.
+- **Small photos inside screenshots mostly miss**: a 220 px link-card thumbnail 22 of 22, a 520×390 chat photo in an 828×1792 screenshot 25 of 33, a 520 px photo in a 1440 px desktop article 15 of 22 (independent set 2). The "inliers cover at least 5% of the image" rule is measured against the whole screenshot.
+- **Frames shot moments apart from a fixed camera are confirmed.** Tripod frames 0.5 to 10 s apart verified on the sealed set (the waterfall clip; the creek clip, with more motion, was rejected) and, under v2, 6 of 6 tripod pairs on an earlier independent set. Such frames differ less than genuine re-uploads do, so no threshold separates them without losing real copies.
 - **Fixed cameras over hours or days.** A traffic cam, webcam or CCTV view can produce frames hours or days apart that are as alike as a re-encode, in similar light and with little in the scene moving. They may be confirmed, which would wrongly call a new image an old one. Not measured yet: the golden set needs such a case, and the receipt should say "same camera view" for a hash-route match with no geometric change.
-- **A zoomed or panned re-shot of a distant scene from the same standpoint, a minute or less later, can be confirmed** (critic r2 set: the CSD Berlin handheld frames 03 and 04). A zoom from one standpoint is a true homography, so geometry cannot tell it from a crop. The two stadium shots from one balcony on the sealed set are now rejected by the composite rule.
+- **A zoomed or panned re-shot of a distant scene from the same standpoint, a minute or less later, can be confirmed** (independent set 1: the CSD Berlin handheld frames 03 and 04). A zoom from one standpoint is a true homography, so geometry cannot tell it from a crop. The two stadium shots from one balcony on the sealed set are now rejected by the composite rule.
 - **Two different crops of one photo** that overlap without either being mostly inside the other can be refused by the composite rule.
-- **Low-texture images** (smoke, sky, dust, night, objects on plain backgrounds) often miss after crops, screenshots, stickers and re-upload chains: the dust storm misses 6 of 22 on the sealed set and the tea cup on white 8 of 8 on the critic's set. These are safe misses.
+- **Low-texture images** (smoke, sky, dust, night) often miss after crops, screenshots, stickers and re-upload chains: the dust storm misses 6 of 22 on the sealed set. These are safe misses.
 - **Mirrored copies** are rejected: a flipped image needs a homography with a negative determinant, which the sanity check refuses. Matching them would mean also matching any symmetric pair.
 - **Small insets and heavy crops** (a photo as a 240 px corner of a quote card, a quarter of a collage, a crop well under a fifth of the image) are usually "not confirmed".
 - **Images that are mostly text** (screenshots of tweets, quote cards) are confirmed only as near duplicates of each other: text cells are excluded from the keypoint route's photometric check, and the near-duplicate rule needs every region to agree.
@@ -303,7 +338,8 @@ OpenCV.js is the single-file build: the WASM is embedded in `opencv.js`, so no `
 ```
 npm ci
 npm test               # 88 tests: hashes, decision rules, URL safety (stubbed resolver, no network), the worker pool and its deadline,
-                       # full corpus, determinism, symmetry, identical chrome, composites
+                       # full corpus, determinism, symmetry, identical chrome, composites (about 3.5 min)
+npm run test:unit      # the 72 fast tests only, no image corpora (about 5 s; for CI)
 npm run eval           # in-sample tables on a worker pool; add -- --pairs for every pair; writes eval-results.json
 npm run sealed:fetch   # download the sealed held-out corpus (needs ffmpeg; the videos are downloaded once and cut locally)
 npm run sealed:eval    # sealed confusion table; report it, never tune on it
