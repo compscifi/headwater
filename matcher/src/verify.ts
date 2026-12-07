@@ -46,7 +46,11 @@ export async function verifyMatch(
   candidate: ImageInput,
   opts: VerifyOptions = {},
 ): Promise<MatchEvidence> {
-  const d = await verifyMatchDetailed(viral, candidate, opts);
+  return toEvidence(await verifyMatchDetailed(viral, candidate, opts));
+}
+
+/** The MatchEvidence fields of a detailed result. */
+export function toEvidence(d: MatchDetails): MatchEvidence {
   return {
     method: d.method,
     phash_distance: d.phash_distance,
