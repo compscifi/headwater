@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { comparePrepared, prepareImage, type MatchDetails, type PreparedImage } from "../src/index.ts";
 import { BASES, HARD_NEGATIVES, ORIGINALS_DIR, REAL_POSITIVES, SOURCES } from "./corpus.ts";
-import { generatedPath, TRANSFORMS } from "./make-transforms.ts";
+import { generatedPath, TEXT_ONLY_POST, TEXT_ONLY_REUPLOAD, textPostThumbPath, TRANSFORMS } from "./make-transforms.ts";
 
 export interface Pair {
   /** Row label in the confusion table. */
@@ -36,6 +36,8 @@ export function buildPairs(): Pair[] {
   }
   for (const [a, b] of REAL_POSITIVES) pairs.push({ category: "+ real copy on Commons", expected: true, viral: original(b), candidate: original(a) });
   pairs.push({ category: "+ real copy on Commons", expected: true, viral: original("eiffel-lightning-scan"), candidate: original("eiffel-lightning-edit") });
+  pairs.push({ category: "+ text-only post re-uploaded", expected: true, viral: TEXT_ONLY_REUPLOAD, candidate: TEXT_ONLY_POST });
+  pairs.push({ category: "+ text-only post re-uploaded", expected: true, viral: TEXT_ONLY_POST, candidate: TEXT_ONLY_REUPLOAD });
 
   const related = new Set<string>();
   const key = (a: string, b: string) => [a, b].sort().join("|");
@@ -58,6 +60,7 @@ export function buildPairs(): Pair[] {
     for (const t of TRANSFORMS) {
       pairs.push({ category: "- transform vs other photo", expected: false, viral: generatedPath(base, t), candidate: original(other) });
     }
+    pairs.push({ category: "- shared text-post template, other thumbnail", expected: false, viral: textPostThumbPath(base), candidate: textPostThumbPath(other) });
     for (const name of ["screenshot", "screenshot-light", "caption-bar", "chain"]) {
       const t = TRANSFORMS.find((x) => x.name === name)!;
       pairs.push({ category: `- shared ${name.startsWith("screenshot") ? "UI chrome" : "caption text"}`, expected: false, viral: generatedPath(base, t), candidate: generatedPath(other, t) });

@@ -4,7 +4,7 @@
  * `npm run eval` (the README records the table the values were picked from).
  */
 export const MATCH_CONFIG = {
-  version: "matcher/v1",
+  version: "matcher/v2",
 
   input: {
     /** Download cap for URL inputs. */
@@ -19,7 +19,7 @@ export const MATCH_CONFIG = {
   },
 
   hash: {
-    /** pHash: grayscale 32x32, 2-D DCT-II, low 8x8 block vs its median. */
+    /** pHash: grayscale 32x32, 2-D DCT-II, low 8x8 block vs the median of its 63 AC coefficients (DC bit always 0). */
     phashSize: 32,
     phashLowFreq: 8,
     /** dHash: grayscale 9x8, each bit is "right neighbour is brighter". */
@@ -86,6 +86,43 @@ export const MATCH_CONFIG = {
     flatBlockShare: 0.6,
     /** A cell is not scored when more than this share of its samples fall in UI blocks on either side. */
     maxGraphicShare: 0.5,
+  },
+
+  fine: {
+    /** Long side of the viral image for the near-duplicate pixel check (lowered to match a coarser candidate). */
+    maxSide: 320,
+    /** Fixed cell size at that scale. */
+    cellPx: 16,
+    /** A cell is scored when either side's grey-level std dev reaches this. */
+    minCellStd: 6,
+    /** A cell disagrees below this normalised cross-correlation. */
+    minCellNcc: 0.5,
+    /**
+     * A hash hit counts only when no group of more than maxCluster adjacent
+     * cells disagrees and at most this share of cells disagree. Measured:
+     * re-encodes, resizes, WebP and EXIF copies 0 to 2 cells; one text-post
+     * template around different thumbnails 7 to 8 cells.
+     */
+    maxCluster: 2,
+    maxDisagreeingShare: 0.03,
+  },
+
+  /**
+   * Second keypoint route for low-texture images (smoke, sky, night), where
+   * inliers cluster on the little texture there is and fail the spread or
+   * cell-count rules. It needs a strong geometric match and the fine pixel
+   * check over the overlap, rendered text and UI included. Measured on the
+   * tuning corpora: shared captions, app chrome and text-post templates
+   * that reach this route show disagreeing regions of 7 to 233 cells; the
+   * low-texture true copies 0 cells.
+   */
+  lowTexture: {
+    minInliers: 50,
+    minInlierRatio: 0.8,
+    minInlierSpread: 0.01,
+    minFineCells: 10,
+    maxDisagreeingShare: 0.05,
+    maxCluster: 2,
   },
 
   decision: {

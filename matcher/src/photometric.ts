@@ -163,3 +163,139 @@ export function photometricAgreement(viralFull: GrayImage, candidateFull: GrayIm
   }
   return { cellsCompared, cellsAgreeing, agreement: cellsCompared ? cellsAgreeing / cellsCompared : 0, cellsGraphic };
 }
+
+export interface FineAgreement {
+  /** Cells textured on at least one side and inside the overlap. */
+  cellsCompared: number;
+  /** Of those, cells whose aligned pixels correlate below the threshold (or are flat on one side only). */
+  cellsDisagreeing: number;
+  /** Largest 4-connected group of disagreeing cells. */
+  largestCluster: number;
+  /** Long side, in pixels, of the viral image at the comparison scale. */
+  side: number;
+}
+
+function boxBlur3(img: GrayImage): GrayImage {
+  const { width: w, height: h, data } = img;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      let n = 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) {
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
+          s += data[yy * w + xx]!;
+          n++;
+        }
+      }
+      out[y * w + x] = Math.round(s / n);
+    }
+  }
+  return { data: out, width: w, height: h };
+}
+
+/**
+ * Strict check for the near-duplicate (hash) path. Both images are brought
+ * to the same pixel density (never finer than the coarser of the two) and
+ * lightly blurred, the candidate is warped onto the viral image, and every
+ * fixed-size cell that is textured on either side is scored, rendered text
+ * and UI included. A real re-encode or resize agrees almost everywhere; a
+ * shared template around a different photo disagrees on the photo's cells.
+ */
+export function fineAgreement(viralFull: GrayImage, candidateFull: GrayImage, hFull: number[]): FineAgreement {
+  const { maxSide, cellPx, minCellStd, minCellNcc } = MATCH_CONFIG.fine;
+  const viralLong = Math.max(viralFull.width, viralFull.height);
+  const candLong = Math.max(candidateFull.width, candidateFull.height);
+  const scale = Math.sqrt(Math.abs(hFull[0]! * hFull[4]! - hFull[1]! * hFull[3]!));
+  const side = Math.max(cellPx, Math.round(Math.min(maxSide, viralLong * Math.min(1, scale))));
+  const vDown = downsample(viralFull, side);
+  const cDown = downsample(candidateFull, Math.max(1, Math.round(Math.min(candLong, (side / viralLong) * scale * candLong))));
+  const viral = boxBlur3(vDown.img);
+  const candidate = boxBlur3(cDown.img);
+  const sv = vDown.scale;
+  const sc = cDown.scale;
+  const h = [
+    (hFull[0]! * sc) / sv, (hFull[1]! * sc) / sv, hFull[2]! * sc,
+    (hFull[3]! * sc) / sv, (hFull[4]! * sc) / sv, hFull[5]! * sc,
+    hFull[6]! / sv, hFull[7]! / sv, hFull[8]!,
+  ] as const;
+
+  const cols = Math.floor(viral.width / cellPx);
+  const rows = Math.floor(viral.height / cellPx);
+  const cw = candidate.width;
+  const ch = candidate.height;
+  const cd = candidate.data;
+  const disagree = new Uint8Array(cols * rows);
+  let cellsCompared = 0;
+  let cellsDisagreeing = 0;
+  for (let cy = 0; cy < rows; cy++) {
+    for (let cx = 0; cx < cols; cx++) {
+      let n = 0;
+      let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+      for (let y = cy * cellPx; y < (cy + 1) * cellPx; y++) {
+        const py = y + 0.5;
+        for (let x = cx * cellPx; x < (cx + 1) * cellPx; x++) {
+          const px = x + 0.5;
+          const w = h[6] * px + h[7] * py + h[8];
+          const u = (h[0] * px + h[1] * py + h[2]) / w - 0.5;
+          const v = (h[3] * px + h[4] * py + h[5]) / w - 0.5;
+          if (!(u >= 0 && v >= 0 && u <= cw - 1 && v <= ch - 1)) continue;
+          const u0 = Math.min(cw - 2, Math.floor(u));
+          const v0 = Math.min(ch - 2, Math.floor(v));
+          const fu = u - u0;
+          const fv = v - v0;
+          const i = v0 * cw + u0;
+          const b = (cd[i]! * (1 - fu) + cd[i + 1]! * fu) * (1 - fv) + (cd[i + cw]! * (1 - fu) + cd[i + cw + 1]! * fu) * fv;
+          const a = viral.data[y * viral.width + x]!;
+          n++;
+          sa += a;
+          sb += b;
+          saa += a * a;
+          sbb += b * b;
+          sab += a * b;
+        }
+      }
+      if (n < MATCH_CONFIG.photometric.minCellCoverage * cellPx * cellPx) continue;
+      const ma = sa / n;
+      const mb = sb / n;
+      const va = Math.max(0, saa / n - ma * ma);
+      const vb = Math.max(0, sbb / n - mb * mb);
+      if (Math.max(va, vb) < minCellStd ** 2) continue;
+      cellsCompared++;
+      const ncc = Math.min(va, vb) < 1e-6 ? 0 : (sab / n - ma * mb) / Math.sqrt(va * vb);
+      if (ncc < minCellNcc) {
+        cellsDisagreeing++;
+        disagree[cy * cols + cx] = 1;
+      }
+    }
+  }
+  return { cellsCompared, cellsDisagreeing, largestCluster: largestCluster(disagree, cols, rows), side };
+}
+
+function largestCluster(mask: Uint8Array, cols: number, rows: number): number {
+  const seen = new Uint8Array(mask.length);
+  let best = 0;
+  const stack: number[] = [];
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || seen[start]) continue;
+    seen[start] = 1;
+    stack.push(start);
+    let size = 0;
+    while (stack.length) {
+      const k = stack.pop()!;
+      size++;
+      const x = k % cols;
+      const y = (k - x) / cols;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const nk = ny * cols + nx;
+        if (mask[nk] && !seen[nk]) {
+          seen[nk] = 1;
+          stack.push(nk);
+        }
+      }
+    }
+    best = Math.max(best, size);
+  }
+  return best;
+}

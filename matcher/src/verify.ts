@@ -2,7 +2,8 @@ import { MATCH_CONFIG } from "./config.ts";
 import { hammingDistance, hashToHex } from "./hash.ts";
 import type { FetchOptions } from "./fetch.ts";
 import { loadBytes, prepareImage, type ImageInput, type PreparedImage } from "./image.ts";
-import { matchKeypoints, type KeypointResult } from "./keypoints.ts";
+import { featuresOf, matchFeatures, type Features, type KeypointResult } from "./keypoints.ts";
+import { fineAgreement, type FineAgreement } from "./photometric.ts";
 
 /** The contract the Headwater pipeline consumes. */
 export interface MatchEvidence {
@@ -22,7 +23,15 @@ export interface MatchDetails extends MatchEvidence {
   phash_candidate: string;
   dhash_viral: string;
   dhash_candidate: string;
+  /** Keypoint evidence with the viral image as the source, then swapped. */
   keypoints: KeypointResult;
+  keypoints_reverse: KeypointResult;
+  /** Fine pixel check, run only on a hash hit (null otherwise), in each direction. */
+  fine: FineAgreement | null;
+  fine_reverse: FineAgreement | null;
+  /** Fine pixel check for the low-texture keypoint route, when it was tried. */
+  low_texture: FineAgreement | null;
+  low_texture_reverse: FineAgreement | null;
   timings_ms: { decode: number; keypoints: number; total: number };
 }
 
@@ -65,17 +74,53 @@ export async function comparePrepared(viral: PreparedImage, candidate: PreparedI
   return compareDetailed(viral, candidate, 0, performance.now());
 }
 
+/** What a verified row means; the receipt shows it with the evidence. */
+export const VERIFIED_MEANING = "same image, or a frame shot moments apart from the same spot";
+
+interface Direction {
+  kp: KeypointResult;
+  fine: FineAgreement | null;
+  lowTexture: FineAgreement | null;
+  decision: Pick<MatchEvidence, "method" | "verified" | "reason">;
+}
+
+async function judge(a: PreparedImage, fa: Features, b: PreparedImage, fb: Features, phash: number, dhash: number): Promise<Direction> {
+  const kp = await matchFeatures(a.working, fa, b.working, fb);
+  const { hash: h } = MATCH_CONFIG;
+  const fine = phash <= h.nearDuplicatePhash && dhash <= h.nearDuplicateDhash ? bestFineAlignment(a, b, kp) : null;
+  const lowTexture =
+    kp.homography && lowTextureEligible(kp) && keypointFailures(kp).length > 0 ? fineAgreement(a.working, b.working, kp.homography) : null;
+  return { kp, fine, lowTexture, decision: decide(phash, dhash, kp, fine, lowTexture) };
+}
+
+/**
+ * Near duplicates share their framing, so the pixel check tries both the
+ * corner-to-corner scaling and the RANSAC homography (when it is sane) and
+ * keeps whichever agrees better.
+ */
+function bestFineAlignment(a: PreparedImage, b: PreparedImage, kp: KeypointResult): FineAgreement {
+  const scaling = [b.working.width / a.working.width, 0, 0, 0, b.working.height / a.working.height, 0, 0, 0, 1];
+  const options = [fineAgreement(a.working, b.working, scaling)];
+  if (kp.homography && !kp.geometryProblem) options.push(fineAgreement(a.working, b.working, kp.homography));
+  return options.reduce((best, f) =>
+    f.largestCluster < best.largestCluster || (f.largestCluster === best.largestCluster && f.cellsDisagreeing < best.cellsDisagreeing) ? f : best,
+  );
+}
+
 async function compareDetailed(a: PreparedImage, b: PreparedImage, decodeMs: number, t0: number): Promise<MatchDetails> {
-  const kp = await matchKeypoints(a.working, b.working);
+  const [fa, fb] = await Promise.all([featuresOf(a.working), featuresOf(b.working)]);
   const phash = hammingDistance(a.phash, b.phash);
   const dhash = hammingDistance(a.dhash, b.dhash);
-  const { method, verified, reason } = decide(phash, dhash, kp);
+  const forward = await judge(a, fa, b, fb, phash, dhash);
+  const reverse = await judge(b, fb, a, fa, phash, dhash);
+  const { method, verified, reason } = combine(forward, reverse);
+  const weaker = forward.kp.inliers <= reverse.kp.inliers ? forward.kp : reverse.kp;
   return {
     method,
     phash_distance: phash,
     dhash_distance: dhash,
-    inliers: kp.inliers,
-    inlier_ratio: round(kp.inlierRatio, 4),
+    inliers: weaker.inliers,
+    inlier_ratio: round(weaker.inlierRatio, 4),
     verified,
     reason,
     config_version: MATCH_CONFIG.version,
@@ -83,25 +128,116 @@ async function compareDetailed(a: PreparedImage, b: PreparedImage, decodeMs: num
     phash_candidate: hashToHex(b.phash),
     dhash_viral: hashToHex(a.dhash),
     dhash_candidate: hashToHex(b.dhash),
-    keypoints: kp,
-    timings_ms: { decode: round(decodeMs, 1), keypoints: round(kp.ms, 1), total: round(performance.now() - t0, 1) },
+    keypoints: forward.kp,
+    keypoints_reverse: reverse.kp,
+    fine: forward.fine,
+    fine_reverse: reverse.fine,
+    low_texture: forward.lowTexture,
+    low_texture_reverse: reverse.lowTexture,
+    timings_ms: {
+      decode: round(decodeMs, 1),
+      keypoints: round(forward.kp.ms + reverse.kp.ms, 1),
+      total: round(performance.now() - t0, 1),
+    },
   };
+}
+
+/**
+ * Symmetric by construction: the pair is judged with each image as the
+ * viral one, and it is verified only when both directions pass.
+ */
+function combine(forward: Direction, reverse: Direction): Pick<MatchEvidence, "method" | "verified" | "reason"> {
+  const f = forward.decision;
+  const r = reverse.decision;
+  if (f.verified && r.verified) {
+    const method = f.method === r.method ? f.method : "orb_ransac";
+    const shown = f.method === method ? f : r;
+    return { method, verified: true, reason: shown.reason };
+  }
+  if (!f.verified) return { method: "none", verified: false, reason: f.reason };
+  return { method: "none", verified: false, reason: `${r.reason} (with the two images swapped)` };
 }
 
 export function decide(
   phash: number,
   dhash: number,
   kp: KeypointResult,
+  fine: FineAgreement | null = null,
+  lowTexture: FineAgreement | null = null,
 ): Pick<MatchEvidence, "method" | "verified" | "reason"> {
-  const { hash: h, decision: d } = MATCH_CONFIG;
-  if (phash <= h.nearDuplicatePhash && dhash <= h.nearDuplicateDhash) {
+  const { hash: h, fine: fc } = MATCH_CONFIG;
+  const hashHit = phash <= h.nearDuplicatePhash && dhash <= h.nearDuplicateDhash;
+  const fineOk =
+    fine !== null &&
+    fine.cellsCompared > 0 &&
+    fine.largestCluster <= fc.maxCluster &&
+    fine.cellsDisagreeing <= fc.maxDisagreeingShare * fine.cellsCompared;
+  if (hashHit && fineOk) {
     return {
       method: "perceptual_hash",
       verified: true,
-      reason: `near duplicate: pHash ${phash}/64 and dHash ${dhash}/64 within ${h.nearDuplicatePhash}/${h.nearDuplicateDhash}`,
+      reason:
+        `${VERIFIED_MEANING}: near duplicate, pHash ${phash}/64 and dHash ${dhash}/64, ` +
+        `aligned pixels agree in ${fine.cellsCompared - fine.cellsDisagreeing}/${fine.cellsCompared} fine cells`,
     };
   }
   const summary = `${kp.inliers} RANSAC inliers of ${kp.goodMatches} matches (${pct(kp.inlierRatio)})`;
+  const failures = keypointFailures(kp);
+  const ph = kp.photometric;
+  if (failures.length === 0) {
+    return {
+      method: "orb_ransac",
+      verified: true,
+      reason: `${VERIFIED_MEANING}: keypoint match, ${summary}, consistent homography, aligned pixels agree in ${ph.cellsAgreeing}/${ph.cellsCompared} cells`,
+    };
+  }
+  const lt = MATCH_CONFIG.lowTexture;
+  if (
+    lowTexture &&
+    lowTextureEligible(kp) &&
+    lowTexture.cellsCompared >= lt.minFineCells &&
+    lowTexture.largestCluster <= lt.maxCluster &&
+    lowTexture.cellsDisagreeing <= lt.maxDisagreeingShare * lowTexture.cellsCompared
+  ) {
+    return {
+      method: "orb_ransac",
+      verified: true,
+      reason:
+        `${VERIFIED_MEANING}: keypoint match on a low-texture image, ${summary}, consistent homography, ` +
+        `aligned pixels agree in ${lowTexture.cellsCompared - lowTexture.cellsDisagreeing}/${lowTexture.cellsCompared} fine cells`,
+    };
+  }
+  if (lowTexture) {
+    failures.push(
+      `low-texture check: aligned pixels differ in ${lowTexture.cellsDisagreeing}/${lowTexture.cellsCompared} fine cells ` +
+        `(largest region ${lowTexture.largestCluster} cells)`,
+    );
+  }
+  if (hashHit && fine) {
+    failures.unshift(
+      `hashes are close but aligned pixels differ in ${fine.cellsDisagreeing}/${fine.cellsCompared} fine cells ` +
+        `(largest region ${fine.largestCluster} cells)`,
+    );
+  }
+  return {
+    method: "none",
+    verified: false,
+    reason: `not confirmed as the same image: pHash ${phash}/64, dHash ${dhash}/64; ${summary}; ${failures.join("; ")}`,
+  };
+}
+
+function lowTextureEligible(kp: KeypointResult): boolean {
+  const lt = MATCH_CONFIG.lowTexture;
+  return (
+    !kp.geometryProblem &&
+    kp.inliers >= lt.minInliers &&
+    kp.inlierRatio >= lt.minInlierRatio &&
+    Math.min(kp.spreadViral, kp.spreadCandidate) >= lt.minInlierSpread
+  );
+}
+
+function keypointFailures(kp: KeypointResult): string[] {
+  const d = MATCH_CONFIG.decision;
   const spread = Math.min(kp.spreadViral, kp.spreadCandidate);
   const failures: string[] = [];
   if (kp.inliers < d.minInliers) failures.push(`fewer than ${d.minInliers} inliers`);
@@ -117,19 +253,7 @@ export function decide(
       failures.push(`aligned pixels agree in ${ph.cellsAgreeing}/${ph.cellsCompared} cells, need ${pct(d.minAgreement)}`);
     }
   }
-
-  if (failures.length === 0) {
-    return {
-      method: "orb_ransac",
-      verified: true,
-      reason: `keypoint match: ${summary}, consistent homography, aligned pixels agree in ${ph.cellsAgreeing}/${ph.cellsCompared} cells`,
-    };
-  }
-  return {
-    method: "none",
-    verified: false,
-    reason: `not the same image: pHash ${phash}/64, dHash ${dhash}/64; ${summary}; ${failures.join("; ")}`,
-  };
+  return failures;
 }
 
 function pct(x: number): string {

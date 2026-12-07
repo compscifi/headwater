@@ -13,9 +13,10 @@ beforeAll(async () => {
 
 /** Evidence without wall-clock timings, for exact comparison. */
 function stable(d: MatchDetails): unknown {
-  const { timings_ms: _t, keypoints, ...rest } = d;
+  const { timings_ms: _t, keypoints, keypoints_reverse, ...rest } = d;
   const { ms: _ms, ...kp } = keypoints;
-  return { ...rest, kp };
+  const { ms: _msr, ...kpr } = keypoints_reverse;
+  return { ...rest, kp, kpr };
 }
 
 describe("corpus", () => {
@@ -54,6 +55,22 @@ describe("determinism", () => {
       expect(strip[2]).toEqual(strip[0]);
     }
   }, 120_000);
+});
+
+describe("symmetry", () => {
+  it("gives the same verdict, with the two directions swapped, when the arguments are swapped", async () => {
+    const swapped = await runPairs(buildPairs().map((p) => ({ ...p, viral: p.candidate, candidate: p.viral })));
+    const differ = swapped.filter((r, i) => r.details.verified !== results[i]!.details.verified).map((r) => `${r.viral} vs ${r.candidate}`);
+    expect(differ).toEqual([]);
+    swapped.forEach((r, i) => {
+      const d = results[i]!.details;
+      expect(r.details.method).toBe(d.method);
+      expect(r.details.inliers).toBe(d.inliers);
+      const { ms: _a, ...forward } = d.keypoints;
+      const { ms: _b, ...reverse } = r.details.keypoints_reverse;
+      expect(reverse).toEqual(forward);
+    });
+  }, 600_000);
 });
 
 describe("verifyMatch", () => {

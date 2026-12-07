@@ -104,6 +104,38 @@ async function screenshotLight(img: Buffer): Promise<Buffer> {
   return sharp(full).resize({ width: Math.round(W * 0.6) }).jpeg({ quality: 80 }).toBuffer();
 }
 
+/**
+ * A text post rendered as an image, with an optional small photo below the
+ * text. Two posts that share the template and text but carry different
+ * thumbnails are a negative that perceptual hashes alone cannot reject.
+ */
+async function textPost(thumb: Buffer | null): Promise<Buffer> {
+  const W = 1080;
+  const H = 1350;
+  const lines = [
+    "Update from the harbour: the water came",
+    "up faster than anyone expected tonight.",
+    "Several streets near the old market are",
+    "closed and crews are asking people to",
+    "stay away from the seawall until morning.",
+    "We will keep this thread updated as we",
+    "hear more from the city.",
+  ];
+  const card = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <rect width="100%" height="100%" fill="#fff"/>
+    <circle cx="100" cy="110" r="44" fill="#0f766e"/>
+    <text x="170" y="100" font-family="${FONT}" font-weight="bold" font-size="40" fill="#0f172a">Harbor City Desk</text>
+    <text x="170" y="148" font-family="${FONT}" font-size="32" fill="#64748b">@harborcitydesk · 1h</text>
+    ${lines.map((l, i) => `<text x="60" y="${260 + i * 68}" font-family="${FONT}" font-size="40" fill="#0f172a">${escapeXml(l)}</text>`).join("")}
+    <text x="60" y="${H - 70}" font-family="${FONT}" font-size="32" fill="#64748b">812 reposts   2.4K likes</text></svg>`;
+  const layers = thumb ? [{ input: await sharp(thumb).resize(280, 200, { fit: "cover" }).toBuffer(), left: 60, top: 820 }] : [];
+  return sharp(Buffer.from(card)).composite(layers).jpeg({ quality: 85 }).toBuffer();
+}
+
+export const TEXT_ONLY_POST = `${GENERATED_DIR}text-only-post.jpg`;
+export const TEXT_ONLY_REUPLOAD = `${GENERATED_DIR}text-only-post--reupload.jpg`;
+export const textPostThumbPath = (base: string) => `${GENERATED_DIR}${base}--text-post-thumb.jpg`;
+
 export const TRANSFORMS: readonly Transform[] = [
   {
     name: "recompress-q20",
@@ -240,7 +272,12 @@ export async function makeTransforms(log = false): Promise<void> {
       await writeFile(generatedPath(base, t), out);
       if (log) console.log(`${base}--${t.name}.${t.ext}  ${(out.length / 1024).toFixed(0)} KB`);
     }
+    await writeFile(textPostThumbPath(base), await textPost(img));
   }
+  const post = await textPost(null);
+  await writeFile(TEXT_ONLY_POST, post);
+  const { width } = await size(post);
+  await writeFile(TEXT_ONLY_REUPLOAD, await jpeg(sharp(post).resize({ width: Math.round(width * 0.7) }), 60));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await makeTransforms(true);
