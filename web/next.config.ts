@@ -16,9 +16,29 @@ const securityHeaders = [
   },
 ];
 
+/**
+ * The matcher is loaded at run time by Node, not bundled (its worker pool starts a Worker from its own
+ * file), so the tracer cannot see it. These globs ship it, its production dependencies (sharp with its
+ * native binary, OpenCV.js) and core's fixtures and demo images with the trace function.
+ */
+const traceFiles = [
+  "../core/package.json",
+  "../core/fixtures/**",
+  "../matcher/package.json",
+  "../matcher/src/**",
+  "../matcher/node_modules/sharp/**",
+  "../matcher/node_modules/@img/**",
+  "../matcher/node_modules/@emnapi/**",
+  "../matcher/node_modules/@techstark/**",
+  "../matcher/node_modules/detect-libc/**",
+  "../matcher/node_modules/semver/**",
+  "../matcher/node_modules/tslib/**",
+];
+
 const nextConfig: NextConfig = {
   // Trace from the repo root so server code imported from ../core and ../matcher is bundled.
   outputFileTracingRoot: path.join(__dirname, ".."),
+  outputFileTracingIncludes: { "/api/trace": traceFiles },
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

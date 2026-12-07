@@ -1,0 +1,73 @@
+import { afterAll, describe, expect, it } from "vitest";
+
+import type { Receipt } from "@headwater/core";
+
+import type { TraceEvent } from "@/lib/trace-events";
+
+import { sharedMatcherPool } from "./matcher";
+import { planTrace } from "./plan";
+import { RawCache } from "./raw-cache";
+import { produceTrace } from "./trace-producer";
+
+async function collect(chip: string, deps: Parameters<typeof produceTrace>[2] = {}) {
+  const plan = planTrace({ kind: "chip", id: chip }, {});
+  if (plan.kind !== "run") throw new Error("expected a runnable plan");
+  const events: TraceEvent[] = [];
+  const cache = new RawCache();
+  for await (const event of produceTrace(plan, new AbortController().signal, { rawCache: cache, env: {}, ...deps })) events.push(event);
+  const done = events.find((e) => e.type === "done");
+  return { events, cache, receipt: done?.type === "done" ? (done.receipt as Receipt) : undefined };
+}
+
+afterAll(async () => {
+  await (await sharedMatcherPool().catch(() => null))?.close();
+});
+
+describe("the demo trace runs the real pipeline and the real matcher on sample subnet data", () => {
+  it("demo-eiffel: the earliest confirmed copy is the 1902 original, and the hard negative is rejected", async () => {
+    const { events, cache, receipt } = await collect("demo-eiffel");
+    expect(receipt).toBeDefined();
+    const r = receipt!;
+    expect(events[0]).toMatchObject({ type: "receipt_started", source: "sample" });
+    expect(r.fixture).toBe(true);
+    expect(r.fixture_kinds).toEqual(["hand_written"]);
+
+    expect(r.headwater).toMatchObject({ state: "result", author: "example_archive", posted_at: "2026-02-02T18:20:00.000Z" });
+    const byAuthor = new Map(r.copies.map((c) => [c.author, c.match]));
+    expect(byAuthor.get("example_archive")).toMatchObject({ method: "perceptual_hash", verified: true });
+    expect(byAuthor.get("example_newsdesk")).toMatchObject({ method: "orb_ransac", verified: true });
+    expect(byAuthor.get("example_lighthouse")).toMatchObject({ method: "none", verified: false });
+
+    // Every result row links a call whose raw document is stored and was carried in the stream.
+    const streamed = new Map(
+      events.flatMap((e) => (e.type === "call_recorded" && e.raw !== undefined ? [[e.callId, e.raw] as const] : [])),
+    );
+    for (const row of [r.viral_post, r.describe, ...r.copies, r.headwater, r.drift, r.amplifiers]) {
+      if (row.state !== "result") continue;
+      expect(row.raw_response_url).toMatch(/^\/api\/raw\/rcpt_[a-z0-9_]+\/c\d+_/);
+      expect(streamed.has(row.call_id!)).toBe(true);
+      expect(cache.get(r.receipt_id, row.call_id!)).not.toBeNull();
+    }
+    expect(JSON.stringify([...streamed.values()])).toMatch(/hand-written/);
+  }, 60_000);
+
+  it("demo-fresh: nothing upstream, and the receipt says what was searched", async () => {
+    const { receipt } = await collect("demo-fresh");
+    expect(receipt?.headwater.state).toBe("none_found");
+    expect(receipt?.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
+    expect(receipt?.copies).toEqual([]);
+  }, 60_000);
+});
+
+describe("cancelling", () => {
+  it("stops when the client goes away and still ends the stream", async () => {
+    const plan = planTrace({ kind: "chip", id: "demo-eiffel" }, {});
+    if (plan.kind !== "run") throw new Error("expected a runnable plan");
+    const abort = new AbortController();
+    abort.abort();
+    const events: TraceEvent[] = [];
+    for await (const event of produceTrace(plan, abort.signal, { rawCache: new RawCache(), env: {} })) events.push(event);
+    const done = events.find((e) => e.type === "done");
+    expect(done?.type === "done" && done.receipt?.copies.every((c) => c.state === "not_checked")).toBe(true);
+  }, 30_000);
+});

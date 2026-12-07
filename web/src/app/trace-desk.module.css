@@ -186,6 +186,12 @@
   cursor: pointer;
 }
 
+.chipNote {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
 .chip:disabled {
   border-style: dashed;
   border-color: var(--rule);

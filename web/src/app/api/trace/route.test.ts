@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Receipt } from "@headwater/core";
 
 import { createSseParser } from "@/lib/sse";
+import { SAMPLE_ONLY_REASON } from "@/server/plan";
 
 import { POST } from "./route";
 
@@ -22,13 +28,27 @@ function upload(bytes: Uint8Array<ArrayBuffer> | string, type: string): FormData
 const validLink = () => JSON.stringify({ link: "https://x.com/nasa/status/1234567890" });
 
 describe("POST /api/trace", () => {
-  it("streams one honest unavailable event for a valid link", async () => {
+  it("says plainly that a pasted link needs live keys, and calls no subnet", async () => {
     const response = await POST(request(validLink(), "application/json"));
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/event-stream");
-    expect(createSseParser()(await response.text())).toEqual([
-      { type: "unavailable", reason: "The trace pipeline is not connected yet." },
-    ]);
+    expect(createSseParser()(await response.text())).toEqual([{ type: "unavailable", reason: SAMPLE_ONLY_REASON }]);
+  });
+
+  it("runs an example from its id and streams a receipt, with the example's link kept on the server", async () => {
+    const response = await POST(request(JSON.stringify({ chip: "demo-fresh" }), "application/json"));
+    const events = createSseParser()(await response.text());
+    expect(events[0]).toMatchObject({ type: "receipt_started", source: "sample" });
+    const done = events.at(-1);
+    expect(done?.type).toBe("done");
+    expect(done?.type === "done" && done.receipt?.headwater.state).toBe("none_found");
+  });
+
+  it("does not run a live example on a sample deployment, and refuses an unknown example", async () => {
+    const live = await POST(request(JSON.stringify({ chip: "milton-space-maysak-2024" }), "application/json"));
+    expect(createSseParser()(await live.text())).toMatchObject([{ type: "unavailable", reason: expect.stringContaining("live subnet keys") }]);
+    const unknown = await POST(request(JSON.stringify({ chip: "nope" }), "application/json"));
+    expect(createSseParser()(await unknown.text())).toMatchObject([{ type: "unavailable" }]);
   });
 
   it("accepts an image upload whose bytes are a PNG", async () => {
@@ -58,21 +78,33 @@ describe("POST /api/trace", () => {
 
   it("counts only valid requests toward the rate limit", async () => {
     const from = "198.51.100.7";
+    const chipBody = JSON.stringify({ chip: "demo-fresh" });
     for (let i = 0; i < 12; i += 1) {
       const typo = await POST(request(JSON.stringify({ link: "https://x.com/nasa" }), "application/json", from));
       expect(typo.status).toBe(400);
     }
     for (let i = 0; i < 10; i += 1) {
-      const ok = await POST(request(validLink(), "application/json", from));
+      const ok = await POST(request(chipBody, "application/json", from));
       expect(ok.status).toBe(200);
       await ok.text();
     }
-    const limited = await POST(request(validLink(), "application/json", from));
+    const limited = await POST(request(chipBody, "application/json", from));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("600");
     expect((await limited.json()).error).toBe(
       "Too many traces from this address. Try again in 10 minutes.",
     );
+  });
+
+  it("keys the rate limit on Vercel's client address, not on a forged x-forwarded-for", async () => {
+    const chipBody = JSON.stringify({ chip: "demo-fresh" });
+    const headers = (forged: string) => ({ "x-vercel-forwarded-for": "203.0.113.77", "x-forwarded-for": forged, "content-type": "application/json" });
+    for (let i = 0; i < 10; i += 1) {
+      const ok = await POST(new Request("http://localhost/api/trace", { method: "POST", body: chipBody, headers: headers(`10.9.9.${i}`) }));
+      await ok.text();
+    }
+    const limited = await POST(new Request("http://localhost/api/trace", { method: "POST", body: chipBody, headers: headers("10.9.9.200") }));
+    expect(limited.status).toBe(429);
   });
 
   it("rejects an unrecognised link with a 400 and a plain message", async () => {
@@ -87,4 +119,86 @@ describe("POST /api/trace", () => {
     expect((await POST(request("{", "application/json"))).status).toBe(400);
     expect((await POST(request("link=x", "text/plain"))).status).toBe(400);
   });
+});
+
+describe("POST /api/trace: private addresses (core H2)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    "https://[::ffff:127.0.0.1]/a.jpg",
+    "https://localhost/a.png",
+    "https://127.0.0.1/a.jpg",
+    "https://2130706433/a.jpg",
+    "https://10.0.0.5/a.jpg",
+    "https://metadata.internal/a.jpg",
+  ])("refuses the pasted link %s before anything is fetched, with or without keys", async (link) => {
+    const body = JSON.stringify({ link });
+    expect((await POST(request(body, "application/json"))).status).toBe(400);
+    vi.stubEnv("DESEARCH_API_KEY", "dsk_test_key_123456");
+    vi.stubEnv("MACROCOSMOS_API_KEY", "mc_test_key_123456");
+    vi.stubEnv("CHUTES_API_KEY", "cpk_test_key_123456");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    expect((await POST(request(body, "application/json"))).status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("never fetches a loopback media URL that a subnet response names, in a live run through the route", async () => {
+    const hits: string[] = [];
+    const server = http.createServer((req, res) => {
+      hits.push(req.url ?? "");
+      res.writeHead(200, { "content-type": "image/jpeg" });
+      res.end("INTERNAL-SECRET");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      vi.stubEnv("DESEARCH_API_KEY", "dsk_test_key_123456");
+      vi.stubEnv("MACROCOSMOS_API_KEY", "mc_test_key_123456");
+      vi.stubEnv("CHUTES_API_KEY", "cpk_test_key_123456");
+
+      const describeBody = JSON.parse(
+        readFileSync(new URL("../../../../../core/fixtures/chutes/demo-eiffel.describe.json", import.meta.url), "utf8"),
+      ).cases[0].body;
+      const tweets = [`http://[::ffff:127.0.0.1]:${port}/b`, `http://localhost.:${port}/`].map((mediaUrl, i) => ({
+        id: `19890000000000000${i}`,
+        text: "lightning eiffel tower",
+        created_at: `2026-11-30T1${i}:00:00+00:00`,
+        url: `https://x.com/example_poster_${i}/status/19890000000000000${i}`,
+        user: { id: `u_${i}`, username: `example_poster_${i}`, name: "Example poster", followers_count: 10 },
+        media: [{ media_url: mediaUrl, type: "photo" }],
+      }));
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL | Request) => {
+          const url = new URL(String(input));
+          if (url.hostname === "llm.chutes.ai") return reply(describeBody);
+          if (url.hostname === "api.desearch.ai") return reply(url.pathname === "/twitter" ? tweets : url.pathname === "/web" ? { data: [] } : []);
+          return reply({ status: "success", data: [], meta: {} });
+        }),
+      );
+
+      const form = new FormData();
+      form.append("file", new File([new Uint8Array(readFileSync(new URL("../../../../../core/fixtures/demo-images/lighthouse.jpg", import.meta.url)))], "viral.jpg", { type: "image/jpeg" }));
+      const response = await POST(request(form));
+      const events = createSseParser()(await response.text());
+      expect(events[0]).toMatchObject({ type: "receipt_started", source: "live" });
+      const done = events.at(-1);
+      const receipt = (done?.type === "done" ? done.receipt : undefined) as Receipt;
+      expect(receipt.mode).toBe("live");
+      expect(receipt.copies).toHaveLength(2);
+      for (const copy of receipt.copies) {
+        expect(copy.state).toBe("not_checked");
+        expect(copy.reason).toMatch(/refusing to fetch a private address/);
+      }
+      expect(receipt.headwater.state).not.toBe("result");
+      expect(hits).toEqual([]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }, 30_000);
 });

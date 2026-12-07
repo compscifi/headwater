@@ -1,4 +1,6 @@
-import type { SubnetRef, TraceEvent } from "./trace-events";
+import type { Receipt } from "@headwater/core";
+
+import type { SubnetRef, TraceEvent, TraceSource } from "./trace-events";
 
 export type CallView = {
   callId: string;
@@ -21,7 +23,16 @@ export type Outcome =
   | { kind: "error"; message: string }
   | { kind: "unavailable"; reason: string };
 
-export type ReceiptView = { rows: RowView[]; outcome: Outcome };
+export type ReceiptView = {
+  rows: RowView[];
+  outcome: Outcome;
+  /** Whether the subnet answers are replayed samples or live. Known once the trace starts. */
+  source?: TraceSource;
+  /** The finished receipt, from the `done` event. */
+  receipt?: Receipt;
+  /** Stored raw documents carried in the stream, by call id. */
+  raws: Record<string, unknown>;
+};
 
 /** Raw responses are only ever served by this app's own route. */
 const RAW_ROUTE = "/api/raw/";
@@ -30,10 +41,16 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
   const rows = new Map<string, RowView>();
   const calls = new Map<string, CallView>();
   const callIdsByRow = new Map<string, string[]>();
+  const raws: Record<string, unknown> = {};
   let outcome: Outcome = { kind: "running" };
+  let source: TraceSource | undefined;
+  let receipt: Receipt | undefined;
 
   for (const event of events) {
     switch (event.type) {
+      case "receipt_started":
+        source = event.source;
+        break;
       case "row_started":
         rows.set(event.rowId, {
           rowId: event.rowId,
@@ -50,6 +67,7 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
       }
       case "call_recorded":
         if (!event.rawResponseUrl.startsWith(RAW_ROUTE)) break;
+        if (event.raw !== undefined) raws[event.callId] = event.raw;
         calls.set(event.callId, {
           callId: event.callId,
           subnet: event.subnet,
@@ -59,6 +77,7 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
         break;
       case "done":
         outcome = { kind: "done" };
+        receipt = event.receipt;
         break;
       case "error":
         outcome = { kind: "error", message: event.message };
@@ -77,5 +96,8 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
         .filter((call): call is CallView => call !== undefined),
     })),
     outcome,
+    source,
+    receipt,
+    raws,
   };
 }

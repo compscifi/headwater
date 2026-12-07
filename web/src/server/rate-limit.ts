@@ -6,7 +6,7 @@ import "server-only";
  * Best effort only: on Vercel each function instance has its own memory, cold
  * starts reset it, and concurrent instances do not share counts. It stops a
  * single client hammering one warm instance; a durable limit (KV or Postgres)
- * replaces it before the public demo.
+ * replaces it if the demo needs a global limit; no new service is signed up for here.
  */
 export type RateLimitResult =
   | { allowed: true; remaining: number }
@@ -34,7 +34,11 @@ export function createRateLimiter(options: { limit: number; windowMs: number }) 
   };
 }
 
+/**
+ * The caller's address. On Vercel, `x-vercel-forwarded-for` is set by the platform and a client cannot
+ * forge it, so it comes first; `x-real-ip` and `x-forwarded-for` are fallbacks for other hosts and tests.
+ */
 export function clientIp(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || headers.get("x-real-ip")?.trim() || "unknown";
+  const first = (name: string) => headers.get(name)?.split(",")[0]?.trim();
+  return first("x-vercel-forwarded-for") || first("x-real-ip") || first("x-forwarded-for") || "unknown";
 }

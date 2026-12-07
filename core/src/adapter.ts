@@ -13,7 +13,8 @@ export type AdapterMode = "live" | "fixture";
  * a bundler rewrites `import.meta.url`, so a bundled caller must pass `fixtureDir` explicitly).
  */
 export function defaultFixtureDir(): string {
-  return fileURLToPath(new URL("../fixtures/", import.meta.url));
+  // Built with path joins, not `new URL("../fixtures/", import.meta.url)`: a bundler tries to resolve that as a module.
+  return path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures") + path.sep;
 }
 
 export interface AdapterOptions {

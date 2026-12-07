@@ -14,9 +14,12 @@ export type AcceptedImageType = (typeof ACCEPTED_IMAGE_TYPES)[number];
 
 export type LinkKind = "x_post" | "reddit_post" | "image_url";
 
+/** What a browser reports for a file it cannot name (some platforms for .webp). The server decides from the bytes. */
+export const GENERIC_MIME_TYPES = ["", "application/octet-stream"] as const;
+
 export type TraceInput =
   | { kind: LinkKind; url: string }
-  | { kind: "image_upload"; name: string; type: AcceptedImageType; size: number };
+  | { kind: "image_upload"; name: string; type: AcceptedImageType | (typeof GENERIC_MIME_TYPES)[number]; size: number };
 
 export type ParseResult =
   | { ok: true; input: TraceInput }
@@ -175,14 +178,18 @@ const linkSchema = z
   });
 
 // Size before type, so an empty file reports "empty" rather than "not an image".
-const uploadSchema = z.object({
+const uploadFields = {
   name: z.string().trim().min(1).max(255),
   size: z
     .number()
     .int()
     .positive("The file is empty.")
     .max(MAX_UPLOAD_BYTES, "Images up to 4 MB can be uploaded."),
-  type: z.enum(ACCEPTED_IMAGE_TYPES, { error: NOT_AN_IMAGE }),
+};
+const uploadSchema = z.object({ ...uploadFields, type: z.enum(ACCEPTED_IMAGE_TYPES, { error: NOT_AN_IMAGE }) });
+const browserUploadSchema = z.object({
+  ...uploadFields,
+  type: z.enum([...ACCEPTED_IMAGE_TYPES, ...GENERIC_MIME_TYPES], { error: NOT_AN_IMAGE }),
 });
 
 function firstMessage(error: z.ZodError): string {
@@ -197,11 +204,15 @@ export function parseLink(value: unknown): ParseResult {
 }
 
 /**
- * The browser calls this with the file's declared type for quick feedback. The
- * server passes the type read from the file's bytes (`sniffImageType`) instead.
+ * The browser calls this with the file's declared type for quick feedback, and a generic type
+ * ("" or application/octet-stream) goes through to the server, which reads the bytes. The server
+ * passes the type read from the file's bytes (`sniffImageType`) instead, and gets no such leeway.
  */
-export function parseUpload(file: { name: string; type: string; size: number }): ParseResult {
-  const result = uploadSchema.safeParse(file);
+export function parseUpload(
+  file: { name: string; type: string; size: number },
+  options: { allowGenericType?: boolean } = {},
+): ParseResult {
+  const result = (options.allowGenericType ? browserUploadSchema : uploadSchema).safeParse(file);
   return result.success
     ? { ok: true, input: { kind: "image_upload", ...result.data } }
     : { ok: false, error: firstMessage(result.error) };
@@ -224,5 +235,11 @@ export function sniffImageType(bytes: Uint8Array): AcceptedImageType | null {
   return null;
 }
 
-/** Body of a JSON `POST /api/trace`. Uploads arrive as multipart form data instead. */
-export const traceJsonBody = z.object({ link: z.string() });
+/**
+ * Body of a JSON `POST /api/trace`: a pasted link, or the id of an example. Uploads arrive as multipart
+ * form data instead.
+ */
+export const traceJsonBody = z.union([
+  z.object({ chip: z.string().min(1).max(80) }),
+  z.object({ link: z.string() }),
+]);

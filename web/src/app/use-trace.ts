@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createSseParser } from "@/lib/sse";
 import { isTerminal, type TraceEvent } from "@/lib/trace-events";
 
-export type TraceRequest = { link: string } | { file: File };
+export type TraceRequest = { link: string } | { chip: string } | { file: File };
 
 export type TraceState =
   | { status: "idle" }
@@ -34,7 +34,7 @@ function buildInit(request: TraceRequest, signal: AbortSignal): RequestInit {
   return {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ link: request.link }),
+    body: JSON.stringify("chip" in request ? { chip: request.chip } : { link: request.link }),
     signal,
   };
 }

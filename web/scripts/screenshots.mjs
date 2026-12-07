@@ -1,13 +1,17 @@
 // Captures the home page states with headless Chrome.
 // Usage: start the app (npm run build && npm start), then
 //   node scripts/screenshots.mjs [baseUrl] [outDir]
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 
 import puppeteer from "puppeteer-core";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const outDir = process.argv[3] ?? "docs/screenshots";
-const chrome = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
+const chrome =
+  process.env.CHROME_PATH ??
+  ["/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((p) => existsSync(p)) ??
+  "/usr/bin/google-chrome";
 
 const viewports = [
   { name: "390x844", width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
@@ -33,15 +37,29 @@ try {
     await page.waitForSelector("[role=alert]");
     await page.screenshot({ path: `${outDir}/home-invalid-${name}.png` });
 
-    await page.focus("input[type=url]");
-    await page.keyboard.down("Control");
-    await page.keyboard.press("KeyA");
-    await page.keyboard.up("Control");
+    await page.$eval("input[type=url]", (input) => input.select());
     await page.keyboard.press("Backspace");
     await page.type("input[type=url]", "https://x.com/nasa/status/1234567890");
     await page.click("button[type=submit]");
     await page.waitForFunction(() => document.body.innerText.includes("Nothing was traced."));
     await page.screenshot({ path: `${outDir}/home-unavailable-${name}-full.png`, fullPage: true });
+
+    // An example: the full receipt on sample subnet data, with the matcher run for real.
+    for (const [chip, file] of [
+      ["Lightning on the Eiffel Tower", "receipt-eiffel"],
+      ["A fresh photo, nothing upstream", "receipt-fresh"],
+    ]) {
+      await page.reload({ waitUntil: "networkidle0" });
+      for (const button of await page.$$("button")) {
+        const text = await button.evaluate((el) => el.textContent ?? "");
+        if (text.startsWith(chip)) {
+          await button.click();
+          break;
+        }
+      }
+      await page.waitForFunction(() => document.body.innerText.includes("Finished in"), { timeout: 60000 });
+      await page.screenshot({ path: `${outDir}/${file}-${name}-full.png`, fullPage: true });
+    }
 
     await page.close();
   }

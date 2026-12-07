@@ -6,6 +6,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@/": fileURLToPath(new URL("./src/", import.meta.url)),
+      "@headwater/core": fileURLToPath(new URL("../core/src/index.ts", import.meta.url)),
       // `server-only` throws outside the react-server condition; tests run plain Node.
       "server-only": fileURLToPath(new URL("./test/server-only-stub.ts", import.meta.url)),
     },

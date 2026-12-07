@@ -165,3 +165,18 @@ describe("sniffImageType", () => {
     expect(sniffImageType(header)).toBeNull();
   });
 });
+
+describe("generic MIME types", () => {
+  const file = (type: string) => ({ name: "photo.webp", type, size: 1000 });
+
+  it("the browser check lets an unnamed type through so the server can read the bytes", () => {
+    expect(parseUpload(file("application/octet-stream"), { allowGenericType: true }).ok).toBe(true);
+    expect(parseUpload(file(""), { allowGenericType: true }).ok).toBe(true);
+    expect(parseUpload(file("image/svg+xml"), { allowGenericType: true }).ok).toBe(false);
+  });
+
+  it("the server check gets no such leeway", () => {
+    expect(parseUpload(file("application/octet-stream")).ok).toBe(false);
+    expect(parseUpload(file("")).ok).toBe(false);
+  });
+});

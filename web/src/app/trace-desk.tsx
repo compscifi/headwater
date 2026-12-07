@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type DragEvent, type FormEvent } from "react";
 
-import type { Chip } from "@/data/chips";
+import type { PublicChip } from "@/lib/chips";
 import { ACCEPTED_IMAGE_TYPES, parseLink, parseUpload } from "@/lib/trace-input";
 
 import { Receipt } from "./receipt";
@@ -15,13 +15,7 @@ function formatBytes(bytes: number): string {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function TraceDesk({
-  chips,
-  pipelineConnected,
-}: {
-  chips: Chip[];
-  pipelineConnected: boolean;
-}) {
+export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample" | "live" }) {
   const ids = useId();
   const labelId = `${ids}-label`;
   const linkId = `${ids}-link`;
@@ -37,13 +31,11 @@ export function TraceDesk({
 
   const running = state.status === "running";
   const shownError = inputError ?? (state.status === "rejected" ? state.message : null);
-  const anyPlaceholder = chips.some((chip) => chip.placeholder);
-  // Placeholder slots alone are decoration; the section waits for a real case.
-  const showExamples = chips.some((chip) => !chip.placeholder);
+  const anyLocked = chips.some((chip) => !chip.runnable);
 
   function chooseFile(next: File | undefined) {
     if (!next) return;
-    const parsed = parseUpload(next);
+    const parsed = parseUpload(next, { allowGenericType: true });
     if (!parsed.ok) {
       setInputError(parsed.error);
       return;
@@ -144,15 +136,16 @@ export function TraceDesk({
           </button>
         </div>
         <p id={hintId} className={styles.hint}>
-          An X or Reddit post, or an image link. Or{" "}
+          {mode === "live" ? "An X or Reddit post, or an image link. " : "This deployment replays sample subnet data, so pasting needs live keys. Pick an example below. "}
+          {mode === "live" ? "Or " : "You can still try "}
           <button
             type="button"
             className={`${styles.textButton} ${styles.inline}`}
             onClick={() => fileRef.current?.click()}
           >
-            choose an image
-          </button>{" "}
-          or drop one here, up to 4&nbsp;MB.
+            {mode === "live" ? "choose an image" : "a link or an image"}
+          </button>
+          {mode === "live" ? " or drop one here, up to 4\u00a0MB." : "."}
         </p>
         <input
           ref={fileRef}
@@ -170,40 +163,41 @@ export function TraceDesk({
         ) : null}
       </form>
 
-      {showExamples ? (
-        <section className={styles.examples} aria-labelledby={`${ids}-examples`}>
-          <h2 id={`${ids}-examples`} className={styles.label}>
-            Examples
-          </h2>
-          <ul className={styles.chips}>
-            {chips.map((chip) => (
-              <li key={chip.id}>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  disabled={chip.placeholder || running}
-                  onClick={() => {
-                    if (chip.placeholder) return;
-                    clearFile();
-                    setLink(chip.link);
-                    setInputError(null);
-                    void start({ link: chip.link });
-                  }}
-                >
-                  {chip.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {anyPlaceholder ? (
-            <p className={styles.hint}>
-              Examples coming. Each will be a public case with a documented origin.
-            </p>
-          ) : null}
-        </section>
-      ) : null}
+      <section className={styles.examples} aria-labelledby={`${ids}-examples`}>
+        <h2 id={`${ids}-examples`} className={styles.label}>
+          Examples
+        </h2>
+        <ul className={styles.chips}>
+          {chips.map((chip) => (
+            <li key={chip.id}>
+              <button
+                type="button"
+                className={styles.chip}
+                disabled={!chip.runnable || running}
+                title={chip.runnable ? chip.note : "Needs live subnet keys"}
+                onClick={() => {
+                  clearFile();
+                  setLink("");
+                  setInputError(null);
+                  void start({ chip: chip.id });
+                }}
+              >
+                {chip.label}
+                {chip.runnable ? null : <span className={styles.chipNote}>needs live keys</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className={styles.hint}>
+          {mode === "sample"
+            ? "The first two replay sample subnet data. The image matching on them runs for real. The others trace real posts and wait for live subnet keys."
+            : anyLocked
+              ? "Some examples are not available."
+              : "Each is a public case with a documented origin."}
+        </p>
+      </section>
 
-      <Receipt state={state} pipelineConnected={pipelineConnected} />
+      <Receipt state={state} />
     </>
   );
 }
