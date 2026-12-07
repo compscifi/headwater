@@ -69,11 +69,19 @@ export function buildPairs(): Pair[] {
   return pairs;
 }
 
-export interface PairResult extends Pair {
-  details: MatchDetails;
+interface Paths {
+  viral: string;
+  candidate: string;
 }
 
-export async function runPairs(pairs: Pair[]): Promise<PairResult[]> {
+export type PairResult<P extends Paths = Pair> = P & { details: MatchDetails };
+
+/** A pair that is reported but not counted (expected null). */
+export interface ReportedPair extends Omit<Pair, "expected"> {
+  expected: boolean | null;
+}
+
+export async function runPairs<P extends Paths>(pairs: P[]): Promise<PairResult<P>[]> {
   const cache = new Map<string, Promise<PreparedImage>>();
   const prepared = (path: string) => {
     let p = cache.get(path);
@@ -83,10 +91,11 @@ export async function runPairs(pairs: Pair[]): Promise<PairResult[]> {
     }
     return p;
   };
-  const results: PairResult[] = [];
+  const results: PairResult<P>[] = [];
   for (const pair of pairs) {
     const [a, b] = await Promise.all([prepared(pair.viral), prepared(pair.candidate)]);
-    results.push({ ...pair, viral: short(pair.viral), candidate: short(pair.candidate), details: await comparePrepared(a, b) });
+    const details = await comparePrepared(a, b);
+    results.push({ ...pair, viral: short(pair.viral), candidate: short(pair.candidate), details });
   }
   return results;
 }
@@ -96,7 +105,7 @@ export async function runPairs(pairs: Pair[]): Promise<PairResult[]> {
  * are taken under load. A comparison that passes the pool's deadline is
  * counted in `stalls` and run once more.
  */
-export async function runPairsPooled(pairs: Pair[], pool: MatcherPool): Promise<{ results: PairResult[]; stalls: string[] }> {
+export async function runPairsPooled<P extends Paths>(pairs: P[], pool: MatcherPool): Promise<{ results: PairResult<P>[]; stalls: string[] }> {
   const cache = new Map<string, Promise<Buffer>>();
   const bytes = (path: string) => {
     let b = cache.get(path);

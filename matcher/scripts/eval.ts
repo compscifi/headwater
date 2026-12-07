@@ -8,8 +8,9 @@ import { writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { createMatcherPool, MATCH_CONFIG } from "../src/index.ts";
 import { chromePairs, makeChrome } from "./chrome.ts";
+import { compositePairs, makeComposites } from "./composites.ts";
 import { makeTransforms } from "./make-transforms.ts";
-import { buildPairs, runPairsPooled, type PairResult } from "./pairs.ts";
+import { buildPairs, runPairsPooled, type Pair, type PairResult, type ReportedPair } from "./pairs.ts";
 import { platform } from "./platform.ts";
 
 const pad = (s: string | number, n: number) => String(s).padEnd(n);
@@ -74,6 +75,18 @@ function printPairs(results: PairResult[]): void {
   }
 }
 
+/** Prints the reported-only rows, then the counted ones as usual. */
+function reportMixed(name: string, results: PairResult<ReportedPair>[]): number {
+  const counted = results.filter((r): r is PairResult<Pair> => r.expected !== null);
+  const wrong = report(name, counted);
+  const reported = results.filter((r) => r.expected === null);
+  for (const cat of new Set(reported.map((r) => r.category))) {
+    const rs = reported.filter((r) => r.category === cat);
+    console.log(`  not counted: ${cat.trim()}: verified ${rs.filter((r) => r.details.verified).length}/${rs.length}`);
+  }
+  return wrong;
+}
+
 function report(name: string, results: PairResult[]): number {
   console.log(`\n== ${name} ==`);
   if (process.argv.includes("--pairs")) printPairs(results);
@@ -91,21 +104,29 @@ async function main(): Promise<void> {
   const t0 = performance.now();
   const size = Math.max(1, Math.min(8, availableParallelism() - 1));
   console.log(`config ${MATCH_CONFIG.version}; ${platform()}; ${size} workers`);
-  await Promise.all([makeTransforms(), makeChrome()]);
+  await Promise.all([makeTransforms(), makeChrome(), makeComposites()]);
   const pool = createMatcherPool({ size, deadlineMs: 60_000 });
   try {
     const insample = await runPairsPooled(buildPairs(), pool);
     const chrome = await runPairsPooled(chromePairs(), pool);
-    const wrong = report("In-sample corpus", insample.results) + report("Identical-chrome corpus (in-sample)", chrome.results);
-    const stalls = [...insample.stalls, ...chrome.stalls];
-    const ms = [...insample.results, ...chrome.results].map((r) => r.details.timings_ms.keypoints).sort((a, b) => a - b);
+    const composites = await runPairsPooled(compositePairs(), pool);
+    const wrong =
+      report("In-sample corpus", insample.results) +
+      report("Identical-chrome corpus (in-sample)", chrome.results) +
+      reportMixed("Composites, stickers and meme text (in-sample)", composites.results);
+    const stalls = [...insample.stalls, ...chrome.stalls, ...composites.stalls];
+    const ms = [...insample.results, ...chrome.results, ...composites.results].map((r) => r.details.timings_ms.keypoints).sort((a, b) => a - b);
     console.log(
       `\nKeypoint stage per pair, ${size} workers in parallel: median ${ms[Math.floor(ms.length / 2)]} ms, p95 ${ms[Math.floor(ms.length * 0.95)]} ms, max ${ms[ms.length - 1]} ms. ` +
         `${stalls.length} comparisons passed the 60 s deadline${stalls.length ? ` (${stalls.join("; ")})` : ""}. Total ${((performance.now() - t0) / 1000).toFixed(1)} s.`,
     );
     await writeFile(
       new URL("../eval-results.json", import.meta.url),
-      JSON.stringify({ config_version: MATCH_CONFIG.version, platform: platform(), stalls, insample: insample.results, chrome: chrome.results }, null, 1),
+      JSON.stringify(
+        { config_version: MATCH_CONFIG.version, platform: platform(), stalls, insample: insample.results, chrome: chrome.results, composites: composites.results },
+        null,
+        1,
+      ),
     );
     if (wrong) process.exitCode = 1;
   } finally {
