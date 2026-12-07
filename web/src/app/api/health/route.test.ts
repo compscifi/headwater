@@ -23,6 +23,7 @@ describe("GET /api/health", () => {
     expect(body).toMatchObject({
       ok: true,
       version: "dev",
+      pipeline: "not connected",
       subnets: {
         desearch: { configured: false },
         dataUniverse: { configured: false },
