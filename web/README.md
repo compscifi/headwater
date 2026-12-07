@@ -80,14 +80,21 @@ Refused before anything is fetched: IP literals (IPv4 in any notation the URL pa
 
 ## Vercel settings
 
-| Setting | Value |
-| --- | --- |
-| Framework preset | Next.js |
-| Root directory | `web` |
-| Build command | default (`next build`) |
-| Install command | default (`npm install`) |
-| Node.js version | 24.x (also pinned in `package.json` `engines`) |
-| Environment variables | `DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY`, `CHUTES_API_KEY`, `ITSAI_API_KEY` (server-side) |
+| Setting | Value | Where it lives |
+| --- | --- | --- |
+| Framework preset | Next.js | dashboard (auto-detected) |
+| Root directory | `web` | dashboard |
+| Include files outside the root directory in the Build Step | on | dashboard (on by default; must stay on once the site imports `../core` and `../matcher`) |
+| Build command | default (`next build`) | dashboard default |
+| Install command | default (`npm install`) | dashboard default |
+| Node.js version | 24.x | code: `engines.node` in `package.json` overrides the dashboard |
+| File tracing root | repo root | code: `outputFileTracingRoot` in `next.config.ts`, so files imported from `../core` and `../matcher` ship with the functions |
+| Ignored build step | skip when nothing under `web/`, `core/` or `matcher/` changed | code: `ignoreCommand` in `vercel.json` |
+| Environment variables | `DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY`, `CHUTES_API_KEY`, `ITSAI_API_KEY` (server-side) | dashboard |
+
+The ignore command diffs `HEAD` against `VERCEL_GIT_PREVIOUS_SHA` (the last successful deployment on that branch) and falls back to `HEAD^` when that is empty, as on a branch's first deployment. Vercel clones 10 commits deep, so if the previous SHA is older than that, or `HEAD` has no parent (the first commit), `git diff` errors and the build goes ahead. Every failure builds; only a clean "no changes" result skips. Pushes that only touch `reel/`, `research/`, `critique/` or the root notes skip the deploy.
+
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and a build on every pull request; Vercel's Git integration does the deploying.
 
 `/api/trace` sets `maxDuration = 60` and runs on the Node.js runtime, which is the default. `cacheComponents` is on, and under it an explicit `runtime` export is a build error.
 
