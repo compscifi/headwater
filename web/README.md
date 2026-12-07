@@ -92,7 +92,7 @@ Refused before anything is fetched: IP literals (IPv4 in any notation the URL pa
 | Ignored build step | skip when nothing under `web/`, `core/` or `matcher/` changed | code: `ignoreCommand` in `vercel.json` |
 | Environment variables | `DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY`, `CHUTES_API_KEY`, `ITSAI_API_KEY` (server-side) | dashboard |
 
-The ignore command diffs `HEAD` against `VERCEL_GIT_PREVIOUS_SHA` (the last successful deployment on that branch) and falls back to `HEAD^` when that is empty, as on a branch's first deployment. Vercel clones 10 commits deep, so if the previous SHA is older than that, or `HEAD` has no parent (the first commit), `git diff` errors and the build goes ahead. Every failure builds; only a clean "no changes" result skips. Pushes that only touch `reel/`, `research/`, `critique/` or the root notes skip the deploy.
+The ignore command diffs `HEAD` against `VERCEL_GIT_PREVIOUS_SHA`, the last successful deployment on that branch. When that is empty (a branch's first deployment, or the first commit), it builds. It does not fall back to `HEAD^`, because a branch pushed with several commits would then be judged by its last commit alone. Vercel clones 10 commits deep, so if the previous SHA is older than that, `git diff` errors and the build goes ahead. Every failure builds; only a clean "no changes" result skips. A new branch therefore gets one preview build on its first push. Pushes that only touch `reel/`, `research/`, `critique/` or the root notes skip the deploy.
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and a build on every pull request; Vercel's Git integration does the deploying.
 
