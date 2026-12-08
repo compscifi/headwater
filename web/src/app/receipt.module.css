@@ -675,6 +675,16 @@
   font-family: var(--font-mono), ui-monospace, monospace;
 }
 
+@media (pointer: fine) {
+  .windows a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
+
 @media (pointer: coarse) {
   .windows a {
     display: inline-flex;
