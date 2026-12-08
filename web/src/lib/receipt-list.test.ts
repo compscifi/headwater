@@ -79,6 +79,8 @@ describe("foldSummary", () => {
   it("is derived from the matcher's own numbers", () => {
     const base = { phash_distance: 4, dhash_distance: 5, inliers: 765, inlier_ratio: 0.81, verified: true, reason: "r" };
     expect(matchLine({ ...base, method: "orb_ransac" }).short).toBe("Same image: 765 RANSAC inliers");
+    expect(matchLine({ ...base, method: "perceptual_hash" }).short).toBe("Same image: pHash 4/64");
+    expect(matchLine({ ...base, phash_distance: null, dhash_distance: null, method: "perceptual_hash" }).short).toBe("Same image: pixel check");
     expect(matchLine({ ...base, method: "none", verified: false }).short).toBe("Not the same image: 765 RANSAC inliers");
   });
 });

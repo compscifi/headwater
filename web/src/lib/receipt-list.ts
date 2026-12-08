@@ -84,7 +84,7 @@ export function matchLine(match: MatchEvidence): { text: string; short: string; 
   const bits = match.phash_distance !== null && match.dhash_distance !== null ? `pHash ${match.phash_distance}/64, dHash ${match.dhash_distance}/64` : null;
   switch (match.method) {
     case "perceptual_hash":
-      return { confirmed: true, short: "Same image: pixel check", text: `Same image, confirmed by a pixel check after a perceptual-hash match (${bits}).` };
+      return { confirmed: true, short: `Same image: ${match.phash_distance !== null ? `pHash ${match.phash_distance}/64` : "pixel check"}`, text: `Same image, confirmed by a pixel check after a perceptual-hash match (${bits}).` };
     case "orb_ransac":
       return {
         confirmed: true,

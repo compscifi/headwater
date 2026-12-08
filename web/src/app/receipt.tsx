@@ -99,7 +99,7 @@ function Provenance({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData
             key={call.call_id}
             url={call.raw_response_url!}
             doc={raws[call.call_id]}
-            label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${labels.get(call.call_id) ?? call.endpoint}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
+            label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${full}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
           >
             <span title={full}>
               {call.netuid !== null && call.netuid !== rowNetuid ? `SN${call.netuid} ` : ""}
@@ -146,10 +146,11 @@ function Fold({ summary, children }: { summary: string | null; children: React.R
 }
 
 /** A stop's secondary prose: how the image was matched and what we know about the picture. The figure stays in the phone summary. */
-function StopNotes({ row, matchText }: { row: ListRow; matchText?: string }) {
+function StopNotes({ row, matchText, lead }: { row: ListRow; matchText?: string; lead?: React.ReactNode }) {
   const text = matchText ?? row.match?.text;
   return (
     <Fold summary={foldSummary(row)}>
+      {lead}
       {text ? <p className={styles.evidence}>{text}</p> : null}
       {row.imageNote ? <p className={styles.evidence}>Image: {row.imageNote}</p> : null}
     </Fold>
@@ -317,38 +318,42 @@ function FoundLine({ rows, receipt, raws, uploadUrl }: { rows: ReturnType<typeof
 function SetAside({ rows, receipt, raws }: { rows: ListRow[]; receipt: ReceiptData; raws: Raws }) {
   const narrow = useNarrow();
   if (rows.length === 0) return null;
-  const list = (
-      <ul>
-        {rows.map((row) => (
-          <li key={row.key} id={`row-${row.key}`}>
-            <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
-              <Thumb src={imageSrc(receipt, row.mediaUrl)} alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, not the same image`} size="stop" />
-              <div className={styles.stopText}>
-                <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
-                {row.said ? <p className={styles.asideSaid}>{quoted(row.said)}</p> : null}
-                {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
-                <Provenance row={row} receipt={receipt} raws={raws} />
-                <StopNotes row={row} matchText={row.match?.text.replace(/^Not the same image\.\s*/, "")} />
-                {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
-  );
   return (
     <div className={styles.aside}>
-      {narrow ? (
-        <details className={styles.fold}>
-          <summary>Checked and set aside: {rows.length}</summary>
-          {list}
-        </details>
-      ) : (
-        <>
-          <h3 className={styles.asideTitle}>Checked and set aside</h3>
-          {list}
-        </>
-      )}
+      <h3 className={styles.asideTitle}>Checked and set aside</h3>
+      <ul>
+        {rows.map((row) => {
+          const said = row.said ? <p className={styles.asideSaid}>{quoted(row.said)}</p> : null;
+          const meta = row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null;
+          const matchText = row.match?.text.replace(/^Not the same image\.\s*/, "");
+          const provenance = <Provenance row={row} receipt={receipt} raws={raws} />;
+          return (
+            <li key={row.key} id={`row-${row.key}`}>
+              <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
+                <Thumb src={imageSrc(receipt, row.mediaUrl)} alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, not the same image`} size="stop" />
+                <div className={styles.stopText}>
+                  <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
+                  {narrow ? (
+                    // On a phone the verdict, picture, tag and raw link stay; the quote and who and when fold with the match figures.
+                    <>
+                      {provenance}
+                      <StopNotes row={row} matchText={matchText} lead={<>{said}{meta}</>} />
+                    </>
+                  ) : (
+                    <>
+                      {said}
+                      {meta}
+                      {provenance}
+                      <StopNotes row={row} matchText={matchText} />
+                    </>
+                  )}
+                  {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
