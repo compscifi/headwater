@@ -25,7 +25,10 @@ export type TraceEvent =
   | { type: "note"; text: string; at: string }
   | { type: "done"; receipt: Receipt; at: string };
 
-/** What `row_started` carries for a `copy.*` row: the candidate being compared, in the receipt's field names. */
-export type CopyCandidate = Pick<Copy, "platform" | "author" | "posted_at" | "caption" | "media_url" | "url">;
+/** What `row_started` carries for a `copy.*` row: the candidate being compared and the subnet calls that found it, in the receipt's field names. */
+export type CopyCandidate = Pick<
+  Copy,
+  "platform" | "subnet" | "netuid" | "call_id" | "related_call_ids" | "author" | "posted_at" | "caption" | "media_url" | "url"
+>;
 
 export type TraceEventHandler = (event: TraceEvent) => void;
