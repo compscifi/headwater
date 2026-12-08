@@ -1,5 +1,5 @@
 export * from "./schema.ts";
-export type { TraceEvent, TraceEventHandler, RowId } from "./events.ts";
+export type { TraceEvent, TraceEventHandler, RowId, CopyCandidate } from "./events.ts";
 export { traceReceipt, reasonFor, DEFAULT_LIMITS, DEFAULT_STEP_TIMEOUTS_MS } from "./trace.ts";
 export type { TraceInput, TraceOptions, TraceAdapters, TraceLimits, VerifyMatch, MatcherAnswer, StepName } from "./trace.ts";
 export { SubnetAdapter, AdapterCallError, defaultFixtureDir, abortReasonText } from "./adapter.ts";

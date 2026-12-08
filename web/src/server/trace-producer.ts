@@ -128,7 +128,7 @@ export async function* produceTrace(
         out.push({ type: "receipt_started", receiptId: event.receipt_id, source: plan.source, ...(plan.inputLabel ? { inputLabel: plan.inputLabel } : {}) });
         break;
       case "row_started":
-        out.push({ type: "row_started", rowId: event.row, label: event.label, subnet: rowSubnet(event.row) });
+        out.push({ type: "row_started", rowId: event.row, label: event.label, subnet: rowSubnet(event.row), ...(event.data === undefined ? {} : { data: event.data }) });
         break;
       case "row_result":
         out.push({

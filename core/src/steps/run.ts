@@ -152,8 +152,8 @@ export class TraceRun {
     this.emit({ type: "note", text, at: this.at() });
   };
 
-  rowStarted(row: string, label: string): void {
-    this.emit({ type: "row_started", row, label, at: this.at() });
+  rowStarted(row: string, label: string, data?: unknown): void {
+    this.emit({ type: "row_started", row, label, ...(data === undefined ? {} : { data }), at: this.at() });
   }
 
   rowResult(row: string, state: RowState, reason: string | null, callIds: string[], data?: unknown): void {

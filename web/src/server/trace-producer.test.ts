@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createAdapters, Receipt as CoreReceipt, type Receipt } from "@headwater/core";
 
-import type { TraceEvent } from "@/lib/trace-events";
+import { parseCopyCandidate, type TraceEvent } from "@/lib/trace-events";
 
 import { buildList, buildModel, buildSearches, reachableCallIds, sampleBannerText } from "@/lib/receipt-list";
 import { foldEvents } from "@/lib/receipt-view";
@@ -115,6 +115,22 @@ describe("cancelling", () => {
     for await (const event of produceTrace(plan, abort.signal, { rawCache: new RawCache(), env: {} })) events.push(event);
     const done = events.find((e) => e.type === "done");
     expect(done?.type === "done" && done.receipt?.copies.every((c) => c.state === "not_checked")).toBe(true);
+  }, 30_000);
+});
+
+describe("copy candidates in the stream", () => {
+  it("row_started data for each copy row reaches the stream unchanged and parses as a CopyCandidate", async () => {
+    const { events, receipt } = await collect("demo-eiffel");
+    const starts = events.filter((e) => e.type === "row_started" && e.rowId.startsWith("copy."));
+    expect(starts.length).toBe(receipt!.copies.length);
+    for (const e of starts) {
+      if (e.type !== "row_started") continue;
+      const copy = receipt!.copies.find((c) => `copy.${c.copy_id}` === e.rowId)!;
+      expect(e.data).toEqual({ platform: copy.platform, author: copy.author, posted_at: copy.posted_at, caption: copy.caption, media_url: copy.media_url, url: copy.url });
+      expect(parseCopyCandidate(e.data)).toEqual(e.data);
+    }
+    expect(parseCopyCandidate(undefined)).toBeNull();
+    expect(parseCopyCandidate({ platform: "x" })).toBeNull();
   }, 30_000);
 });
 
