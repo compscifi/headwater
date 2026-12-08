@@ -498,7 +498,7 @@ const unique = (xs: string[]) => [...new Set(xs)];
 export function viaLine(searches: readonly Pick<SearchLine, "platform" | "source">[]): string | null {
   if (searches.length === 0) return null;
   const subnets = unique(searches.map((s) => /^SN\d+/.exec(s.source)?.[0] ?? s.source));
-  return `${unique(searches.map((s) => s.platform)).join(", ")} · ${subnets.join(", ")}`;
+  return `${unique(searches.map((s) => s.platform.replace(/,.*$/, ""))).join(", ")} · ${subnets.join(", ")}`;
 }
 
 export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): WindowLine[] {
