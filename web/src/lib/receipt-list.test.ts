@@ -19,6 +19,7 @@ import {
   thenAndNow,
   timingLine,
   upstream,
+  tracesPost,
   windowLines,
 } from "./receipt-list";
 
@@ -255,12 +256,21 @@ describe("the upstream line", () => {
         ],
       },
     } as unknown as Parameters<typeof windowLines>[0];
-    const s = (start: string, outcome: string) => ({ callId: start + outcome, platform: "X", source: "SN22 Desearch", endpoint: "GET /twitter", dates: "", query: "q", outcome, start, end: null });
-    const lines = windowLines(r, [s("2026-12-06T00:00:00Z", "0 posts"), s("2026-12-06T00:00:00Z", "failed (timeout)"), s("2025-12-07T00:00:00Z", "3 posts"), s("2026-01-01T00:00:00Z", "9 posts")]);
+    const s = (start: string, outcome: string, platform = "X", source = "SN22 Desearch") => ({ callId: start + outcome + platform, platform, source, endpoint: "GET /twitter", dates: "", query: "q", outcome, start, end: null });
+    const lines = windowLines(r, [s("2026-12-06T00:00:00Z", "0 posts"), s("2026-12-06T00:00:00Z", "failed (timeout)"), s("2025-12-07T00:00:00Z", "3 posts"), s("2025-12-07T00:00:00Z", "0 posts", "Reddit", "SN13 Data Universe"), s("2025-12-07T00:00:00Z", "1 post"), s("2026-01-01T00:00:00Z", "9 posts")]);
     expect(lines).toEqual([
-      { label: "365d", from: "7 Dec 2025", to: "10 Jun 2026", searches: 1, results: 3, failed: 0 },
-      { label: "1d", from: "6 Dec 2026", to: "7 Dec 2026", searches: 2, results: 0, failed: 1 },
+      { label: "365d", from: "7 Dec 2025", to: "10 Jun 2026", searches: 3, results: 4, failed: 0, via: "X, Reddit · SN22, SN13" },
+      { label: "1d", from: "6 Dec 2026", to: "7 Dec 2026", searches: 2, results: 0, failed: 1, via: "X · SN22" },
     ]);
+  });
+});
+
+describe("what was traced", () => {
+  it("calls an upload with no post the image, and a link or a post URL the post", () => {
+    const post = (url: string | null) => ({ url }) as Receipt["viral_post"];
+    expect(tracesPost({ input: { kind: "image_upload" } as Receipt["input"], viral_post: post(null) })).toBe(false);
+    expect(tracesPost({ input: { kind: "image_upload" } as Receipt["input"], viral_post: post("https://x.com/a/status/1") })).toBe(true);
+    expect(tracesPost({ input: { kind: "x_url" } as Receipt["input"], viral_post: post(null) })).toBe(true);
   });
 });
 

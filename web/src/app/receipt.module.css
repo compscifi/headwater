@@ -64,7 +64,7 @@
 
 .evidence {
   margin-top: 0.375rem;
-  max-width: 34rem;
+  max-width: 31rem;
   font-size: var(--t-small);
   line-height: 1.5;
   color: var(--slate);
@@ -98,7 +98,7 @@
 }
 
 .banner {
-  max-width: 40rem;
+  max-width: 36rem;
   padding: 0.875rem 1.125rem;
   border: 1px solid var(--rule);
   border-radius: 12px;
@@ -131,9 +131,8 @@
 
 @media (pointer: coarse) {
   .bannerMore summary {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
+    display: list-item;
+    padding-block: 0.6875rem;
   }
 }
 
@@ -384,6 +383,27 @@
   background: var(--night);
 }
 
+.via {
+  margin-top: 0.125rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--t-small);
+  color: var(--mist);
+}
+
+.viaLink {
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 0.2em;
+}
+
+@media (pointer: coarse) {
+  .viaLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 .windowDates {
   font-weight: 500;
   color: var(--mist);
@@ -456,7 +476,13 @@
 .sectionBody {
   display: grid;
   gap: 0.25rem;
+  max-width: 36rem;
   color: var(--mist);
+}
+
+.sectionBody .meta,
+.facts dd {
+  max-width: 33rem;
 }
 
 .accounts {
@@ -542,9 +568,8 @@
   }
 
   .searches summary {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
+    display: list-item;
+    padding-block: 0.6875rem;
   }
 }
 

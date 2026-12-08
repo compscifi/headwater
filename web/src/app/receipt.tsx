@@ -16,7 +16,9 @@ import {
   thenAndNow,
   tracedImageSrc,
   timingLine,
+  tracesPost,
   upstream,
+  searchAnchor,
   windowLines,
   type Headline,
   type ListRow,
@@ -240,8 +242,7 @@ function NegativeAnswer({ h, receipt, searches }: { h: Extract<Headline, { found
 }
 
 /** "The post you traced", or "The image you traced" when it was an image with no post behind it. */
-const tracedLabel = (receipt: ReceiptData) =>
-  receipt.input.kind === "x_url" || receipt.input.kind === "reddit_url" || receipt.viral_post.url ? "The post you traced" : "The image you traced";
+const tracedLabel = (receipt: ReceiptData) => (tracesPost(receipt) ? "The post you traced" : "The image you traced");
 
 function FoundLine({ rows, receipt, raws, uploadUrl }: { rows: ReturnType<typeof upstream>; receipt: ReceiptData; raws: Raws; uploadUrl: string | null }) {
   const tn = thenAndNow(receipt);
@@ -294,6 +295,17 @@ function SetAside({ rows, receipt, raws }: { rows: ListRow[]; receipt: ReceiptDa
   );
 }
 
+/** Opens the search list if it is closed, then goes to the window's first call in it. */
+function openSearchList(e: React.MouseEvent<HTMLAnchorElement>) {
+  const target = document.getElementById(e.currentTarget.hash.slice(1));
+  if (!target) return;
+  e.preventDefault();
+  const details = target.closest("details");
+  if (details) details.open = true;
+  target.scrollIntoView({ block: "center" });
+  history.replaceState(null, "", e.currentTarget.hash);
+}
+
 function NegativeLine({ traced, receipt, searches, raws, uploadUrl }: { traced: ListRow; receipt: ReceiptData; searches: SearchLine[]; raws: Raws; uploadUrl: string | null }) {
   const windows = windowLines(receipt, searches);
   return (
@@ -305,9 +317,13 @@ function NegativeLine({ traced, receipt, searches, raws, uploadUrl }: { traced: 
               {w.from === w.to ? w.from : `${w.from} to ${w.to}`}
             </p>
             <p className={styles.meta}>
-              {w.searches} search{w.searches === 1 ? "" : "es"}, {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, none the same image`}
+              <a className={styles.viaLink} href={`#${searchAnchor(w.label)}`} onClick={openSearchList}>
+                {w.searches} search{w.searches === 1 ? "" : "es"}
+              </a>
+              , {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, none the same image`}
               {w.failed > 0 ? `, ${w.failed} failed` : ""}
             </p>
+            {w.via ? <p className={styles.via}>{w.via}</p> : null}
           </li>
         ))}
         <li id="row-viral_post" className={styles.stop} data-traced>
@@ -333,11 +349,12 @@ function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; recei
   const total = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
   const summary = withHits === 0 ? `${total}, none returned a result` : `${total}, ${withHits} returned a result`;
   const groups = groupSearches(searches, receipt.searched.windows);
+  const anchored = new Set<string>();
   return (
     <details className={styles.searches} open={receipt.headwater.state !== "result"}>
       <summary>
-        {summary}. <span className={styles.whenClosed}>Show each one.</span>
-        <span className={styles.whenOpen}>Hide.</span>
+        {summary}.<span className={styles.whenClosed}> Show each one.</span>
+        <span className={styles.whenOpen}> Hide.</span>
       </summary>
       <ol className={styles.searchList}>
         {groups.map((g) => (
@@ -354,7 +371,7 @@ function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; recei
               {g.windows.map((w) => {
                 const call = receipt.calls.find((c) => c.call_id === w.callId);
                 return (
-                  <li key={w.callId}>
+                  <li key={w.callId} id={anchored.has(w.label) ? undefined : (anchored.add(w.label), searchAnchor(w.label))}>
                     {call?.raw_response_url ? (
                       <RawLink url={call.raw_response_url} doc={raws[w.callId]} label={`Open raw response: ${g.query}, ${w.label}, ${w.endpoint}`}>
                         {w.label}
@@ -409,7 +426,7 @@ function Footer({ receipt, searches, raws }: { receipt: ReceiptData; searches: S
         <div>
           <dt>Candidates</dt>
           <dd>
-            {c.found} found, {c.earlier_than_viral} earlier than the post, {c.compared} compared, {c.verified} confirmed as the same image
+            {c.found} found, {c.earlier_than_viral} earlier than {tracesPost(receipt) ? "the post" : "the image"}, {c.compared} compared, {c.verified} confirmed as the same image
             {c.not_compared > 0 ? `, ${c.not_compared} not compared` : ""}.
           </dd>
         </div>

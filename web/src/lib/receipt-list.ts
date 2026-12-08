@@ -473,8 +473,33 @@ export function thenAndNow(receipt: Receipt): { then: string | null; now: string
   return { then: head?.caption ?? null, now: receipt.viral_post.caption, quoted: false };
 }
 
+/** True when the input led to a post; false for an image with no post behind it. */
+export const tracesPost = (receipt: Pick<Receipt, "input" | "viral_post">): boolean =>
+  receipt.input.kind === "x_url" || receipt.input.kind === "reddit_url" || Boolean(receipt.viral_post.url);
+
 /** One searched window, oldest first: the dates it covered and what the searches in it returned. */
-export type WindowLine = { label: string; from: string | null; to: string | null; searches: number; results: number; failed: number };
+export type WindowLine = {
+  label: string;
+  from: string | null;
+  to: string | null;
+  searches: number;
+  results: number;
+  failed: number;
+  /** The platforms and subnets this window's calls went to, "X, Reddit · SN22, SN13"; null when it had none. */
+  via: string | null;
+};
+
+/** The id of the first search-list entry for a window; the window stop links to it. */
+export const searchAnchor = (windowLabel: string) => `search-${windowLabel}`;
+
+const unique = (xs: string[]) => [...new Set(xs)];
+
+/** "X, Reddit · SN22, SN13", from the searches themselves, in the order they were made. */
+export function viaLine(searches: readonly Pick<SearchLine, "platform" | "source">[]): string | null {
+  if (searches.length === 0) return null;
+  const subnets = unique(searches.map((s) => /^SN\d+/.exec(s.source)?.[0] ?? s.source));
+  return `${unique(searches.map((s) => s.platform)).join(", ")} · ${subnets.join(", ")}`;
+}
 
 export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): WindowLine[] {
   return [...receipt.searched.windows]
@@ -488,6 +513,7 @@ export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): 
         searches: inWindow.length,
         results: inWindow.reduce((n, s) => n + (Number.parseInt(s.outcome, 10) || 0), 0),
         failed: inWindow.filter((s) => s.outcome.startsWith("failed")).length,
+        via: viaLine(inWindow),
       };
     });
 }
