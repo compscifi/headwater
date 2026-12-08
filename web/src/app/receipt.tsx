@@ -853,7 +853,9 @@ function Below({ receipt, model, rows, ctx }: { receipt: ReceiptData; model: Ret
 /* ---------- the receipt, live and finished ---------- */
 
 function Banner({ receipt, sample }: { receipt: ReceiptData | undefined; sample: boolean }) {
-  const lead = receipt ? sampleBannerLead(receipt) : sample ? "Subnet answers are replayed from sample data; the image matching runs for real." : null;
+  let lead: string | null = null;
+  if (receipt) lead = sampleBannerLead(receipt);
+  else if (sample) lead = "Subnet answers are replayed from sample data; the image matching runs for real.";
   const more = receipt ? sampleBannerText(receipt) : null;
   if (!lead) return null;
   return (

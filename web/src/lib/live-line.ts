@@ -107,8 +107,14 @@ function startOf(call: LiveCall): string | null {
   return strOrNull(asRecord(call.request.body)?.start_date);
 }
 
-const isCopyData = (d: Record<string, unknown> | null): d is Record<string, unknown> & { copy_id: string } =>
+type CopyData = Receipt["copies"][number];
+type ViralData = Receipt["viral_post"];
+
+/** The finished copy row core sends on `row_result`; the fields the page reads are checked, the rest is core's schema. */
+const isCopyData = (d: Record<string, unknown> | null): d is Record<string, unknown> & CopyData =>
   !!d && typeof d.copy_id === "string" && typeof d.state === "string" && asRecord(d.match) !== null;
+
+const isViralData = (d: Record<string, unknown> | null): d is Record<string, unknown> & ViralData => !!d && typeof d.state === "string";
 
 function candidateRow(key: string, c: Candidate): ListRow {
   return {
@@ -162,14 +168,14 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
         if (!event.rowId.startsWith("copy.")) break;
         const key = event.rowId.slice("copy.".length);
         started.add(key);
-        const c = parseCandidate((event as { data?: unknown }).data);
+        const c = parseCandidate("data" in event ? event.data : undefined);
         if (c) stops.set(key, { key, status: "checking", at: Date.parse(c.posted_at), row: candidateRow(key, c) });
         break;
       }
       case "row_result": {
         const data = asRecord(event.data);
-        if (event.rowId === "viral_post" && data && typeof data.state === "string") {
-          const row = viralRow(data as unknown as Receipt["viral_post"]);
+        if (event.rowId === "viral_post" && isViralData(data)) {
+          const row = viralRow(data);
           traced = row.callIds.length === 0 ? { ...row, source: null } : row;
           const t = Date.parse(strOrNull(data.posted_at) ?? "");
           tracedAt = Number.isNaN(t) ? null : t;
@@ -191,7 +197,7 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
           stops.delete(key);
           break;
         }
-        const row = copyRow(data as unknown as Receipt["copies"][number], false);
+        const row = copyRow(data, false);
         if (row.rejected) {
           stops.delete(key);
           setAside.push(row);
