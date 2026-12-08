@@ -75,11 +75,16 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
     if (uploadUrl) URL.revokeObjectURL(uploadUrl);
   }, [uploadUrl]);
 
-  // A new trace takes the reader to the receipt, which is the point of the page.
+  // A new trace takes the reader to the receipt once, so the gauge sits at the top while the line draws below it.
+  // On a wide screen the page only moves if the receipt would start below the fold.
   useEffect(() => {
     if (state.status !== "running") return;
+    const receipt = document.getElementById("receipt");
+    if (!receipt) return;
+    const narrow = window.matchMedia("(max-width: 599.98px)").matches;
+    if (!narrow && receipt.getBoundingClientRect().top < window.innerHeight * 0.6) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("receipt")?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    receipt.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   }, [state.status]);
 
   function chooseFile(next: File | undefined) {
