@@ -45,7 +45,7 @@ export const MATCH_CONFIG = {
      * Raised to 3500 because the leftover budget goes to the strongest remaining
      * points, which in a screenshot are text, so the photo's share moved with the
      * font: the same thread screenshot of lighthouse.jpg rendered in DejaVu Sans
-     * (Linux CI) kept 442 photo keypoints against 508 in Helvetica (macOS), and its
+     * (Linux CI) kept 442 photo keypoints against 508 in Arial (macOS), and its
      * inliers spanned 42% of the photo region against the 45% minimum. At 3500 both
      * span 48 to 50%; at 5000, 54%.
      */
