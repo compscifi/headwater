@@ -316,9 +316,9 @@ function useFlip(ref: RefObject<HTMLOListElement | null>, signature: string) {
     const reduce = window.matchMedia(REDUCE).matches;
 
     // Read: where each item was (layout position plus any slide still running) and where it is now.
-    const moves: [HTMLElement, number][] = [];
     const fresh: HTMLElement[] = [];
     const next = new Map<string, number>();
+    const placed: { el: HTMLElement; top: number; height: number; from: number; running: number }[] = [];
     for (const el of kids) {
       const key = el.dataset.key ?? "";
       next.set(key, el.offsetTop);
@@ -327,9 +327,39 @@ function useFlip(ref: RefObject<HTMLOListElement | null>, signature: string) {
         fresh.push(el);
         continue;
       }
-      const running = new DOMMatrixReadOnly(getComputedStyle(el).transform === "none" ? undefined : getComputedStyle(el).transform).m42;
-      const dy = was + running - el.offsetTop;
-      if (Math.abs(dy) > 0.5) moves.push([el, dy]);
+      const transform = getComputedStyle(el).transform;
+      const running = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+      placed.push({ el, top: el.offsetTop, height: el.offsetHeight, from: was + running, running });
+    }
+
+    // Slide only what cannot pass through words on screen. All slides share one duration and easing, so two items'
+    // separation changes in step: if no two visible items overlap where the slides start, none overlap on the way
+    // (they never overlap where they end). New items are hidden until the slides land. A stop that grew (a
+    // confirmation adds its match line) would be crossed by the items below it; those jump instead.
+    const sliding = new Set(placed.filter((p) => Math.abs(p.from - p.top) > 0.5));
+    for (let changed = true; changed; ) {
+      changed = false;
+      const start = (p: (typeof placed)[number]) => (sliding.has(p) ? p.from : p.top);
+      for (let i = 0; i < placed.length; i++)
+        for (let j = i + 1; j < placed.length; j++) {
+          const a = placed[i];
+          const b = placed[j];
+          if (!sliding.has(a) && !sliding.has(b)) continue;
+          const overlap = Math.min(start(a) + a.height, start(b) + b.height) - Math.max(start(a), start(b));
+          if (overlap <= 1) continue;
+          sliding.delete(a);
+          sliding.delete(b);
+          changed = true;
+        }
+    }
+    const moves: [HTMLElement, number][] = [];
+    for (const p of placed) {
+      if (sliding.has(p)) moves.push([p.el, p.from - p.top]);
+      else if (p.running !== 0) {
+        // Stop a slide still in flight: dropping the transition ends it at its place.
+        p.el.style.transition = "none";
+        p.el.style.transform = "";
+      }
     }
     tops.current = next;
 

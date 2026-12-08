@@ -297,6 +297,11 @@
   top: 11px;
 }
 
+/* The spring mark is 64 px wide on a 24 px column: its contours need room before the headwater's picture. */
+.river > li[data-status="headwater"] {
+  padding-left: calc(var(--indent) + 12px);
+}
+
 /* Below the spring the stream leaves the circle at its bottom edge, never inside it. */
 .stop[data-status="headwater"] > .seg {
   top: 17.5px;
@@ -728,6 +733,11 @@
 
   .answer[data-split] {
     display: contents;
+  }
+
+  /* Done, on a phone: the counts are in the footer's "Counts" fold; the first screen keeps the gap and the headwater. */
+  .answer[data-split] .timing {
+    display: none;
   }
 
   .hero > .lineCol {
