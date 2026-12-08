@@ -4,7 +4,7 @@
  * `npm run eval` (the README records the table the values were picked from).
  */
 export const MATCH_CONFIG = {
-  version: "matcher/v3",
+  version: "matcher/v4",
 
   input: {
     /** Download cap for URL inputs. */
@@ -40,8 +40,16 @@ export const MATCH_CONFIG = {
     workingMaxSide: 800,
     /** Keypoints ORB detects before bucketing. */
     detectFeatures: 8000,
-    /** Keypoints kept (and described) per image after bucketing. */
-    nFeatures: 2500,
+    /**
+     * Keypoints kept (and described) per image after bucketing. 2500 in v3.
+     * Raised to 3500 because the leftover budget goes to the strongest remaining
+     * points, which in a screenshot are text, so the photo's share moved with the
+     * font: the same thread screenshot of lighthouse.jpg rendered in DejaVu Sans
+     * (Linux CI) kept 442 photo keypoints against 508 in Helvetica (macOS), and its
+     * inliers spanned 42% of the photo region against the 45% minimum. At 3500 both
+     * span 48 to 50%; at 5000, 54%.
+     */
+    nFeatures: 3500,
     /** Bucketing grid: each of bucketGrid^2 cells gets an equal share of nFeatures first. */
     bucketGrid: 8,
     scaleFactor: 1.2,
