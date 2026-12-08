@@ -262,6 +262,20 @@
   color: var(--slate);
 }
 
+@media (max-width: 599.98px) {
+  .form {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .hint {
+    margin-top: 0.5rem;
+  }
+
+  .also {
+    margin-top: 0.25rem;
+  }
+}
+
 @media (max-width: 30rem) {
   .primary {
     min-width: 5.5rem;

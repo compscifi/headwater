@@ -16,6 +16,7 @@ import {
   foldSummary,
   formatWhen,
   headline,
+  shortEndpoint,
   matchLine,
   thenAndNow,
   timingLine,
@@ -54,6 +55,16 @@ describe("matchLine", () => {
     expect(matchLine({ ...base, method: "orb_ransac" })).toMatchObject({ confirmed: true, text: expect.stringContaining("800 RANSAC inliers") });
     expect(matchLine({ ...base, method: "none", verified: false, inliers: 4 })).toMatchObject({ confirmed: false, text: expect.stringMatching(/^Not the same image/) });
     expect(matchLine({ ...base, method: "not_compared", verified: false, reason: "Not compared: timeout" })).toEqual({ confirmed: false, short: "Not compared: timeout", text: "Not compared: timeout" });
+  });
+});
+
+describe("shortEndpoint", () => {
+  it("keeps the method and the last segment of a long path, and leaves short paths and suffixes alone", () => {
+    expect(shortEndpoint("POST /sn13.v1.Sn13Service/OnDemandData")).toBe("POST …/OnDemandData");
+    expect(shortEndpoint("GET /twitter/user/posts · example_bigaccount")).toBe("GET /twitter/user/posts · example_bigaccount");
+    expect(shortEndpoint("GET /twitter · “lightning eiffel tower”")).toBe("GET /twitter · “lightning eiffel tower”");
+    expect(shortEndpoint("POST /sn13.v1.Sn13Service/OnDemandData · 7d")).toBe("POST …/OnDemandData · 7d");
+    expect(shortEndpoint("local record")).toBe("local record");
   });
 });
 

@@ -77,6 +77,8 @@
 
 .fold summary {
   display: list-item;
+  box-sizing: border-box;
+  min-height: 44px;
   padding-block: 0.6875rem;
   cursor: pointer;
   font-size: var(--t-small);
@@ -97,6 +99,10 @@
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: var(--t-small);
   line-height: 1.5;
+}
+
+.shortPath {
+  display: none;
 }
 
 .arrow {
@@ -668,6 +674,49 @@
 
 /* Phone length: tighter rhythm between stops and sections. */
 @media (max-width: 599.98px) {
+  .fullPath {
+    display: none;
+  }
+
+  .shortPath {
+    display: inline;
+  }
+
+  .receipt:not([data-phase="idle"]) {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+  }
+
+  .hero {
+    gap: 1.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .source {
+    padding: 1rem 1.125rem 0.5rem;
+    border-radius: 16px;
+  }
+
+  .source .said {
+    font-size: 1.375rem;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+
+  .stopBody[data-size="lead"] .thumb {
+    width: 5.5rem;
+    margin: 0.125rem 0.875rem 0.25rem 0;
+  }
+
+  .provenance {
+    gap: 0 1rem;
+    margin-top: 0.25rem;
+  }
+
+  .stopBody .fold {
+    margin-top: 0;
+  }
+
   /* A stop's picture floats beside the quote and who and when; the raw links and the disclosure take the full width below it. */
   .stopBody[data-has-image][data-size="stop"] {
     display: flow-root;
@@ -690,16 +739,26 @@
   }
 
   .aside {
-    margin-top: 2rem;
+    margin-top: 1rem;
+    padding-top: 0;
   }
 
   .sections {
-    margin-top: 2.5rem;
+    margin-top: 0;
   }
 
   .section,
   .footer {
-    padding-block: 1.25rem;
+    gap: 0.5rem;
+    padding-block: 1rem;
+  }
+
+  .footer {
+    padding-bottom: 0;
+  }
+
+  .sectionBody {
+    gap: 0;
   }
 
   .drift {

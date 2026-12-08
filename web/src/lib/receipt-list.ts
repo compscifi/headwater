@@ -100,6 +100,18 @@ export function matchLine(match: MatchEvidence): { text: string; short: string; 
   }
 }
 
+/**
+ * The phone form of a raw-call label: the method and the last path segment, "POST …/OnDemandData", for a long path.
+ * Anything after " · " (the query or account that tells two calls apart) stays.
+ */
+export function shortEndpoint(label: string): string {
+  const [endpoint, ...rest] = label.split(" · ");
+  const m = /^(\S+) (\/\S+)$/.exec(endpoint);
+  if (!m || m[2].length <= 24) return label;
+  const last = m[2].slice(m[2].lastIndexOf("/") + 1);
+  return [`${m[1]} …/${last}`, ...rest].join(" · ");
+}
+
 /** What a phone shows in place of a stop's image prose: the figure that matters, and a hint that an image note is inside. */
 export function foldSummary(row: Pick<ListRow, "match" | "imageNote">): string | null {
   if (!row.imageNote) return row.match?.short ?? null;

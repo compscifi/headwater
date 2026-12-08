@@ -12,6 +12,7 @@ import {
   groupSearches,
   imageSrc,
   sampleBannerLead,
+  shortEndpoint,
   sampleBannerText,
   splitMark,
   thenAndNow,
@@ -89,24 +90,30 @@ function Provenance({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData
   return (
     <p className={styles.provenance}>
       {words.length > 0 ? <span className={styles.tags}>{words.join(" · ")}</span> : null}
-      {calls.map((call, i) =>
-        call ? (
+      {calls.map((call, i) => {
+        if (!call) return null;
+        const full = labels.get(call.call_id) ?? call.endpoint;
+        const short = shortEndpoint(full);
+        return (
           <RawLink
             key={call.call_id}
             url={call.raw_response_url!}
             doc={raws[call.call_id]}
             label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${labels.get(call.call_id) ?? call.endpoint}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
           >
-            <span>
+            <span title={full}>
               {call.netuid !== null && call.netuid !== rowNetuid ? `SN${call.netuid} ` : ""}
-              <BreakAtSlashes text={labels.get(call.call_id) ?? call.endpoint} />
+              <span className={short === full ? undefined : styles.fullPath}>
+                <BreakAtSlashes text={full} />
+              </span>
+              {short === full ? null : <span className={styles.shortPath}>{short}</span>}
               <span aria-hidden="true" className={styles.arrow}>
                 ↗
               </span>
             </span>
           </RawLink>
-        ) : null,
-      )}
+        );
+      })}
     </p>
   );
 }
