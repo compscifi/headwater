@@ -496,8 +496,15 @@ function Gauge({ line, stopped }: { line: LiveLine; stopped: string | null }) {
   return (
     <div className={styles.answer} data-live>
       <div aria-live="polite">
+        {/* One line either way, so the number below it never moves. */}
         <p className={styles.kicker}>
-          Earliest copy found <span className={styles.soFar}>so far</span>
+          {best ? (
+            <>
+              Earliest copy found <span className={styles.soFar}>so far</span>
+            </>
+          ) : (
+            "No copy confirmed yet"
+          )}
         </p>
         <p className={styles.gap}>{number}</p>
         <p className={styles.gapSub}>{lede}</p>
