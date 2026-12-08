@@ -1,32 +1,43 @@
-/* The approved reel's room: night water, one river-blue for the line upstream and the headwater; links also carry an underline. */
+/* Three inks on a dark sheet: paper for words, water for provenance, contour for time. */
 :root {
-  --night: #06080b;
-  --deep: #0b0f14;
-  --pool: #0c1722;
-  --ink: #f2f4f7;
-  --mist: #b3bcc7;
-  --slate: #8a94a1;
-  --rule: #222931;
-  --edge: #3a434f;
-  --river: #5cb8ee;
-  --river-press: #3f9bd1;
+  --sheet: #0d0c0a;
+  --sheet-raised: #16140f;
+  --paper: #efe9d8;
+  --paper-soft: #b8b1a1;
+  --paper-faint: #8f897c;
+  --rule: #2b2822;
+  --edge: #666157;
+  --water: #6fa6d0;
+  --water-dim: #3d5f78;
+  --water-press: #5a93bf;
+  --contour: #bf8f70;
   --alert: #ff9b8f;
 
-  --t-display: clamp(2.75rem, 2rem + 3vw, 4.5rem);
-  --t-title: 1.75rem;
-  --t-lede: 1.25rem;
-  --t-body: 1rem;
-  --t-small: 0.875rem;
+  /* Five sizes plus the display. */
+  --t-display: clamp(3rem, 2.2rem + 3.4vw, 5.5rem);
+  --t-said-lead: 1.875rem;
+  --t-20: 1.25rem;
+  --t-16: 1rem;
+  --t-14: 0.875rem;
+  --gap: 24px;
+
+  --dur-press: 100ms;
+  --dur-settle: 240ms;
+  --dur-reach: 420ms;
+  --dur-sheet: 280ms;
+  --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-pen: cubic-bezier(0.55, 0, 0.3, 1);
 
   --desk: 40rem;
   --wide: 76rem;
   --gutter: clamp(1.25rem, 4vw, 3rem);
 }
 
-@media (max-width: 30rem) {
+@media (max-width: 599.98px) {
   :root {
-    --t-title: 1.5rem;
-    --t-lede: 1.125rem;
+    --t-said-lead: 1.5rem;
+    --gap: 16px;
   }
 }
 
@@ -39,16 +50,16 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  background: var(--night);
+  background: var(--sheet);
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--night);
-  color: var(--ink);
+  background: var(--sheet);
+  color: var(--paper);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: var(--t-body);
+  font-size: var(--t-16);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
@@ -82,28 +93,39 @@ input {
   color: inherit;
 }
 
-/* A link reads as a link by its underline, not by the blue alone: river is also the line's colour. */
+/* A link reads as a link by its underline, not by the blue alone: water is also the line's colour. */
 a {
-  color: var(--river);
+  color: var(--water);
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in srgb, var(--river) 45%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--water) 45%, transparent);
   text-underline-offset: 0.2em;
 }
 
 @media (hover: hover) {
+  a {
+    transition: text-decoration-color 120ms var(--ease-out);
+  }
+
   a:hover {
     text-decoration-color: currentColor;
   }
 }
 
 :focus-visible {
-  outline: 2px solid var(--river);
+  outline: 2px solid var(--water);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: #1d4763;
+  background: #2a4256;
+}
+
+/* Only words someone else wrote: captions, the drift pair, the traced post. Everything we say stays upright Geist. */
+.said-voice {
+  font-family: var(--font-said), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
 }
 
 .visually-hidden {
