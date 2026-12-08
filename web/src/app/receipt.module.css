@@ -70,6 +70,24 @@
   color: var(--slate);
 }
 
+/* Phone only (the component renders it under 600 px): the figure stays visible, the prose opens on tap. */
+.fold {
+  margin-top: 0.25rem;
+}
+
+.fold summary {
+  display: list-item;
+  padding-block: 0.6875rem;
+  cursor: pointer;
+  font-size: var(--t-small);
+  line-height: 1.35;
+  color: var(--slate);
+}
+
+.fold[open] summary {
+  padding-bottom: 0;
+}
+
 .provenance {
   display: flex;
   flex-wrap: wrap;
@@ -98,7 +116,7 @@
 }
 
 .banner {
-  max-width: 36rem;
+  max-width: 33rem;
   padding: 0.875rem 1.125rem;
   border: 1px solid var(--rule);
   border-radius: 12px;
@@ -482,7 +500,7 @@
 
 .sectionBody .meta,
 .facts dd {
-  max-width: 33rem;
+  max-width: 30rem;
 }
 
 .accounts {
@@ -645,6 +663,55 @@
     float: left;
     width: 7rem;
     margin: 0.25rem 1rem 0.5rem 0;
+  }
+}
+
+/* Phone length: tighter rhythm between stops and sections. */
+@media (max-width: 599.98px) {
+  /* A stop's picture floats beside the quote and who and when; the raw links and the disclosure take the full width below it. */
+  .stopBody[data-has-image][data-size="stop"] {
+    display: flow-root;
+  }
+
+  .stopBody[data-size="stop"] .thumb {
+    float: left;
+    width: 3.5rem;
+    margin: 0.25rem 0.875rem 0.25rem 0;
+  }
+
+  .stopBody[data-size="stop"] .provenance,
+  .stopBody[data-size="stop"] .fold {
+    clear: left;
+  }
+
+  .line {
+    gap: 1.25rem;
+    padding-top: 1.5rem;
+  }
+
+  .aside {
+    margin-top: 2rem;
+  }
+
+  .sections {
+    margin-top: 2.5rem;
+  }
+
+  .section,
+  .footer {
+    padding-block: 1.25rem;
+  }
+
+  .drift {
+    margin-top: 0;
+  }
+
+  .accounts {
+    margin-top: 0;
+  }
+
+  .facts {
+    gap: 0.75rem;
   }
 }
 

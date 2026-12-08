@@ -14,7 +14,7 @@ export type ListRow = {
   who: string | null;
   when: string | null;
   /** Local image-match result for a copy, in words. Null when no comparison applies. */
-  match: { text: string; confirmed: boolean } | null;
+  match: { text: string; short: string; confirmed: boolean } | null;
   /** Why a row is empty or was not checked. */
   reason: string | null;
   /** Extra lines (drift quotes, amplifier accounts). */
@@ -80,23 +80,30 @@ export function formatGap(ms: number | null): string | null {
 }
 
 /** The matcher's verdict in words: what ran, and the numbers it returned. */
-export function matchLine(match: MatchEvidence): { text: string; confirmed: boolean } {
+export function matchLine(match: MatchEvidence): { text: string; short: string; confirmed: boolean } {
   const bits = match.phash_distance !== null && match.dhash_distance !== null ? `pHash ${match.phash_distance}/64, dHash ${match.dhash_distance}/64` : null;
   switch (match.method) {
     case "perceptual_hash":
-      return { confirmed: true, text: `Same image, confirmed by a pixel check after a perceptual-hash match (${bits}).` };
+      return { confirmed: true, short: "Same image: pixel check", text: `Same image, confirmed by a pixel check after a perceptual-hash match (${bits}).` };
     case "orb_ransac":
       return {
         confirmed: true,
+        short: `Same image: ${match.inliers} RANSAC inliers`,
         text: `Same image, confirmed by keypoint matching: ${match.inliers} RANSAC inliers (ratio ${match.inlier_ratio?.toFixed(2)}), pixels agree after alignment.`,
       };
     case "none":
-      return { confirmed: false, text: `Not the same image. ${bits}; ${match.inliers} RANSAC inliers.` };
+      return { confirmed: false, short: `Not the same image: ${match.inliers} RANSAC inliers`, text: `Not the same image. ${bits}; ${match.inliers} RANSAC inliers.` };
     case "text_exact":
-      return { confirmed: match.verified, text: match.reason };
+      return { confirmed: match.verified, short: match.reason, text: match.reason };
     default:
-      return { confirmed: false, text: match.reason };
+      return { confirmed: false, short: match.reason, text: match.reason };
   }
+}
+
+/** What a phone shows in place of a stop's image prose: the figure that matters, and a hint that an image note is inside. */
+export function foldSummary(row: Pick<ListRow, "match" | "imageNote">): string | null {
+  if (!row.imageNote) return row.match?.short ?? null;
+  return row.match ? `${row.match.short} · image note` : "Image note";
 }
 
 const DRIFT_LABEL: Record<string, string> = {
