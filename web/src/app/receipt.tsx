@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Receipt as ReceiptData } from "@headwater/core";
 
 import {
   buildModel,
   callLabels,
+  foldSummary,
   formatWhen,
   groupSearches,
   imageSrc,
   sampleBannerLead,
+  shortEndpoint,
   sampleBannerText,
   splitMark,
   thenAndNow,
@@ -88,25 +90,70 @@ function Provenance({ row, receipt, raws }: { row: ListRow; receipt: ReceiptData
   return (
     <p className={styles.provenance}>
       {words.length > 0 ? <span className={styles.tags}>{words.join(" · ")}</span> : null}
-      {calls.map((call, i) =>
-        call ? (
+      {calls.map((call, i) => {
+        if (!call) return null;
+        const full = labels.get(call.call_id) ?? call.endpoint;
+        const short = shortEndpoint(full);
+        return (
           <RawLink
             key={call.call_id}
             url={call.raw_response_url!}
             doc={raws[call.call_id]}
-            label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${labels.get(call.call_id) ?? call.endpoint}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
+            label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${full}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
           >
-            <span>
+            <span title={full}>
               {call.netuid !== null && call.netuid !== rowNetuid ? `SN${call.netuid} ` : ""}
-              <BreakAtSlashes text={labels.get(call.call_id) ?? call.endpoint} />
+              <span className={short === full ? undefined : styles.fullPath}>
+                <BreakAtSlashes text={full} />
+              </span>
+              {short === full ? null : <span className={styles.shortPath}>{short}</span>}
               <span aria-hidden="true" className={styles.arrow}>
                 ↗
               </span>
             </span>
           </RawLink>
-        ) : null,
-      )}
+        );
+      })}
     </p>
+  );
+}
+
+const NARROW = "(max-width: 599.98px)";
+const subscribeNarrow = (notify: () => void) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+};
+
+/** True under 600 px. The receipt only renders after a trace, so the server snapshot never reaches a reader. */
+const useNarrow = () =>
+  useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+
+/** On a phone the children sit behind one disclosure; on a wide screen they are plain content, and nothing is hidden. */
+function Fold({ summary, children }: { summary: string | null; children: React.ReactNode }) {
+  const narrow = useNarrow();
+  if (!narrow || !summary) return children;
+  return (
+    <details className={styles.fold}>
+      <summary>{summary}</summary>
+      {children}
+    </details>
+  );
+}
+
+/** A stop's secondary prose: how the image was matched and what we know about the picture. The figure stays in the phone summary. */
+function StopNotes({ row, matchText, lead }: { row: ListRow; matchText?: string; lead?: React.ReactNode }) {
+  const text = matchText ?? row.match?.text;
+  return (
+    <Fold summary={foldSummary(row)}>
+      {lead}
+      {text ? <p className={styles.evidence}>{text}</p> : null}
+      {row.imageNote ? <p className={styles.evidence}>Image: {row.imageNote}</p> : null}
+    </Fold>
   );
 }
 
@@ -174,8 +221,7 @@ function Stop({
         {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
         {!row.said && row.reason ? <p className={styles.meta}>{row.reason}</p> : null}
         <Provenance row={row} receipt={receipt} raws={raws} />
-        {row.match ? <p className={styles.evidence}>{row.match.text}</p> : null}
-        {row.imageNote ? <p className={styles.evidence}>Image: {row.imageNote}</p> : null}
+        <StopNotes row={row} />
       </div>
     </div>
   );
@@ -270,26 +316,43 @@ function FoundLine({ rows, receipt, raws, uploadUrl }: { rows: ReturnType<typeof
 }
 
 function SetAside({ rows, receipt, raws }: { rows: ListRow[]; receipt: ReceiptData; raws: Raws }) {
+  const narrow = useNarrow();
   if (rows.length === 0) return null;
   return (
     <div className={styles.aside}>
       <h3 className={styles.asideTitle}>Checked and set aside</h3>
       <ul>
-        {rows.map((row) => (
-          <li key={row.key} id={`row-${row.key}`}>
-            <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
-              <Thumb src={imageSrc(receipt, row.mediaUrl)} alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, not the same image`} size="stop" />
-              <div className={styles.stopText}>
-                <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
-                {row.said ? <p className={styles.asideSaid}>{quoted(row.said)}</p> : null}
-                {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
-                <Provenance row={row} receipt={receipt} raws={raws} />
-                {row.match ? <p className={styles.evidence}>{row.match.text.replace(/^Not the same image\.\s*/, "")}</p> : null}
-                {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
+        {rows.map((row) => {
+          const said = row.said ? <p className={styles.asideSaid}>{quoted(row.said)}</p> : null;
+          const meta = row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null;
+          const matchText = row.match?.text.replace(/^Not the same image\.\s*/, "");
+          const provenance = <Provenance row={row} receipt={receipt} raws={raws} />;
+          return (
+            <li key={row.key} id={`row-${row.key}`}>
+              <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
+                <Thumb src={imageSrc(receipt, row.mediaUrl)} alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, not the same image`} size="stop" />
+                <div className={styles.stopText}>
+                  <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
+                  {narrow ? (
+                    // On a phone the verdict, picture, tag and raw link stay; the quote and who and when fold with the match figures.
+                    <>
+                      {provenance}
+                      <StopNotes row={row} matchText={matchText} lead={<>{said}{meta}</>} />
+                    </>
+                  ) : (
+                    <>
+                      {said}
+                      {meta}
+                      {provenance}
+                      <StopNotes row={row} matchText={matchText} />
+                    </>
+                  )}
+                  {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
+                </div>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -300,8 +363,7 @@ function openSearchList(e: React.MouseEvent<HTMLAnchorElement>) {
   const target = document.getElementById(e.currentTarget.hash.slice(1));
   if (!target) return;
   e.preventDefault();
-  const details = target.closest("details");
-  if (details) details.open = true;
+  for (let el = target.closest("details"); el; el = el.parentElement?.closest("details") ?? null) el.open = true;
   target.scrollIntoView({ block: "center" });
   history.replaceState(null, "", e.currentTarget.hash);
 }
@@ -401,6 +463,7 @@ function queriesSentText(receipt: ReceiptData, searches: SearchLine[]): string {
 }
 
 function Footer({ receipt, searches, raws }: { receipt: ReceiptData; searches: SearchLine[]; raws: Raws }) {
+  const narrow = useNarrow();
   const s = receipt.searched;
   const c = s.candidates;
   const timing = timingLine(receipt);
@@ -411,46 +474,77 @@ function Footer({ receipt, searches, raws }: { receipt: ReceiptData; searches: S
         .map((x) => `${x.platform === "web" ? "the web" : x.platform === "x" ? "X" : "Reddit"} via ${x.subnet === "desearch" ? "Desearch (SN22)" : "Data Universe (SN13)"}`),
     ),
   ];
+  const searched = (
+    <div>
+      <dt>Searched</dt>
+      <dd>
+        {sources.length > 0 ? `${sources.join(", ")}. ` : ""}
+        {receipt.viral_post.posted_at ? "Windows back from the post" : "Windows back from when you traced it"}: {s.windows.map((w) => w.label).join(", ") || "none"}.
+        {queriesSentText(receipt, searches)}
+        <SearchList searches={searches} receipt={receipt} raws={raws} />
+      </dd>
+    </div>
+  );
+  const notCovered = (
+    <div>
+      <dt>Not covered</dt>
+      <dd>{s.not_covered.join(", ")}.</dd>
+    </div>
+  );
+  const candidates = (
+    <div>
+      <dt>Candidates</dt>
+      <dd>
+        {c.found} found, {c.earlier_than_viral} earlier than {tracesPost(receipt) ? "the post" : "the image"}, {c.compared} compared, {c.verified} confirmed as the same image
+        {c.not_compared > 0 ? `, ${c.not_compared} not compared` : ""}.
+      </dd>
+    </div>
+  );
+  const notes =
+    receipt.notes.length > 0 ? (
+      <div>
+        <dt>Notes</dt>
+        <dd>
+          {receipt.notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </dd>
+      </div>
+    ) : null;
+  const receiptRow = (
+    <div>
+      <dt>Receipt</dt>
+      <dd>
+        <span className={styles.mono}>{receipt.receipt_id}</span>, {formatWhen(receipt.created_at)}.{timing ? ` ${timing}` : ""}
+      </dd>
+    </div>
+  );
   return (
     <footer className={styles.footer}>
-      <dl className={styles.facts}>
-        <div>
-          <dt>Searched</dt>
-          <dd>
-            {sources.length > 0 ? `${sources.join(", ")}. ` : ""}
-            {receipt.viral_post.posted_at ? "Windows back from the post" : "Windows back from when you traced it"}: {s.windows.map((w) => w.label).join(", ") || "none"}.
-            {queriesSentText(receipt, searches)}
-            <SearchList searches={searches} receipt={receipt} raws={raws} />
-          </dd>
-        </div>
-        <div>
-          <dt>Candidates</dt>
-          <dd>
-            {c.found} found, {c.earlier_than_viral} earlier than {tracesPost(receipt) ? "the post" : "the image"}, {c.compared} compared, {c.verified} confirmed as the same image
-            {c.not_compared > 0 ? `, ${c.not_compared} not compared` : ""}.
-          </dd>
-        </div>
-        <div>
-          <dt>Not covered</dt>
-          <dd>{s.not_covered.join(", ")}.</dd>
-        </div>
-        {receipt.notes.length > 0 ? (
-          <div>
-            <dt>Notes</dt>
-            <dd>
-              {receipt.notes.map((note) => (
-                <p key={note}>{note}</p>
-              ))}
-            </dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>Receipt</dt>
-          <dd>
-            <span className={styles.mono}>{receipt.receipt_id}</span>, {formatWhen(receipt.created_at)}.{timing ? ` ${timing}` : ""}
-          </dd>
-        </div>
-      </dl>
+      {narrow ? (
+        <>
+          <dl className={styles.facts}>
+            {searched}
+            {notCovered}
+          </dl>
+          <details className={styles.fold}>
+            <summary>Counts, notes and receipt id</summary>
+            <dl className={styles.facts}>
+              {candidates}
+              {notes}
+              {receiptRow}
+            </dl>
+          </details>
+        </>
+      ) : (
+        <dl className={styles.facts}>
+          {searched}
+          {candidates}
+          {notCovered}
+          {notes}
+          {receiptRow}
+        </dl>
+      )}
       <p className={styles.verdict}>A receipt says where a post came from, not whether it is true. Image matches are confirmed by local code, not by a model.</p>
     </footer>
   );
@@ -494,21 +588,27 @@ function FinishedReceipt({ receipt, raws, uploadUrl }: { receipt: ReceiptData; r
         <Section title="Who carried it further">
           <p>{amps.said ?? amps.reason}</p>
           {amps.details.length > 0 ? (
-            <ul className={styles.accounts}>
-              {amps.details.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
+            <Fold summary={`${amps.details.length} account${amps.details.length === 1 ? "" : "s"}`}>
+              <ul className={styles.accounts}>
+                {amps.details.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </Fold>
           ) : null}
           <Provenance row={amps} receipt={receipt} raws={raws} />
         </Section>
         <Section title="What the image shows">
           {rows.describe.said ? <p className={styles.asideSaid}>{quoted(rows.describe.said)}</p> : <p>{rows.describe.reason}</p>}
-          {rows.describe.details.map((line) => (
-            <p key={line} className={styles.meta}>
-              {line}
-            </p>
-          ))}
+          {rows.describe.details.length > 0 ? (
+            <Fold summary="Text and queries">
+              {rows.describe.details.map((line) => (
+                <p key={line} className={styles.meta}>
+                  {line}
+                </p>
+              ))}
+            </Fold>
+          ) : null}
           <Provenance row={rows.describe} receipt={receipt} raws={raws} />
         </Section>
       </div>

@@ -41,3 +41,17 @@
   margin-top: 0.25rem;
   font-size: var(--t-body);
 }
+
+@media (max-width: 599.98px) {
+  .page {
+    padding-bottom: 1rem;
+  }
+
+  .page:has([data-phase]:not([data-phase="idle"])) {
+    padding-top: 1.5rem;
+  }
+
+  .page:has([data-phase]:not([data-phase="idle"])) .masthead {
+    margin-bottom: 0.5rem;
+  }
+}

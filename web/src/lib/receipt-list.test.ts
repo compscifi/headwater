@@ -13,8 +13,10 @@ import {
   tracedImageSrc,
   unsentLines,
   formatGap,
+  foldSummary,
   formatWhen,
   headline,
+  shortEndpoint,
   matchLine,
   thenAndNow,
   timingLine,
@@ -52,7 +54,34 @@ describe("matchLine", () => {
     expect(matchLine({ ...base, method: "perceptual_hash" })).toMatchObject({ confirmed: true, text: expect.stringContaining("pHash 4/64") });
     expect(matchLine({ ...base, method: "orb_ransac" })).toMatchObject({ confirmed: true, text: expect.stringContaining("800 RANSAC inliers") });
     expect(matchLine({ ...base, method: "none", verified: false, inliers: 4 })).toMatchObject({ confirmed: false, text: expect.stringMatching(/^Not the same image/) });
-    expect(matchLine({ ...base, method: "not_compared", verified: false, reason: "Not compared: timeout" })).toEqual({ confirmed: false, text: "Not compared: timeout" });
+    expect(matchLine({ ...base, method: "not_compared", verified: false, reason: "Not compared: timeout" })).toEqual({ confirmed: false, short: "Not compared: timeout", text: "Not compared: timeout" });
+  });
+});
+
+describe("shortEndpoint", () => {
+  it("keeps the method and the last segment of a long path, and leaves short paths and suffixes alone", () => {
+    expect(shortEndpoint("POST /sn13.v1.Sn13Service/OnDemandData")).toBe("POST …/OnDemandData");
+    expect(shortEndpoint("GET /twitter/user/posts · example_bigaccount")).toBe("GET /twitter/user/posts · example_bigaccount");
+    expect(shortEndpoint("GET /twitter · “lightning eiffel tower”")).toBe("GET /twitter · “lightning eiffel tower”");
+    expect(shortEndpoint("POST /sn13.v1.Sn13Service/OnDemandData · 7d")).toBe("POST …/OnDemandData · 7d");
+    expect(shortEndpoint("local record")).toBe("local record");
+  });
+});
+
+describe("foldSummary", () => {
+  const match = { text: "long", short: "Same image: 765 RANSAC inliers", confirmed: true };
+  it("keeps the figure and says when an image note is folded in too", () => {
+    expect(foldSummary({ match, imageNote: null })).toBe("Same image: 765 RANSAC inliers");
+    expect(foldSummary({ match, imageNote: "a grey frame we made" })).toBe("Same image: 765 RANSAC inliers · image note");
+    expect(foldSummary({ match: null, imageNote: "a grey frame we made" })).toBe("Image note");
+    expect(foldSummary({ match: null, imageNote: null })).toBeNull();
+  });
+  it("is derived from the matcher's own numbers", () => {
+    const base = { phash_distance: 4, dhash_distance: 5, inliers: 765, inlier_ratio: 0.81, verified: true, reason: "r" };
+    expect(matchLine({ ...base, method: "orb_ransac" }).short).toBe("Same image: 765 RANSAC inliers");
+    expect(matchLine({ ...base, method: "perceptual_hash" }).short).toBe("Same image: pHash 4/64");
+    expect(matchLine({ ...base, phash_distance: null, dhash_distance: null, method: "perceptual_hash" }).short).toBe("Same image: pixel check");
+    expect(matchLine({ ...base, method: "none", verified: false }).short).toBe("Not the same image: 765 RANSAC inliers");
   });
 });
 
