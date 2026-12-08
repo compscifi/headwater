@@ -146,6 +146,30 @@ describe("end-to-end fixture trace: recycled photo from an X link", () => {
     for (const e of copyResults) if (e.type === "row_result") expect(() => Copy.parse(e.data)).not.toThrow();
   });
 
+  it("every copy.* row_started carries the candidate it compares (demo-eiffel)", async () => {
+    const { receipt, events } = await run(
+      { kind: "image_url", url: "https://images.example/viral.jpg", caption: "Lightning on the Eiffel Tower tonight", posted_at: "2026-11-20T14:05:00Z" },
+      scenarioAdapters({ chutes: "demo-eiffel", desearch: "demo-eiffel", du: "demo-eiffel" }),
+      "recycled-photo",
+    );
+    const starts = events.flatMap((e) => (e.type === "row_started" && e.row.startsWith("copy.") ? [e] : []));
+    expect(starts.length).toBe(receipt.copies.length);
+    expect(starts.length).toBeGreaterThan(0);
+    for (const e of starts) {
+      const copy = receipt.copies.find((c) => `copy.${c.copy_id}` === e.row)!;
+      expect(e.data).toEqual({
+        platform: copy.platform,
+        author: copy.author,
+        posted_at: copy.posted_at,
+        caption: copy.caption,
+        media_url: copy.media_url,
+        url: copy.url,
+      });
+      expect(typeof (e.data as { posted_at: unknown }).posted_at).toBe("string");
+      expect((e.data as { media_url: unknown }).media_url).not.toBeUndefined();
+    }
+  });
+
   it("scores captions through It's AI when enabled, and says when a caption is too short", async () => {
     const { receipt } = await run({ kind: "x_url", url: VIRAL_URL }, scenarioAdapters({ itsAi: "recycled-photo" }));
     expect(receipt.text_check.state).toBe("result");
