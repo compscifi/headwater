@@ -38,7 +38,10 @@ const traceFiles = [
 const nextConfig: NextConfig = {
   // Trace from the repo root so server code imported from ../core and ../matcher is bundled.
   outputFileTracingRoot: path.join(__dirname, ".."),
-  outputFileTracingIncludes: { "/api/trace": traceFiles },
+  outputFileTracingIncludes: {
+    "/api/trace": traceFiles,
+    "/api/demo-image": ["../core/package.json", "../core/fixtures/demo-images/**"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

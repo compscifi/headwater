@@ -1,24 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Libre_Franklin, Source_Serif_4 } from "next/font/google";
-
+import { Geist, Geist_Mono } from "next/font/google";
 
 import "./globals.css";
 
-const serif = Source_Serif_4({
-  subsets: ["latin"],
-  variable: "--font-serif",
-  axes: ["opsz"],
-  style: ["normal", "italic"],
-});
-
-const sans = Libre_Franklin({
+const sans = Geist({
   subsets: ["latin"],
   variable: "--font-sans",
 });
 
-const mono = IBM_Plex_Mono({
+const mono = Geist_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
   variable: "--font-mono",
 });
 
@@ -29,13 +20,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
-  colorScheme: "light",
+  themeColor: "#06080b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

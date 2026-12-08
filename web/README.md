@@ -20,7 +20,7 @@ npm run typecheck
 npm test             # vitest
 ```
 
-Screenshots of the home page (idle, invalid input, submitted) at 390x844 and 1440x900:
+Screenshots at 390x844 and 1440x900 (home idle, home invalid input, and the Eiffel and fresh-photo receipts as viewport captures that land on the answer; the `-full.png` files are full-page captures for internal QA):
 
 ```sh
 npm run build && npm start &

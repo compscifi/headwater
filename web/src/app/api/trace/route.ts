@@ -18,7 +18,12 @@ import { produceTrace } from "@/server/trace-producer";
 // rejected when cacheComponents is on).
 export const maxDuration = 60;
 
-const limiter = createRateLimiter({ limit: 10, windowMs: 10 * 60 * 1000 });
+/**
+ * Live traces call paid subnets, so they are capped hard. A sample replay calls none and costs a little local
+ * CPU, so it gets its own, much higher cap: a judge comparing both examples on two screens never meets it.
+ */
+export const TRACE_LIMITS = { live: { limit: 10, windowMs: 10 * 60 * 1000 }, sample: { limit: 120, windowMs: 10 * 60 * 1000 } } as const;
+const limiters = { live: createRateLimiter(TRACE_LIMITS.live), sample: createRateLimiter(TRACE_LIMITS.sample) };
 const MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 64 * 1024;
 
 function jsonError(status: number, error: string, headers?: HeadersInit) {
@@ -78,8 +83,8 @@ export async function POST(request: Request) {
   const plan = planTrace(parsed.request);
   if (plan.kind === "unavailable") return streamResponse(unavailableStream(plan.reason));
 
-  // Only valid input counts: a typo costs nothing, a trace calls paid subnets.
-  const limit = limiter(clientIp(request.headers));
+  // Only valid input counts: a typo costs nothing. Sample replays and live traces are counted apart.
+  const limit = limiters[plan.source](clientIp(request.headers));
   if (!limit.allowed) {
     return jsonError(
       429,

@@ -1,27 +1,32 @@
+/* The approved reel's room: night water, one river-blue for the line upstream and the headwater; links also carry an underline. */
 :root {
-  --paper: #ffffff;
-  --ink: #161616;
-  --ink-2: #4a4a4a;
-  --ink-3: #6b6b6b;
-  --rule: #d9d9d9;
-  --field: #767676;
-  --river: #0d5f6f;
-  --river-press: #094856;
-  --alert: #a3261c;
+  --night: #06080b;
+  --deep: #0b0f14;
+  --pool: #0c1722;
+  --ink: #f2f4f7;
+  --mist: #b3bcc7;
+  --slate: #8a94a1;
+  --rule: #222931;
+  --edge: #3a434f;
+  --river: #5cb8ee;
+  --river-press: #3f9bd1;
+  --alert: #ff9b8f;
 
-  --size-display: 2.75rem;
-  --size-lede: 1.375rem;
-  --size-body: 1.0625rem;
-  --size-ui: 0.875rem;
+  --t-display: clamp(2.75rem, 2rem + 3vw, 4.5rem);
+  --t-title: 1.75rem;
+  --t-lede: 1.25rem;
+  --t-body: 1rem;
+  --t-small: 0.875rem;
 
-  --measure: 36rem;
-  --radius: 4px;
+  --desk: 40rem;
+  --wide: 76rem;
+  --gutter: clamp(1.25rem, 4vw, 3rem);
 }
 
 @media (max-width: 30rem) {
   :root {
-    --size-display: 2.25rem;
-    --size-lede: 1.25rem;
+    --t-title: 1.5rem;
+    --t-lede: 1.125rem;
   }
 }
 
@@ -34,17 +39,18 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  background: var(--night);
 }
 
 body {
   margin: 0;
-  background: var(--paper);
+  min-height: 100dvh;
+  background: var(--night);
   color: var(--ink);
-  font-family: var(--font-serif), Georgia, serif;
-  font-size: var(--size-body);
-  line-height: 1.6;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: var(--t-body);
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  font-optical-sizing: auto;
 }
 
 h1,
@@ -59,12 +65,14 @@ dd {
 }
 
 h1,
-h2 {
+h2,
+h3 {
   text-wrap: balance;
 }
 
 p,
-dd {
+dd,
+li {
   text-wrap: pretty;
 }
 
@@ -74,10 +82,19 @@ input {
   color: inherit;
 }
 
+/* A link reads as a link by its underline, not by the blue alone: river is also the line's colour. */
 a {
   color: var(--river);
+  text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
+  text-decoration-color: color-mix(in srgb, var(--river) 45%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) {
+  a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 :focus-visible {
@@ -86,7 +103,7 @@ a {
 }
 
 ::selection {
-  background: #cfe3e7;
+  background: #1d4763;
 }
 
 .visually-hidden {
@@ -106,6 +123,7 @@ a {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

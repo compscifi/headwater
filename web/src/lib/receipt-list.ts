@@ -26,6 +26,8 @@ export type ListRow = {
   imageNote?: string | null;
   /** A candidate the matcher rejected or never compared. Shown after the confirmed copies, and quieter. */
   rejected: boolean;
+  /** The image the post carried, as the receipt names it (a copy's or the traced post's `media_url`). */
+  mediaUrl?: string | null;
 };
 
 const PLATFORM: Record<string, string> = { x: "X", reddit: "Reddit", web: "Web", upload: "Your image", text: "Pasted text" };
@@ -71,9 +73,10 @@ export function formatGap(ms: number | null): string | null {
   const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
   if (hours < 1) return `${plural(Math.max(1, Math.round(ms / 60_000)), "minute")}`;
   if (hours < 48) return plural(Math.round(hours), "hour");
-  if (days < 60) return plural(Math.round(days), "day");
-  if (days < 730) return plural(Math.round(days / 30.4), "month");
-  return plural(Math.round(days / 365.25), "year");
+  if (days < 61) return plural(Math.round(days), "day");
+  // Months and years round down: a receipt never says an image is older than it is.
+  if (days < 730) return plural(Math.floor(days / 30.44), "month");
+  return plural(Math.floor(days / 365.25), "year");
 }
 
 /** The matcher's verdict in words: what ran, and the numbers it returned. */
@@ -129,6 +132,7 @@ export function buildList(receipt: Receipt): ListRow[] {
     callIds: callIdsOf(v),
     isHeadwater: false,
     rejected: false,
+    mediaUrl: v.media_url,
   });
 
   const d = receipt.describe;
@@ -172,6 +176,7 @@ export function buildList(receipt: Receipt): ListRow[] {
       isHeadwater,
       imageNote: c.image_note,
       rejected: !confirmed,
+      mediaUrl: c.media_url,
     };
   });
   rows.push(...copyRows.filter((r) => !r.rejected), ...copyRows.filter((r) => r.rejected));
@@ -210,7 +215,10 @@ export function buildList(receipt: Receipt): ListRow[] {
     who: null,
     when: null,
     match: null,
-    reason: sentence(a.reason),
+    reason:
+      a.state !== "result" && !v.posted_at
+        ? "No post time was given, so there is no window after it to measure spread in."
+        : sentence(a.reason),
     details: a.accounts.map(
       (acc) => `${acc.username}${acc.followers !== null ? `, ${acc.followers.toLocaleString("en-GB")} followers` : ""}: ${acc.matching_posts} matching post${acc.matching_posts === 1 ? "" : "s"}`,
     ),
@@ -420,4 +428,172 @@ export function timingLine(receipt: Receipt): string | null {
   const verify = receipt.timings.steps.find((s) => s.step === "verify");
   if (!verify || receipt.searched.candidates.compared === 0 || verify.duration_ms <= 0) return null;
   return `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s on this server. The subnet answers were replayed, so no total time is shown.`;
+}
+
+/** The receipt drawn as a line: the earliest confirmed copy at the top, later confirmed copies below it, the traced post at the bottom. */
+export type Upstream = {
+  headwater: ListRow | null;
+  /** Confirmed copies other than the earliest, oldest first. */
+  between: ListRow[];
+  traced: ListRow;
+  /** Candidates the matcher rejected or never compared: shown off the line. */
+  setAside: ListRow[];
+  describe: ListRow;
+  drift: ListRow;
+  amplifiers: ListRow;
+};
+
+export function upstream(receipt: Receipt, list: readonly ListRow[]): Upstream {
+  const byKey = (key: string) => list.find((r) => r.key === key)!;
+  const postedAt = new Map(receipt.copies.map((c) => [c.copy_id, Date.parse(c.posted_at ?? "")]));
+  const time = (row: ListRow) => postedAt.get(row.key) ?? Number.NaN;
+  const copyKeys = new Set(receipt.copies.map((c) => c.copy_id));
+  const copies = list.filter((r) => copyKeys.has(r.key));
+  const confirmed = copies.filter((r) => !r.rejected);
+  return {
+    headwater: confirmed.find((r) => r.isHeadwater) ?? null,
+    between: confirmed
+      .filter((r) => !r.isHeadwater)
+      .sort((a, b) => (Number.isNaN(time(a)) ? 1 : Number.isNaN(time(b)) ? -1 : time(a) - time(b))),
+    traced: byKey("viral_post"),
+    setAside: copies.filter((r) => r.rejected),
+    describe: byKey("describe"),
+    drift: byKey("drift"),
+    amplifiers: byKey("amplifiers"),
+  };
+}
+
+/** "Then" and "now" for the answer: the drift quotes that were found word for word, else the two full captions. */
+export function thenAndNow(receipt: Receipt): { then: string | null; now: string | null; quoted: boolean } {
+  const quote = (side: "headwater" | "viral") => receipt.drift.quotes.find((q) => q.side === side && q.verified)?.text ?? null;
+  const thenQuote = quote("headwater");
+  const nowQuote = quote("viral");
+  if (thenQuote && nowQuote) return { then: thenQuote, now: nowQuote, quoted: true };
+  const head = receipt.copies.find((c) => c.copy_id === receipt.headwater.copy_id);
+  return { then: head?.caption ?? null, now: receipt.viral_post.caption, quoted: false };
+}
+
+/** True when the input led to a post; false for an image with no post behind it. */
+export const tracesPost = (receipt: Pick<Receipt, "input" | "viral_post">): boolean =>
+  receipt.input.kind === "x_url" || receipt.input.kind === "reddit_url" || Boolean(receipt.viral_post.url);
+
+/** One searched window, oldest first: the dates it covered and what the searches in it returned. */
+export type WindowLine = {
+  label: string;
+  from: string | null;
+  to: string | null;
+  searches: number;
+  results: number;
+  failed: number;
+  /** The platforms and subnets this window's calls went to, "X, Reddit · SN22, SN13"; null when it had none. */
+  via: string | null;
+};
+
+/** The id of the first search-list entry for a window; the window stop links to it. */
+export const searchAnchor = (windowLabel: string) => `search-${windowLabel}`;
+
+const unique = (xs: string[]) => [...new Set(xs)];
+
+/** "X, Reddit · SN22, SN13", from the searches themselves, in the order they were made. */
+export function viaLine(searches: readonly Pick<SearchLine, "platform" | "source">[]): string | null {
+  if (searches.length === 0) return null;
+  const subnets = unique(searches.map((s) => /^SN\d+/.exec(s.source)?.[0] ?? s.source));
+  return `${unique(searches.map((s) => s.platform.replace(/,.*$/, ""))).join(", ")} · ${subnets.join(", ")}`;
+}
+
+export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): WindowLine[] {
+  return [...receipt.searched.windows]
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+    .map((w) => {
+      const inWindow = searches.filter((s) => s.start !== null && Date.parse(s.start) === Date.parse(w.start));
+      return {
+        label: w.label,
+        from: formatDay(w.start),
+        to: formatDay(w.end),
+        searches: inWindow.length,
+        results: inWindow.reduce((n, s) => n + (Number.parseInt(s.outcome, 10) || 0), 0),
+        failed: inWindow.filter((s) => s.outcome.startsWith("failed")).length,
+        via: viaLine(inWindow),
+      };
+    });
+}
+
+/** The receipt's first, always-visible sentence about sample data. The rest of the banner sits behind "What is sample". */
+export function sampleBannerLead(receipt: Receipt): string | null {
+  if (!receipt.fixture) return null;
+  const answers = receipt.fixture_kinds.includes("hand_written") ? "Search results and model answers are hand-written" : "Subnet answers are replayed from recordings";
+  const matching = receipt.searched.candidates.compared > 0 ? "the image matching is real" : "no image was compared";
+  return `${answers}; ${matching}.`;
+}
+
+export const DEMO_IMAGE_ROUTE = "/api/demo-image";
+
+/**
+ * Where the page loads a post's image from. A sample receipt's media URLs are invented, so they are served
+ * from the demo-image route by reference; a live receipt shows the subnet's own `media_url` (http(s) only).
+ */
+export function imageSrc(receipt: Pick<Receipt, "fixture">, mediaUrl: string | null | undefined): string | null {
+  if (!mediaUrl) return null;
+  if (receipt.fixture) return `${DEMO_IMAGE_ROUTE}?media=${encodeURIComponent(mediaUrl)}`;
+  return /^https?:\/\//i.test(mediaUrl) ? mediaUrl : null;
+}
+
+/** The traced image: the post's media, else an uploaded file (the sample's by hash, a live one from the browser's own copy). */
+export function tracedImageSrc(receipt: Pick<Receipt, "fixture" | "viral_post" | "input">, uploadUrl: string | null): string | null {
+  const fromPost = imageSrc(receipt, receipt.viral_post.media_url);
+  if (fromPost) return fromPost;
+  if (receipt.input.kind !== "image_upload") return null;
+  if (receipt.fixture) return `${DEMO_IMAGE_ROUTE}?sha256=${receipt.input.sha256}`;
+  return uploadUrl && /^blob:/.test(uploadUrl) ? uploadUrl : null;
+}
+
+/** A caption split around the words a drift quote verified in it, or null when they are not in it word for word. */
+export function splitMark(text: string | null, mark: string | null): [string, string, string] | null {
+  if (!text || !mark) return null;
+  const at = text.indexOf(mark);
+  return at < 0 ? null : [text.slice(0, at), mark, text.slice(at + mark.length)];
+}
+
+type CallForLabel = { call_id: string; endpoint: string; request: { url: string; body?: unknown } };
+
+/**
+ * The visible name of each raw link: the real method and path ("GET /twitter/user/posts"). When two calls on
+ * one row share a path, each gets what tells it apart: its date window ("30d", "after"), else its query or account.
+ */
+export function callLabels(calls: readonly CallForLabel[], windows: readonly { label: string; start: string }[]): Map<string, string> {
+  const describe = (call: CallForLabel) => {
+    let start: string | null = null;
+    let query: string | null = null;
+    let user: string | null = null;
+    try {
+      const url = new URL(call.request.url);
+      start = url.searchParams.get("start_date");
+      query = url.searchParams.get("query");
+      user = url.searchParams.get("username");
+    } catch {
+      // not a URL; fall through to the body
+    }
+    const body = asRecord(call.request.body);
+    if (body) {
+      if (typeof body.start_date === "string") start = body.start_date;
+      if (Array.isArray(body.keywords)) query = body.keywords.filter((k): k is string => typeof k === "string" && !k.startsWith("r/")).join(" ") || null;
+      if (Array.isArray(body.usernames) && typeof body.usernames[0] === "string") user = body.usernames[0];
+    }
+    const window = start ? (windows.find((w) => Date.parse(w.start) === Date.parse(start!))?.label ?? "after") : null;
+    return [window, query ? `“${query}”` : null, user];
+  };
+  const labels = new Map<string, string>();
+  const byEndpoint = new Map<string, CallForLabel[]>();
+  for (const call of calls) byEndpoint.set(call.endpoint, [...(byEndpoint.get(call.endpoint) ?? []), call]);
+  for (const [endpoint, group] of byEndpoint) {
+    const base = endpoint.startsWith("local:") ? "local record" : endpoint;
+    if (group.length === 1) {
+      labels.set(group[0].call_id, base);
+      continue;
+    }
+    const parts = group.map(describe);
+    const pick = [0, 1, 2].find((i) => new Set(parts.map((p) => p[i])).size === group.length && parts.every((p) => p[i]));
+    group.forEach((call, n) => labels.set(call.call_id, `${base} · ${pick === undefined ? `${n + 1} of ${group.length}` : parts[n][pick]}`));
+  }
+  return labels;
 }

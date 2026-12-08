@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { buildList, buildSearches, groupSearches, unsentLines, formatGap, formatWhen, headline, matchLine, timingLine } from "./receipt-list";
+import type { Receipt } from "@headwater/core";
+
+import {
+  buildList,
+  buildSearches,
+  callLabels,
+  groupSearches,
+  imageSrc,
+  sampleBannerLead,
+  splitMark,
+  tracedImageSrc,
+  unsentLines,
+  formatGap,
+  formatWhen,
+  headline,
+  matchLine,
+  thenAndNow,
+  timingLine,
+  upstream,
+  tracesPost,
+  windowLines,
+} from "./receipt-list";
 
 describe("formatWhen", () => {
   it("prints UTC the same everywhere", () => {
@@ -15,7 +36,10 @@ describe("formatGap", () => {
     expect(formatGap(30 * 60_000)).toBe("30 minutes");
     expect(formatGap(5 * 3_600_000)).toBe("5 hours");
     expect(formatGap(10 * 86_400_000)).toBe("10 days");
-    expect(formatGap(25_127_100_000)).toBe("10 months");
+    expect(formatGap(25_127_100_000)).toBe("9 months"); // 290.8 days: rounded down, never up
+    expect(formatGap(60 * 86_400_000)).toBe("60 days");
+    expect(formatGap(61 * 86_400_000)).toBe("2 months");
+    expect(formatGap(729 * 86_400_000)).toBe("23 months");
     expect(formatGap(3 * 365.25 * 86_400_000)).toBe("3 years");
     expect(formatGap(null)).toBeNull();
     expect(formatGap(-5)).toBeNull();
@@ -83,6 +107,12 @@ describe("the receipt list", () => {
     expect(details).toHaveLength(1);
     expect(details[0]).toContain("said this");
     expect(details.join(" ")).not.toContain("invented");
+  });
+
+  it("carries each post's image reference, and says why spread was not measured when no post time was given", () => {
+    const list = buildList(receipt([copy("a", { ...base, method: "orb_ransac" }, { media_url: "https://i.redd.it/a.jpg" })], "a"));
+    expect(list.find((r) => r.key === "a")?.mediaUrl).toBe("https://i.redd.it/a.jpg");
+    expect(list.find((r) => r.key === "amplifiers")?.reason).toBe("No post time was given, so there is no window after it to measure spread in.");
   });
 });
 
@@ -167,5 +197,161 @@ describe("searches", () => {
       "1 query was not sent, to stay inside the per-window search budget.",
       "2 queries were not sent, because the search step ran out of time.",
     ]);
+  });
+});
+
+describe("the upstream line", () => {
+  const match = { phash_distance: 2, dhash_distance: 2, inliers: 0, inlier_ratio: null, verified: true, reason: "r", method: "perceptual_hash" };
+  const copy = (id: string, at: string, extra: Record<string, unknown> = {}) => ({
+    platform: "x", subnet: "desearch", netuid: 22, call_id: `c_${id}`, raw_response_url: `/api/raw/r/c_${id}`, related_call_ids: [], state: "result", reason: null,
+    copy_id: id, url: null, author: id, posted_at: at, caption: `caption ${id}`, media_url: null, match, ...extra,
+  });
+  const row = (subnet: string) => ({ platform: null, subnet, netuid: null, call_id: null, raw_response_url: null, related_call_ids: [] as string[], state: "not_applicable", reason: null });
+  const receipt = {
+    viral_post: { ...row("desearch"), author: "viral", posted_at: "2026-11-20T00:00:00Z", caption: "full viral caption", url: null, media_url: null },
+    describe: { ...row("chutes"), scene: null, ocr_text: null, queries: [] },
+    copies: [
+      copy("late", "2026-10-01T00:00:00Z"),
+      copy("rejected", "2026-09-01T00:00:00Z", { match: { ...match, method: "none", verified: false } }),
+      copy("origin", "2026-02-01T00:00:00Z"),
+      copy("middle", "2026-08-01T00:00:00Z"),
+    ],
+    headwater: { ...row("local"), state: "result", copy_id: "origin" },
+    drift: { ...row("chutes"), label: null, quotes: [] as { side: string; text: string; verified: boolean }[], model: null },
+    amplifiers: { ...row("desearch"), accounts: [] },
+    calls: [],
+    searched: { windows: [], sources: [], queries: [], queries_sent: [], queries_unsent: [], not_covered: [], candidates: {} },
+  } as unknown as Parameters<typeof buildList>[0];
+
+  it("puts the earliest copy on top, the rest oldest first, the traced post at the bottom and the rejected off the line", () => {
+    const line = upstream(receipt, buildList(receipt));
+    expect(line.headwater?.key).toBe("origin");
+    expect(line.between.map((r) => r.key)).toEqual(["middle", "late"]);
+    expect(line.traced.key).toBe("viral_post");
+    expect(line.setAside.map((r) => r.key)).toEqual(["rejected"]);
+  });
+
+  it("leaves no row behind: every row of the list is on the line, set aside, or a section", () => {
+    const list = buildList(receipt);
+    const line = upstream(receipt, list);
+    const shown = [line.headwater, ...line.between, line.traced, ...line.setAside, line.describe, line.drift, line.amplifiers].filter(Boolean).map((r) => r!.key);
+    expect(new Set(shown)).toEqual(new Set(list.map((r) => r.key)));
+  });
+
+  it("answers then and now with verified quotes, else with the two captions", () => {
+    expect(thenAndNow(receipt)).toEqual({ then: "caption origin", now: "full viral caption", quoted: false });
+    const quoted = {
+      ...receipt,
+      drift: { ...receipt.drift, quotes: [{ side: "headwater", text: "not from this week", verified: true }, { side: "viral", text: "made up", verified: false }, { side: "viral", text: "tonight", verified: true }] },
+    } as typeof receipt;
+    expect(thenAndNow(quoted)).toEqual({ then: "not from this week", now: "tonight", quoted: true });
+  });
+
+  it("lists the searched windows oldest first with what came back in each", () => {
+    const r = {
+      searched: {
+        windows: [
+          { label: "1d", start: "2026-12-06T00:00:00Z", end: "2026-12-07T00:00:00Z" },
+          { label: "365d", start: "2025-12-07T00:00:00Z", end: "2026-06-10T00:00:00Z" },
+        ],
+      },
+    } as unknown as Parameters<typeof windowLines>[0];
+    const s = (start: string, outcome: string, platform = "X", source = "SN22 Desearch") => ({ callId: start + outcome + platform, platform, source, endpoint: "GET /twitter", dates: "", query: "q", outcome, start, end: null });
+    const lines = windowLines(r, [s("2026-12-06T00:00:00Z", "0 posts"), s("2026-12-06T00:00:00Z", "failed (timeout)"), s("2025-12-07T00:00:00Z", "3 posts"), s("2025-12-07T00:00:00Z", "0 posts", "Reddit, r/all", "SN13 Data Universe"), s("2025-12-07T00:00:00Z", "1 post"), s("2026-01-01T00:00:00Z", "9 posts")]);
+    expect(lines).toEqual([
+      { label: "365d", from: "7 Dec 2025", to: "10 Jun 2026", searches: 3, results: 4, failed: 0, via: "X, Reddit · SN22, SN13" },
+      { label: "1d", from: "6 Dec 2026", to: "7 Dec 2026", searches: 2, results: 0, failed: 1, via: "X · SN22" },
+    ]);
+  });
+});
+
+describe("what was traced", () => {
+  it("calls an upload with no post the image, and a link or a post URL the post", () => {
+    const post = (url: string | null) => ({ url }) as Receipt["viral_post"];
+    expect(tracesPost({ input: { kind: "image_upload" } as Receipt["input"], viral_post: post(null) })).toBe(false);
+    expect(tracesPost({ input: { kind: "image_upload" } as Receipt["input"], viral_post: post("https://x.com/a/status/1") })).toBe(true);
+    expect(tracesPost({ input: { kind: "x_url" } as Receipt["input"], viral_post: post(null) })).toBe(true);
+  });
+});
+
+describe("images on the line", () => {
+  const viral = (media_url: string | null) => ({ media_url }) as Receipt["viral_post"];
+  const upload = { kind: "image_upload", sha256: "a".repeat(64), mime: "image/jpeg", byte_length: 1, filename: "x.jpg" } as Receipt["input"];
+  const link = { kind: "x_url", url: "https://x.com/a/status/1" } as Receipt["input"];
+
+  it("serves a sample receipt's invented media URLs from the demo-image route, by reference", () => {
+    expect(imageSrc({ fixture: true }, "https://pbs.twimg.com/media/FIXTURE-lighthouse.jpg")).toBe(
+      "/api/demo-image?media=https%3A%2F%2Fpbs.twimg.com%2Fmedia%2FFIXTURE-lighthouse.jpg",
+    );
+  });
+
+  it("shows a live receipt's own media URL, http(s) only", () => {
+    expect(imageSrc({ fixture: false }, "https://pbs.twimg.com/media/abc.jpg")).toBe("https://pbs.twimg.com/media/abc.jpg");
+    expect(imageSrc({ fixture: false }, "javascript:alert(1)")).toBeNull();
+    expect(imageSrc({ fixture: false }, "data:image/png;base64,AAAA")).toBeNull();
+    expect(imageSrc({ fixture: false }, null)).toBeNull();
+  });
+
+  it("finds the traced image: the post's media, the sample upload by hash, a live upload from the browser", () => {
+    expect(tracedImageSrc({ fixture: false, viral_post: viral("https://i.redd.it/a.jpg"), input: link }, null)).toBe("https://i.redd.it/a.jpg");
+    expect(tracedImageSrc({ fixture: true, viral_post: viral(null), input: upload }, "blob:http://x/1")).toBe(`/api/demo-image?sha256=${"a".repeat(64)}`);
+    expect(tracedImageSrc({ fixture: false, viral_post: viral(null), input: upload }, "blob:http://localhost/1")).toBe("blob:http://localhost/1");
+    expect(tracedImageSrc({ fixture: false, viral_post: viral(null), input: upload }, "https://evil/x.jpg")).toBeNull();
+    expect(tracedImageSrc({ fixture: false, viral_post: viral(null), input: link }, null)).toBeNull();
+  });
+});
+
+describe("splitMark", () => {
+  it("splits a caption around the verified words, or gives up when they are not there word for word", () => {
+    expect(splitMark("Lightning, 1902, and not from this week.", "not from this week")).toEqual(["Lightning, 1902, and ", "not from this week", "."]);
+    expect(splitMark("abc", "x")).toBeNull();
+    expect(splitMark(null, "x")).toBeNull();
+    expect(splitMark("abc", null)).toBeNull();
+  });
+});
+
+describe("sampleBannerLead", () => {
+  const r = (fixture: boolean, kinds: string[], compared: number) =>
+    ({ fixture, fixture_kinds: kinds, searched: { candidates: { compared } } }) as unknown as Receipt;
+  it("says in one sentence what is sample and what is real", () => {
+    expect(sampleBannerLead(r(true, ["hand_written"], 6))).toBe("Search results and model answers are hand-written; the image matching is real.");
+    expect(sampleBannerLead(r(true, ["hand_written"], 0))).toBe("Search results and model answers are hand-written; no image was compared.");
+    expect(sampleBannerLead(r(false, [], 6))).toBeNull();
+  });
+});
+
+describe("callLabels", () => {
+  const windows = [
+    { label: "1d", start: "2026-11-19T14:05:00Z" },
+    { label: "30d", start: "2026-10-21T14:05:00Z" },
+  ];
+  const tw = (id: string, query: string, start: string) => ({
+    call_id: id,
+    endpoint: "GET /twitter",
+    request: { url: `https://api.desearch.ai/twitter?query=${encodeURIComponent(query)}&start_date=${encodeURIComponent(start)}` },
+  });
+  it("prints the real path", () => {
+    const labels = callLabels(
+      [
+        { call_id: "a", endpoint: "GET /twitter/urls", request: { url: "https://api.desearch.ai/twitter/urls?urls=x" } },
+        { call_id: "b", endpoint: "POST /v1/chat/completions", request: { url: "https://llm.chutes.ai/v1/chat/completions", body: {} } },
+        { call_id: "c", endpoint: "local:upload", request: { url: "local:upload" } },
+      ],
+      windows,
+    );
+    expect([...labels.values()]).toEqual(["GET /twitter/urls", "POST /v1/chat/completions", "local record"]);
+  });
+  it("tells a pair apart by its window, else its query, else its account", () => {
+    expect([...callLabels([tw("a", "q", "2026-10-21T14:05:00Z"), tw("b", "q", "2026-11-20T14:05:00Z")], windows).values()]).toEqual([
+      "GET /twitter · 30d",
+      "GET /twitter · after",
+    ]);
+    expect([...callLabels([tw("a", "lightning eiffel", "2026-11-19T14:05:00Z"), tw("b", "eiffel storm", "2026-11-19T14:05:00Z")], windows).values()]).toEqual([
+      "GET /twitter · “lightning eiffel”",
+      "GET /twitter · “eiffel storm”",
+    ]);
+    const user = (id: string, name: string) => ({ call_id: id, endpoint: "GET /twitter/user/posts", request: { url: `https://api.desearch.ai/twitter/user/posts?username=${name}` } });
+    expect([...callLabels([user("a", "one"), user("b", "two")], windows).values()]).toEqual(["GET /twitter/user/posts · one", "GET /twitter/user/posts · two"]);
+    expect([...callLabels([user("a", "one"), user("b", "one")], windows).values()]).toEqual(["GET /twitter/user/posts · 1 of 2", "GET /twitter/user/posts · 2 of 2"]);
   });
 });
