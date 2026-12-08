@@ -13,9 +13,20 @@ export type SubnetRef = {
 /** `sample`: subnet answers replayed from hand-written fixtures. `live`: real subnet calls. */
 export type TraceSource = "sample" | "live";
 
+/** `hand_written` from an API's documentation, or `recorded` from a real response. */
+export type FixtureKind = "hand_written" | "recorded";
+
 export type TraceEvent =
-  | { type: "receipt_started"; receiptId: string; source: TraceSource; /** A chip-started run: the chip's display label, shown where the input link would be. */ inputLabel?: string }
-  | { type: "row_started"; rowId: string; label: string; subnet?: SubnetRef }
+  | {
+      type: "receipt_started";
+      receiptId: string;
+      source: TraceSource;
+      /** A chip-started run: the chip's display label, shown where the input link would be. */
+      inputLabel?: string;
+      /** A sample run: how its fixtures were made, so the page states it once, from the first frame. */
+      fixtureKinds?: FixtureKind[];
+    }
+  | { type: "row_started"; rowId: string; label: string; subnet?: SubnetRef; /** For a `copy.*` row: the candidate being compared. Validate with `parseCandidate` in `live-line.ts`. */ data?: unknown }
   | { type: "row_result"; rowId: string; summary: string; data?: unknown; callIds?: string[] }
   | {
       type: "call_recorded";

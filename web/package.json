@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint && npm run check:taste",
+    "check:taste": "node scripts/check-taste.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

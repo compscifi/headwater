@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Taste check: fails on the patterns design/taste-plan.md section 8 bans, so the anti-slop list is enforced, not hoped for.
-// Usage: node scripts/check-taste.mjs [--report]   (--report prints findings and exits 0)
+// Usage: npm run check:taste (also run by npm run lint and in CI), or node scripts/check-taste.mjs --report to list without failing.
 // Extra banned words (for example names we must never show) come from TASTE_EXTRA_BANNED, comma-separated, so the
 // list itself never lands in the public repo.
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -22,6 +22,10 @@ const CSS_RULES = [
   [/text-transform\s*:\s*uppercase/, "uppercase text (no tracked caps eyebrows)"],
   [/filter\s*:\s*[^;]*drop-shadow|text-shadow\s*:/, "shadow or glow"],
 ];
+
+// Motion is transform, opacity and stroke-dashoffset only (section 6). Animating these makes the page reflow per frame.
+const LAYOUT_PROPS = /\b(top|left|right|bottom|(?:min-|max-)?(?:height|width)|inset|margin(?:-[a-z]+)?|padding(?:-[a-z]+)?|clip-path|all)\b/;
+const MOTION_DECL = /(?:^|[\s;{])transition(?:-property)?\s*:\s*([^;}]*)/;
 
 const WORDS = [
   [/\bbots?\b/i, 'say "reads as machine-written", never "bot"'],
@@ -51,6 +55,8 @@ function checkCss(file) {
   const lines = readFileSync(file, "utf8").split("\n");
   let selector = "";
   let reducedMotion = false;
+  let keyframes = null;
+  let depth = 0;
   lines.forEach((raw, i) => {
     const text = raw.replace(/\/\*.*?\*\//g, "");
     if (/prefers-reduced-motion/.test(text)) reducedMotion = true;
@@ -62,6 +68,18 @@ function checkCss(file) {
     if (kf && !KEYFRAMES_ALLOWED.has(kf[1])) add(file, i + 1, `@keyframes ${kf[1]} is not in the motion plan's allowlist`, raw);
     const op = /(?:^|[\s;{])opacity\s*:\s*(0?\.\d+|0)\s*[;}]/.exec(text);
     if (op && !reducedMotion && !OPACITY_OK.test(selector) && !/^\s*(from|to|[\d.%,\s]+)\s*$/.test(selector)) add(file, i + 1, "opacity below 1 on a text container (use a colour token at 4.5:1 instead)", raw);
+    const motion = MOTION_DECL.exec(text);
+    if (motion && LAYOUT_PROPS.test(motion[1].replace(/var\([^)]*\)|cubic-bezier\([^)]*\)/g, ""))) add(file, i + 1, "transition on a layout property (animate transform, opacity or stroke-dashoffset)", raw);
+    if (kf) {
+      keyframes = kf[1];
+      depth = 0;
+    }
+    if (keyframes) {
+      const prop = /^\s*([a-z-]+)\s*:/.exec(text);
+      if (prop && depth >= 2 && LAYOUT_PROPS.test(prop[1])) add(file, i + 1, `@keyframes ${keyframes} animates a layout property`, raw);
+      depth += (text.match(/{/g) ?? []).length - (text.match(/}/g) ?? []).length;
+      if (depth <= 0 && text.includes("}")) keyframes = null;
+    }
     if (/^\s*}\s*$/.test(text) && reducedMotion && !/^\s{2,}/.test(raw)) reducedMotion = false;
   });
 }
@@ -84,6 +102,9 @@ function checkTsx(file) {
     // Only words a person can read: string literals and JSX text.
     const visible = [...text.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`|>([^<>{}]+)</g)].map((m) => m.slice(1).find((x) => x !== undefined)).join(" ");
     for (const [re, msg] of WORDS) if (re.test(visible)) add(file, i + 1, msg, raw);
+    if (/\.transition\s*=|transition:\s*["'`]/.test(text) && LAYOUT_PROPS.test(visible.replace(/var\([^)]*\)|cubic-bezier\([^)]*\)/g, ""))) {
+      add(file, i + 1, "transition on a layout property set from code", raw);
+    }
     for (const ch of visible) if (EMOJI.test(ch) && !ALLOWED_GLYPHS.has(ch)) add(file, i + 1, `emoji or pictograph "${ch}"`, raw);
   });
 }

@@ -4,21 +4,21 @@
   padding: 0.75rem;
   border: 1px dashed transparent;
   border-radius: 20px;
-  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+  transition: border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
 }
 
 .form[data-dragging] {
-  border-color: var(--river);
-  background: var(--pool);
+  border-color: var(--water);
+  background: var(--sheet-raised);
 }
 
 .label {
   display: block;
   margin-bottom: 0.75rem;
-  font-size: var(--t-small);
+  font-size: var(--t-14);
   font-weight: 500;
   line-height: 1.4;
-  color: var(--slate);
+  color: var(--paper-faint);
 }
 
 .field {
@@ -27,12 +27,12 @@
   padding: 0.375rem;
   border: 1px solid var(--edge);
   border-radius: 16px;
-  background: var(--deep);
-  transition: border-color 120ms ease-out;
+  background: var(--sheet-raised);
+  transition: border-color 120ms var(--ease-out);
 }
 
 .field:focus-within {
-  border-color: var(--river);
+  border-color: var(--water);
 }
 
 .field[data-invalid],
@@ -49,7 +49,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  font-size: var(--t-body);
+  font-size: var(--t-16);
 }
 
 .input:focus-visible {
@@ -57,7 +57,7 @@
 }
 
 .input::placeholder {
-  color: var(--slate);
+  color: var(--paper-faint);
   opacity: 1;
 }
 
@@ -76,8 +76,8 @@
 
 .fileSize {
   flex-shrink: 0;
-  color: var(--slate);
-  font-size: var(--t-small);
+  color: var(--paper-faint);
+  font-size: var(--t-14);
 }
 
 .fileToken .textButton {
@@ -90,14 +90,14 @@
   height: 3rem;
   min-width: 6.5rem;
   padding: 0 1.25rem;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 11px;
-  background: var(--river);
-  color: var(--night);
-  font-size: var(--t-body);
-  font-weight: 600;
+  background: var(--water);
+  color: var(--sheet);
+  font-size: var(--t-16);
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 120ms ease-out, transform 120ms ease-out;
+  transition: background-color 120ms var(--ease-out), transform var(--dur-press) var(--ease-out);
 }
 
 .primary:active {
@@ -107,36 +107,36 @@
 /* Sample mode: pasting is refused, so the runnable examples carry the weight, not this button. */
 .primary[data-sample]:not(:disabled) {
   background: transparent;
-  color: var(--slate);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  border-color: var(--edge);
+  color: var(--paper-soft);
 }
 
 .primary:disabled {
   cursor: progress;
-  background: var(--river-press);
-  color: var(--night);
+  background: var(--water-press);
+  color: var(--sheet);
 }
 
 @media (hover: hover) {
   .primary:hover:not(:disabled) {
-    background: var(--river-press);
+    background: var(--water-press);
   }
 
   .primary[data-sample]:hover:not(:disabled) {
     background: transparent;
-    color: var(--mist);
+    color: var(--paper);
   }
 
   .chip:hover:not(:disabled) .chipLabel {
-    color: var(--river);
+    color: var(--water);
   }
 }
 
 .hint {
   margin-top: 0.875rem;
-  font-size: var(--t-small);
+  font-size: var(--t-14);
   line-height: 1.5;
-  color: var(--slate);
+  color: var(--paper-faint);
   text-align: center;
 }
 
@@ -144,7 +144,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--river);
+  color: var(--water);
   font: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -174,7 +174,7 @@
 
 .error {
   margin-top: 0.75rem;
-  font-size: var(--t-small);
+  font-size: var(--t-14);
   line-height: 1.5;
   color: var(--alert);
   text-align: center;
@@ -211,7 +211,7 @@
   line-height: 1.3;
   text-align: left;
   cursor: pointer;
-  transition: color 120ms ease-out, transform 120ms ease-out;
+  transition: color 120ms var(--ease-out), transform var(--dur-press) var(--ease-out);
 }
 
 .chip:active:not(:disabled) {
@@ -219,18 +219,18 @@
 }
 
 .chip[data-runnable] .chipLabel {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .chipLabel {
-  font-size: var(--t-body);
+  font-size: var(--t-16);
   font-weight: 500;
-  color: var(--ink);
+  color: var(--paper);
 }
 
 .chipNote {
-  font-size: var(--t-small);
-  color: var(--slate);
+  font-size: var(--t-14);
+  color: var(--paper-faint);
 }
 
 .chip:disabled {
@@ -238,7 +238,7 @@
 }
 
 .chip:disabled .chipLabel {
-  color: var(--mist);
+  color: var(--paper-soft);
 }
 
 .examples > .hint {
@@ -251,15 +251,15 @@
   max-width: calc(var(--desk) + 1.5rem);
   margin: 1rem auto 0;
   padding: 0 0.75rem;
-  font-size: var(--t-small);
+  font-size: var(--t-14);
   line-height: 1.5;
-  color: var(--slate);
+  color: var(--paper-faint);
   text-align: center;
 }
 
 .also .textButton:disabled {
   cursor: progress;
-  color: var(--slate);
+  color: var(--paper-faint);
 }
 
 @media (max-width: 599.98px) {

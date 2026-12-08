@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Source_Serif_4 } from "next/font/google";
 
 import "./globals.css";
 
@@ -13,6 +13,14 @@ const mono = Geist_Mono({
   variable: "--font-mono",
 });
 
+/** One latin italic instance, no optical-size axis: the voice for words someone else wrote, and nothing else. */
+const said = Source_Serif_4({
+  style: ["italic"],
+  weight: ["400"],
+  subsets: ["latin"],
+  variable: "--font-said",
+});
+
 export const metadata: Metadata = {
   title: "Headwater",
   description:
@@ -20,13 +28,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#06080b",
+  themeColor: "#0d0c0a",
   colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${said.variable}`}>
       <body>{children}</body>
     </html>
   );

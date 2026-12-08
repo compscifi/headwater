@@ -1,3 +1,4 @@
+import type { CopyCandidate } from "../events.ts";
 import { abortReasonText } from "../adapter.ts";
 import { compareByTime } from "../dates.ts";
 import { ImageInputError, type ImageRef, type SocialPost } from "../posts.ts";
@@ -82,7 +83,7 @@ export interface VerifyOutcome {
  */
 export async function runVerify(
   run: TraceRun,
-  v: { toCompare: readonly SocialPost[]; image: ImageRef | null; caption: string | null; relatedOf: ReadonlyMap<SocialPost, string[]> },
+  v: { toCompare: readonly (SocialPost & { posted_at: string })[]; image: ImageRef | null; caption: string | null; relatedOf: ReadonlyMap<SocialPost, string[]> },
 ): Promise<VerifyOutcome> {
   const { limits } = run;
   const copies: Copy[] = [];
@@ -92,11 +93,23 @@ export async function runVerify(
     await mapPool(v.toCompare, limits.verifyConcurrency, async (p) => {
       const copyId = `${p.platform}_${p.id}`.replace(/[^A-Za-z0-9_-]/g, "_");
       const media = v.image ? (p.media.find((m) => m.type === "photo") ?? p.media[0]!) : null;
-      run.rowStarted(`copy.${copyId}`, `Comparing ${p.url}`);
+      const related = v.relatedOf.get(p) ?? [];
+      const candidate: CopyCandidate = {
+        platform: p.platform,
+        subnet: p.subnet,
+        netuid: NETUID[p.subnet],
+        call_id: p.call_id,
+        related_call_ids: related,
+        author: p.author,
+        posted_at: p.posted_at,
+        caption: p.text,
+        media_url: media?.url ?? null,
+        url: p.url,
+      };
+      run.rowStarted(`copy.${copyId}`, `Comparing ${p.url}`, candidate);
       const { match, skip, imageNote } = await judge(run, v, p, media, signal);
       if (skip) unchecked.push(skip);
       else compared += 1;
-      const related = v.relatedOf.get(p) ?? [];
       const copy: Copy = {
         platform: p.platform,
         subnet: p.subnet,
@@ -109,7 +122,7 @@ export async function runVerify(
         copy_id: copyId,
         url: p.url,
         author: p.author,
-        posted_at: p.posted_at!,
+        posted_at: p.posted_at,
         caption: p.text,
         media_url: media?.url ?? null,
         image_note: imageNote,

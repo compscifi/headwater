@@ -38,8 +38,8 @@ const SUBNET: Record<string, string> = {
   its_ai: "SN32 It's AI",
 };
 
-const platformName = (p: string | null) => (p ? (PLATFORM[p] ?? p) : null);
-const subnetName = (s: string) => SUBNET[s] ?? null;
+export const platformName = (p: string | null) => (p ? (PLATFORM[p] ?? p) : null);
+export const subnetName = (s: string) => SUBNET[s] ?? null;
 
 /** "20 Nov 2026, 14:05 UTC", the same on the server and in every browser. */
 export function formatWhen(iso: string | null): string | null {
@@ -132,11 +132,16 @@ function copyTitle(c: Receipt["copies"][number], isHeadwater: boolean): string {
   return "Earlier post, not compared";
 }
 
-/** Rows in reading order: the post, the image read, each earlier copy, the caption drift, then the spread. */
-export function buildList(receipt: Receipt): ListRow[] {
-  const rows: ListRow[] = [];
-  const v = receipt.viral_post;
-  rows.push({
+/** Alt text for a post's picture: "Image in the earliest confirmed copy", "Image in the post you traced", "Image in example_archive’s post". */
+export function imageAlt(who: string | null, label?: string): string {
+  if (label) return `Image in ${/^the /i.test(label) ? label.replace(/^The /, "the ") : `the ${label.toLowerCase()}`}`;
+  if (who) return `Image in ${who}’s post`;
+  return "Image in this post";
+}
+
+/** The traced post as a row. Also built live, from the stream, before the receipt exists. */
+export function viralRow(v: Receipt["viral_post"]): ListRow {
+  return {
     key: "viral_post",
     title: "The post you traced",
     platform: platformName(v.platform),
@@ -152,7 +157,37 @@ export function buildList(receipt: Receipt): ListRow[] {
     isHeadwater: false,
     rejected: false,
     mediaUrl: v.media_url,
-  });
+  };
+}
+
+/** One compared candidate as a row. Also built live, from a copy's `row_result`, before the receipt exists. */
+export function copyRow(c: Receipt["copies"][number], isHeadwater: boolean): ListRow {
+  const confirmed = c.state === "result" && c.match.verified;
+  return {
+    key: c.copy_id,
+    title: copyTitle(c, isHeadwater),
+    platform: platformName(c.platform),
+    source: subnetName(c.subnet),
+    state: c.state,
+    said: c.caption,
+    who: c.author,
+    when: formatWhen(c.posted_at),
+    match: c.state === "result" ? matchLine(c.match) : null,
+    reason: sentence(c.reason),
+    details: [],
+    callIds: callIdsOf(c),
+    isHeadwater,
+    imageNote: c.image_note,
+    rejected: !confirmed,
+    mediaUrl: c.media_url,
+  };
+}
+
+/** Rows in reading order: the post, the image read, each earlier copy, the caption drift, then the spread. */
+export function buildList(receipt: Receipt): ListRow[] {
+  const rows: ListRow[] = [];
+  const v = receipt.viral_post;
+  rows.push(viralRow(v));
 
   const d = receipt.describe;
   rows.push({
@@ -176,28 +211,7 @@ export function buildList(receipt: Receipt): ListRow[] {
     rejected: false,
   });
 
-  const copyRows = receipt.copies.map((c): ListRow => {
-    const isHeadwater = receipt.headwater.copy_id === c.copy_id;
-    const confirmed = c.state === "result" && c.match.verified;
-    return {
-      key: c.copy_id,
-      title: copyTitle(c, isHeadwater),
-      platform: platformName(c.platform),
-      source: subnetName(c.subnet),
-      state: c.state,
-      said: c.caption,
-      who: c.author,
-      when: formatWhen(c.posted_at),
-      match: c.state === "result" ? matchLine(c.match) : null,
-      reason: sentence(c.reason),
-      details: [],
-      callIds: callIdsOf(c),
-      isHeadwater,
-      imageNote: c.image_note,
-      rejected: !confirmed,
-      mediaUrl: c.media_url,
-    };
-  });
+  const copyRows = receipt.copies.map((c) => copyRow(c, receipt.headwater.copy_id === c.copy_id));
   rows.push(...copyRows.filter((r) => !r.rejected), ...copyRows.filter((r) => r.rejected));
 
   const drift = receipt.drift;
@@ -509,7 +523,7 @@ export type WindowLine = {
 };
 
 /** The id of the first search-list entry for a window; the window stop links to it. */
-export const searchAnchor = (windowLabel: string) => `search-${windowLabel}`;
+export const searchAnchor = (windowLabel: string) => `search-${windowLabel.replace(/\s+/g, "-")}`;
 
 const unique = (xs: string[]) => [...new Set(xs)];
 
@@ -537,12 +551,21 @@ export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): 
     });
 }
 
-/** The receipt's first, always-visible sentence about sample data. The rest of the banner sits behind "What is sample". */
-export function sampleBannerLead(receipt: Receipt): string | null {
-  if (!receipt.fixture) return null;
-  const answers = receipt.fixture_kinds.includes("hand_written") ? "Search results and model answers are hand-written" : "Subnet answers are replayed from recordings";
-  const matching = receipt.searched.candidates.compared > 0 ? "the image matching is real" : "no image was compared";
-  return `${answers}; ${matching}.`;
+/**
+ * The receipt's first, always-visible sentence about sample data. It depends only on how the fixtures were made,
+ * which the stream says on its first event, so the same words show from the first frame to the finished receipt.
+ * The rest of the banner sits behind "What is sample".
+ */
+export function sampleBannerLead(fixtureKinds: readonly string[]): string {
+  const answers = fixtureKinds.includes("hand_written") ? "Search results and model answers are hand-written" : "Subnet answers are replayed from recordings";
+  return `${answers}; the image matching on them runs for real.`;
+}
+
+/** The disclosure's text before the receipt exists: the same first sentence {@link sampleBannerText} opens with. */
+export function sampleBannerStart(fixtureKinds: readonly string[]): string {
+  return fixtureKinds.includes("hand_written")
+    ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
+    : "The subnet answers on this receipt were replayed from earlier recordings.";
 }
 
 export const DEMO_IMAGE_ROUTE = "/api/demo-image";
