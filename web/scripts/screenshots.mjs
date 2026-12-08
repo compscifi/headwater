@@ -74,13 +74,15 @@ try {
       await clickChip(page, chip);
       if (file === "receipt-eiffel") {
         // Mid-trace: copies on the line while our own image match checks them.
-        // Wait for two checking stops that have fully arrived (faded in, reach drawn), so the frame shows the state, not a transition.
+        // Wait for two checking stops, one of them on screen, that have arrived (faded in, not sliding; their reaches may still be drawing), so the frame shows the state, not a transition.
         const caught = await page
           .waitForFunction(
-            () =>
-              [...document.querySelectorAll('#receipt li[data-status="checking"]')].filter(
-                (li) => getComputedStyle(li).opacity === "1" && getComputedStyle(li).transform === "none" && getComputedStyle(li.querySelector("svg") ?? li).transform === "none",
-              ).length >= 2,
+            () => {
+              const settled = [...document.querySelectorAll('#receipt li[data-status="checking"]')].filter(
+                (li) => getComputedStyle(li).opacity === "1" && getComputedStyle(li).transform === "none",
+              );
+              return settled.length >= 2 && settled.some((li) => li.getBoundingClientRect().top < innerHeight - 120);
+            },
             { polling: "raf", timeout: 30000 },
           )
           .then(() => true)
