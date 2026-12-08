@@ -227,6 +227,11 @@
   color: var(--paper-soft);
 }
 
+/* Who and when holds its line before the first copy is confirmed, so the timing lines below it never drop. */
+.where[data-reserve] {
+  min-height: 1lh;
+}
+
 .timing {
   margin-top: 1.5rem;
   padding-top: 0.75rem;
@@ -379,8 +384,14 @@
   left: -20px;
   width: 64px;
   height: 64px;
-  overflow: visible;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.spring svg {
+  display: block;
+  width: 64px;
+  height: 64px;
 }
 
 .contour {
@@ -484,6 +495,18 @@
   text-decoration: underline;
   text-decoration-color: var(--edge);
   text-underline-offset: 0.2em;
+}
+
+@media (pointer: fine) {
+  .viaLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+  }
+
+  .bannerMore summary {
+    min-height: 24px;
+  }
 }
 
 @media (pointer: coarse) {
@@ -699,23 +722,28 @@
   }
 
   .hero {
-    gap: 1.5rem;
+    gap: 1rem;
     margin-top: 1.25rem;
   }
 
-  /* While tracing, the lines above the river keep their height as their words change, so the river never moves. */
-  .answer[data-live] .gapSub {
+  /*
+   * The gauge above the river keeps one height from "Tracing" to the finished answer, so neither the first
+   * confirmation nor the headwater landing moves the river: the lede holds two lines, who-and-when and the count
+   * one each, and the call line (the stops below already name their subnet) is left to wide screens.
+   */
+  .gapSub {
     min-height: 2lh;
   }
 
-  .answer[data-live] .where[data-reserve] {
-    min-height: 2lh;
-  }
-
-  .answer[data-live] .timing p {
+  .where[data-reserve],
+  .timing p {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .timing p:first-child {
+    display: none;
   }
 
   .gapSub {
@@ -727,7 +755,7 @@
   }
 
   .timing {
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
     padding-top: 0.5rem;
   }
 
@@ -735,10 +763,6 @@
     display: contents;
   }
 
-  /* Done, on a phone: the counts are in the footer's "Counts" fold; the first screen keeps the gap and the headwater. */
-  .answer[data-split] .timing {
-    display: none;
-  }
 
   .hero > .lineCol {
     order: 1;
@@ -751,6 +775,16 @@
 
   .lineCol {
     --indent: 36px;
+  }
+
+  /* Cropped to its middle 48 px on a phone, so the contours stop short of the screen edge. */
+  .spring {
+    left: -12px;
+    width: 48px;
+  }
+
+  .spring svg {
+    margin-left: -8px;
   }
 
   /* The time between two stops sits inside their rhythm rather than adding a row of its own. */
@@ -815,7 +849,7 @@
   }
 
   .aside {
-    margin-top: 1.5rem;
+    margin-top: 1.25rem;
   }
 
   .aside ul {

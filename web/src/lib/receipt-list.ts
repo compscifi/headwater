@@ -132,6 +132,13 @@ function copyTitle(c: Receipt["copies"][number], isHeadwater: boolean): string {
   return "Earlier post, not compared";
 }
 
+/** Alt text for a post's picture: "Image in the earliest confirmed copy", "Image in the post you traced", "Image in example_archive’s post". */
+export function imageAlt(who: string | null, label?: string): string {
+  if (label) return `Image in ${/^the /i.test(label) ? label.replace(/^The /, "the ") : `the ${label.toLowerCase()}`}`;
+  if (who) return `Image in ${who}’s post`;
+  return "Image in this post";
+}
+
 /** The traced post as a row. Also built live, from the stream, before the receipt exists. */
 export function viralRow(v: Receipt["viral_post"]): ListRow {
   return {
@@ -544,12 +551,21 @@ export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): 
     });
 }
 
-/** The receipt's first, always-visible sentence about sample data. The rest of the banner sits behind "What is sample". */
-export function sampleBannerLead(receipt: Receipt): string | null {
-  if (!receipt.fixture) return null;
-  const answers = receipt.fixture_kinds.includes("hand_written") ? "Search results and model answers are hand-written" : "Subnet answers are replayed from recordings";
-  const matching = receipt.searched.candidates.compared > 0 ? "the image matching is real" : "no image was compared";
-  return `${answers}; ${matching}.`;
+/**
+ * The receipt's first, always-visible sentence about sample data. It depends only on how the fixtures were made,
+ * which the stream says on its first event, so the same words show from the first frame to the finished receipt.
+ * The rest of the banner sits behind "What is sample".
+ */
+export function sampleBannerLead(fixtureKinds: readonly string[]): string {
+  const answers = fixtureKinds.includes("hand_written") ? "Search results and model answers are hand-written" : "Subnet answers are replayed from recordings";
+  return `${answers}; the image matching on them runs for real.`;
+}
+
+/** The disclosure's text before the receipt exists: the same first sentence {@link sampleBannerText} opens with. */
+export function sampleBannerStart(fixtureKinds: readonly string[]): string {
+  return fixtureKinds.includes("hand_written")
+    ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
+    : "The subnet answers on this receipt were replayed from earlier recordings.";
 }
 
 export const DEMO_IMAGE_ROUTE = "/api/demo-image";

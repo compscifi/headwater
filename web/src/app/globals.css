@@ -147,7 +147,13 @@ a {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* The receipt line's items are exempt: under reduced motion their only transition is a 120 ms fade in place. */
+  *:not(li[data-key]),
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
   }
 }

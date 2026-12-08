@@ -10,11 +10,14 @@ import {
   buildModel,
   callLabels,
   foldSummary,
+  formatDay,
   formatGap,
   formatWhen,
+  imageAlt,
   groupSearches,
   imageSrc,
   sampleBannerLead,
+  sampleBannerStart,
   shortEndpoint,
   sampleBannerText,
   splitMark,
@@ -100,8 +103,9 @@ function Thumb({ src, alt, size }: { src: string | null; alt: string; size: "lea
 function Provenance({ row, ctx }: { row: ListRow; ctx: Ctx }) {
   const calls = row.callIds.map((id) => ctx.calls.find((c) => c.call_id === id)).filter((c): c is CallLike => Boolean(c?.raw_response_url));
   const sample = ctx.sample || calls.some((c) => c.mode === "fixture");
+  // With no call behind it, a bare "sample" says nothing the banner has not said.
+  if (calls.length === 0 && !row.platform && !row.source) return null;
   const words = [row.platform, row.source, sample ? "sample" : null].filter(Boolean);
-  if (words.length === 0 && calls.length === 0) return null;
   const rowNetuid = calls[0]?.netuid ?? null;
   const labels = callLabels(calls, ctx.windows);
   return (
@@ -239,11 +243,7 @@ function Stop({
 }
 
 /** Main's alt text: which post the picture is from. */
-function altFor(row: ListRow, label?: string): string {
-  if (label) return `Image in the ${label.toLowerCase()}`;
-  if (row.who) return `Image in ${row.who}’s post`;
-  return "Image in this post";
-}
+const altFor = (row: ListRow, label?: string) => imageAlt(row.who, label);
 
 /* ---------- the line ---------- */
 
@@ -271,13 +271,16 @@ function SpringMark({ seed }: { seed: string }) {
   const g = springGeometry(seed);
   return (
     // The circle's centre sits on the line's dot; the box is 64 px, centred on the line.
-    <svg className={styles.spring} viewBox="0 0 64 64" style={{ top: `${11 - g.cy}px` }} aria-hidden="true">
+    // A clipping box, so on a phone the mark can be cropped to 48 px and kept off the screen edge.
+    <span className={styles.spring} style={{ top: `${11 - g.cy}px` }} aria-hidden="true">
+      <svg viewBox="0 0 64 64">
       {g.contours.map((d, i) => (
         <path key={i} className={styles.contour} data-index={i === g.contours.length - 1 || undefined} d={d} />
       ))}
       <path className={styles.springStream} d={g.stream} />
       <circle className={styles.springCircle} cx={SPRING_X} cy={g.cy} r={SPRING_R} pathLength={1} />
-    </svg>
+      </svg>
+    </span>
   );
 }
 
@@ -413,7 +416,7 @@ function River({ items, label }: { items: RiverItem[]; label: string }) {
   const ref = useRef<HTMLOListElement>(null);
   useFlip(ref, items.map((i) => `${i.key}:${i.status ?? ""}`).join("|"));
   return (
-    <ol ref={ref} className={styles.river} aria-label={label}>
+    <ol ref={ref} className={styles.river} aria-label={label} data-part="river">
       {items.map((item, i) => (
         <li key={item.key} data-key={item.key} className={item.kind === "gap" ? styles.gapRow : styles.stop} data-status={item.status}>
           {i < items.length - 1 ? <ReachLine kind={item.reach} /> : null}
@@ -479,6 +482,38 @@ function stakeLine(line: LiveLine): string | null {
   return `${who} · ${shortEndpoint(call.endpoint)} · ${line.sample ? "replayed" : "answered"}`;
 }
 
+/**
+ * The answer beside the line, as one block both phases draw: kicker, number, lede, who and when, and two timing
+ * lines. Every slot keeps its height when its words change (reserves in the CSS), so the page does not move when
+ * the first copy is confirmed or when the headwater lands.
+ */
+function GaugeBlock({ kicker, number, lede, where, timing }: { kicker: ReactNode; number: string; lede: string; where: string | null; timing: [string, string] }) {
+  return (
+    <>
+      <div aria-live="polite">
+        <p className={styles.kicker}>{kicker}</p>
+        <p className={styles.gap} data-part="number">
+          {number}
+        </p>
+        <p className={styles.gapSub}>{lede}</p>
+      </div>
+      <p className={styles.where} data-reserve>
+        {where}
+      </p>
+      <div className={styles.timing} data-part="timing">
+        <p>{timing[0]}</p>
+        <p>{timing[1]}</p>
+      </div>
+    </>
+  );
+}
+
+/** "Posted by example_archive on X, 2 Feb 2026." The day only, so it fits one line on a phone; the stop below has the time. */
+function postedBy(who: string | null, platform: string | null, at: string | null): string {
+  const day = formatDay(at);
+  return `Posted by ${who ?? "an account"}${platform ? ` on ${platform}` : ""}${day ? `, ${day}` : ""}.`;
+}
+
 /** While tracing: "Tracing", then the earliest copy confirmed so far. Only a confirmed copy changes the number. */
 function Gauge({ line, stopped }: { line: LiveLine; stopped: string | null }) {
   const best = line.best;
@@ -492,32 +527,35 @@ function Gauge({ line, stopped }: { line: LiveLine; stopped: string | null }) {
     number = "Stopped";
     lede = stopped;
   }
-  const stake = stakeLine(line);
   return (
     <div className={styles.answer} data-live>
-      <div aria-live="polite">
-        {/* One line either way, so the number below it never moves. */}
-        <p className={styles.kicker}>
-          {best ? (
+      <GaugeBlock
+        kicker={
+          best ? (
             <>
               Earliest copy found <span className={styles.soFar}>so far</span>
             </>
           ) : (
             "No copy confirmed yet"
-          )}
-        </p>
-        <p className={styles.gap}>{number}</p>
-        <p className={styles.gapSub}>{lede}</p>
-      </div>
-      <p className={styles.where} data-reserve>
-        {best ? `Posted by ${best.who ?? "an account"}${best.platform ? ` on ${best.platform}` : ""}${best.when ? `, ${best.when}` : ""}.` : null}
-      </p>
-      <div className={styles.timing}>
-        <p>{stake ?? (line.sample ? "Replaying sample subnet data" : "Calling the subnets")}</p>
-        <p>{line.total > 0 ? `${line.checked} of ${line.total} ${line.total === 1 ? "copy" : "copies"} checked against your picture` : "No copy to check yet"}</p>
-      </div>
+          )
+        }
+        number={number}
+        lede={lede}
+        where={best ? postedBy(best.who, best.platform, new Date(best.at).toISOString()) : null}
+        timing={[
+          stakeLine(line) ?? (line.sample ? "Replaying sample subnet data" : "Calling the subnets"),
+          line.total > 0 ? `${line.checked} of ${line.total} ${line.total === 1 ? "copy" : "copies"} checked against your picture` : "No copy to check yet",
+        ]}
+      />
     </div>
   );
+}
+
+/** The done timing line: on a sample, only the matcher's real time; live, the whole trace. */
+function doneTiming(receipt: ReceiptData): string {
+  if (!receipt.fixture) return `Finished in ${(receipt.timings.total_ms / 1000).toFixed(1)} s`;
+  const verify = receipt.timings.steps.find((s) => s.step === "verify");
+  return verify && verify.duration_ms > 0 ? `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s · subnet answers replayed` : "Subnet answers replayed";
 }
 
 function FoundAnswer({ h, receipt, drift, ctx }: { h: Extract<Headline, { found: true }>; receipt: ReceiptData; drift: ListRow; ctx: Ctx }) {
@@ -527,27 +565,13 @@ function FoundAnswer({ h, receipt, drift, ctx }: { h: Extract<Headline, { found:
     // On a phone the caption change moves below the line, so the gap and the earliest copy share the first screen.
     <div className={styles.answer} data-split>
       <div>
-        <div aria-live="polite">
-          <p className={styles.kicker}>Earliest copy found</p>
-          {h.gap ? (
-            <>
-              <p className={styles.gap}>{h.gap}</p>
-              <p className={styles.gapSub}>before the post you traced.</p>
-            </>
-          ) : (
-            <p className={styles.gapSub}>Posted before the one you traced.</p>
-          )}
-        </div>
-        <p className={styles.where}>
-          {h.who ? `Posted by ${h.who}` : "Posted"}
-          {h.platform ? ` on ${h.platform}` : ""}
-          {h.when ? `, ${h.when}` : ""}.
-        </p>
-        <div className={styles.timing}>
-          <p>
-            {c.compared} {c.compared === 1 ? "copy" : "copies"} checked by our own image match, {c.verified} the same image.
-          </p>
-        </div>
+        <GaugeBlock
+          kicker="Earliest copy found"
+          number={h.gap ?? "Earlier"}
+          lede={h.gap ? "before the post you traced." : "Posted before the one you traced."}
+          where={postedBy(h.who, h.platform, receipt.headwater.posted_at)}
+          timing={[doneTiming(receipt), `${c.compared} ${c.compared === 1 ? "copy" : "copies"} checked, ${c.verified} the same image`]}
+        />
       </div>
       <div className={styles.drift}>
         <h3 className={styles.driftTitle}>How the caption changed</h3>
@@ -852,23 +876,20 @@ function Below({ receipt, model, rows, ctx }: { receipt: ReceiptData; model: Ret
 
 /* ---------- the receipt, live and finished ---------- */
 
-function Banner({ receipt, sample }: { receipt: ReceiptData | undefined; sample: boolean }) {
-  let lead: string | null = null;
-  if (receipt) lead = sampleBannerLead(receipt);
-  else if (sample) lead = "Subnet answers are replayed from sample data; the image matching runs for real.";
-  const more = receipt ? sampleBannerText(receipt) : null;
-  if (!lead) return null;
+/**
+ * The sample notice. The same words from the first frame to the finished receipt: the lead depends only on how the
+ * fixtures were made, which the stream says first. The disclosure stays closed, so its fuller text on done changes nothing.
+ */
+function Banner({ kinds, receipt }: { kinds: readonly string[]; receipt: ReceiptData | undefined }) {
   return (
-    <div className={styles.banner} role="note">
+    <div className={styles.banner} role="note" data-part="banner">
       <p>
-        <strong>Sample subnet data.</strong> {lead}
+        <strong>Sample subnet data.</strong> {sampleBannerLead(kinds)}
       </p>
-      {more ? (
-        <details className={styles.bannerMore}>
-          <summary>What is sample</summary>
-          <p>{more}</p>
-        </details>
-      ) : null}
+      <details className={styles.bannerMore}>
+        <summary>What is sample</summary>
+        <p>{receipt ? sampleBannerText(receipt) : sampleBannerStart(kinds)}</p>
+      </details>
     </div>
   );
 }
@@ -911,7 +932,7 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
     }
     return (
       <>
-        <Banner receipt={undefined} sample={line.sample} />
+        {line.sample ? <Banner kinds={line.fixtureKinds} receipt={undefined} /> : null}
         <div className={styles.hero}>
           <Gauge line={line} stopped={stopped} />
           <div className={styles.lineCol}>
@@ -984,7 +1005,7 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
 
   return (
     <>
-      <Banner receipt={receipt} sample={receipt.fixture} />
+      {receipt.fixture ? <Banner kinds={line.fixtureKinds.length > 0 ? line.fixtureKinds : receipt.fixture_kinds} receipt={receipt} /> : null}
       <div className={styles.hero}>
         {h.found ? <FoundAnswer h={h} receipt={receipt} drift={rows.drift} ctx={ctx} /> : <NegativeAnswer h={h} receipt={receipt} searches={model.searches} />}
         <div className={styles.lineCol}>

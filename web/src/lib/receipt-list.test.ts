@@ -8,7 +8,10 @@ import {
   callLabels,
   groupSearches,
   imageSrc,
+  imageAlt,
   sampleBannerLead,
+  sampleBannerStart,
+  sampleBannerText,
   splitMark,
   tracedImageSrc,
   unsentLines,
@@ -341,11 +344,16 @@ describe("splitMark", () => {
 
 describe("sampleBannerLead", () => {
   const r = (fixture: boolean, kinds: string[], compared: number) =>
-    ({ fixture, fixture_kinds: kinds, searched: { candidates: { compared } } }) as unknown as Receipt;
-  it("says in one sentence what is sample and what is real", () => {
-    expect(sampleBannerLead(r(true, ["hand_written"], 6))).toBe("Search results and model answers are hand-written; the image matching is real.");
-    expect(sampleBannerLead(r(true, ["hand_written"], 0))).toBe("Search results and model answers are hand-written; no image was compared.");
-    expect(sampleBannerLead(r(false, [], 6))).toBeNull();
+    ({ fixture, fixture_kinds: kinds, searched: { candidates: { compared }, windows: [] }, copies: [] }) as unknown as Receipt;
+  it("depends only on how the fixtures were made, so tracing and done say the same thing", () => {
+    expect(sampleBannerLead(["hand_written"])).toBe("Search results and model answers are hand-written; the image matching on them runs for real.");
+    expect(sampleBannerLead(["hand_written", "recorded"])).toBe("Search results and model answers are hand-written; the image matching on them runs for real.");
+    expect(sampleBannerLead(["recorded"])).toBe("Subnet answers are replayed from recordings; the image matching on them runs for real.");
+  });
+
+  it("the disclosure opens the same way before and after the receipt exists", () => {
+    expect(sampleBannerText(r(true, ["hand_written"], 6))!.startsWith(sampleBannerStart(["hand_written"]))).toBe(true);
+    expect(sampleBannerText(r(true, ["recorded"], 6))!.startsWith(sampleBannerStart(["recorded"]))).toBe(true);
   });
 });
 
@@ -382,5 +390,15 @@ describe("callLabels", () => {
     const user = (id: string, name: string) => ({ call_id: id, endpoint: "GET /twitter/user/posts", request: { url: `https://api.desearch.ai/twitter/user/posts?username=${name}` } });
     expect([...callLabels([user("a", "one"), user("b", "two")], windows).values()]).toEqual(["GET /twitter/user/posts · one", "GET /twitter/user/posts · two"]);
     expect([...callLabels([user("a", "one"), user("b", "one")], windows).values()]).toEqual(["GET /twitter/user/posts · 1 of 2", "GET /twitter/user/posts · 2 of 2"]);
+  });
+});
+
+describe("imageAlt", () => {
+  it("names the post without doubling the article", () => {
+    expect(imageAlt("example_viral", "The post you traced")).toBe("Image in the post you traced");
+    expect(imageAlt(null, "The image you traced")).toBe("Image in the image you traced");
+    expect(imageAlt("example_archive", "Earliest confirmed copy")).toBe("Image in the earliest confirmed copy");
+    expect(imageAlt("example_archive")).toBe("Image in example_archive’s post");
+    expect(imageAlt(null)).toBe("Image in this post");
   });
 });
