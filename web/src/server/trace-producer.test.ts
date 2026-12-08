@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createAdapters, Receipt as CoreReceipt, type Receipt } from "@headwater/core";
 
-import { parseCopyCandidate, type TraceEvent } from "@/lib/trace-events";
+import type { TraceEvent } from "@/lib/trace-events";
+import { parseCandidate } from "@/lib/live-line";
 
 import { buildList, buildModel, buildSearches, reachableCallIds, sampleBannerText } from "@/lib/receipt-list";
 import { foldEvents } from "@/lib/receipt-view";
@@ -119,18 +120,43 @@ describe("cancelling", () => {
 });
 
 describe("copy candidates in the stream", () => {
-  it("row_started data for each copy row reaches the stream unchanged and parses as a CopyCandidate", async () => {
+  it("row_started data for each copy row reaches the stream unchanged, parses with the page's own parser, and its call is already recorded", async () => {
     const { events, receipt } = await collect("demo-eiffel");
     const starts = events.filter((e) => e.type === "row_started" && e.rowId.startsWith("copy."));
     expect(starts.length).toBe(receipt!.copies.length);
     for (const e of starts) {
       if (e.type !== "row_started") continue;
       const copy = receipt!.copies.find((c) => `copy.${c.copy_id}` === e.rowId)!;
-      expect(e.data).toEqual({ platform: copy.platform, author: copy.author, posted_at: copy.posted_at, caption: copy.caption, media_url: copy.media_url, url: copy.url });
-      expect(parseCopyCandidate(e.data)).toEqual(e.data);
+      const candidate = {
+        platform: copy.platform,
+        subnet: copy.subnet,
+        netuid: copy.netuid,
+        call_id: copy.call_id,
+        related_call_ids: copy.related_call_ids,
+        author: copy.author,
+        posted_at: copy.posted_at,
+        caption: copy.caption,
+        media_url: copy.media_url,
+        url: copy.url,
+      };
+      expect(e.data).toEqual(candidate);
+      const { netuid: _netuid, ...parsed } = candidate;
+      expect(parseCandidate(e.data)).toEqual(parsed);
+      // The raw link can show from the moment the stop appears: its call reached the browser first.
+      const recorded = events.findIndex((x) => x.type === "call_recorded" && x.callId === copy.call_id);
+      expect(recorded).toBeGreaterThanOrEqual(0);
+      expect(recorded).toBeLessThan(events.indexOf(e));
     }
-    expect(parseCopyCandidate(undefined)).toBeNull();
-    expect(parseCopyCandidate({ platform: "x" })).toBeNull();
+    expect(parseCandidate(undefined)).toBeNull();
+    expect(parseCandidate({ platform: "x" })).toBeNull();
+  }, 30_000);
+
+  it("receipt_started says how the sample's fixtures were made, matching the finished receipt", async () => {
+    for (const scenario of ["demo-eiffel", "demo-fresh"]) {
+      const { events, receipt } = await collect(scenario);
+      const started = events.find((e) => e.type === "receipt_started");
+      expect(started?.type === "receipt_started" && started.fixtureKinds).toEqual(receipt!.fixture_kinds);
+    }
   }, 30_000);
 });
 

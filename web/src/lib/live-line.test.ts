@@ -8,6 +8,10 @@ const TRACED = "2026-11-20T14:05:00Z";
 
 const candidate = (id: string, posted_at: string) => ({
   platform: "x",
+  subnet: "desearch",
+  netuid: 22,
+  call_id: `c_${id}`,
+  related_call_ids: [] as string[],
   author: `example_${id}`,
   posted_at,
   caption: `caption ${id}`,
@@ -95,6 +99,13 @@ describe("foldLine", () => {
     ]);
     expect(line.checked).toBe(2);
     expect(line.total).toBe(3);
+  });
+
+  it("a checking stop names the subnet and the call that found it, from the moment it appears", () => {
+    const line = foldLine([...opening, started("old", "2026-02-02T18:20:00Z")]);
+    expect(line.stops[0].row).toMatchObject({ platform: "X", source: "SN22 Desearch", callIds: ["c_old"] });
+    const bare = foldLine([...opening, { type: "row_started", rowId: "copy.b", label: "Comparing b", data: { platform: "x", posted_at: "2026-02-02T18:20:00Z" } }]);
+    expect(bare.stops[0].row).toMatchObject({ source: null, callIds: [] });
   });
 
   it("moves a copy that is not the same image off the line, to the set-aside list", () => {

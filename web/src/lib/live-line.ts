@@ -1,16 +1,20 @@
 import type { Receipt } from "@headwater/core";
 
-import { copyRow, formatGap, formatWhen, platformName, viralRow, type ListRow } from "./receipt-list";
-import type { SubnetRef, TraceEvent } from "./trace-events";
+import { copyRow, formatGap, formatWhen, platformName, subnetName, viralRow, type ListRow } from "./receipt-list";
+import type { FixtureKind, SubnetRef, TraceEvent } from "./trace-events";
 
 /**
  * The line as the stream draws it, before the receipt exists. Pure: the same events always give the same line.
  * The finished receipt replaces all of this on `done`; nothing here is a verdict of its own.
  */
 
-/** What a `copy.*` row's `row_started` carries: the candidate being compared, in the receipt's field names. */
+/** What a `copy.*` row's `row_started` carries: the candidate being compared and the calls that found it, in the receipt's field names. */
 export type Candidate = {
   platform: string;
+  /** Core's subnet name ("desearch", "data_universe"); null from a server that does not send it. */
+  subnet: string | null;
+  call_id: string | null;
+  related_call_ids: string[];
   author: string | null;
   posted_at: string;
   caption: string | null;
@@ -27,6 +31,9 @@ export function parseCandidate(data: unknown): Candidate | null {
   if (!d || typeof d.platform !== "string" || typeof d.posted_at !== "string" || Number.isNaN(Date.parse(d.posted_at))) return null;
   return {
     platform: d.platform,
+    subnet: strOrNull(d.subnet),
+    call_id: strOrNull(d.call_id),
+    related_call_ids: Array.isArray(d.related_call_ids) ? d.related_call_ids.filter((id): id is string => typeof id === "string") : [],
     author: strOrNull(d.author),
     posted_at: d.posted_at,
     caption: strOrNull(d.caption),
@@ -56,6 +63,8 @@ export type Gauge = { key: string; at: number; gap: string | null; who: string |
 export type LiveLine = {
   receiptId: string | null;
   sample: boolean;
+  /** How the sample's fixtures were made, from `receipt_started`; empty for a live run or an older server. */
+  fixtureKinds: FixtureKind[];
   traced: ListRow | null;
   tracedAt: number | null;
   /** False for an image with no post behind it: "The image you traced". */
@@ -121,7 +130,7 @@ function candidateRow(key: string, c: Candidate): ListRow {
     key,
     title: "",
     platform: platformName(c.platform),
-    source: null,
+    source: c.call_id && c.subnet ? subnetName(c.subnet) : null,
     state: "not_checked",
     said: c.caption,
     who: c.author,
@@ -129,7 +138,7 @@ function candidateRow(key: string, c: Candidate): ListRow {
     match: null,
     reason: null,
     details: [],
-    callIds: [],
+    callIds: c.call_id ? [...new Set([c.call_id, ...c.related_call_ids])] : [],
     isHeadwater: false,
     rejected: false,
     mediaUrl: c.media_url,
@@ -139,6 +148,7 @@ function candidateRow(key: string, c: Candidate): ListRow {
 export function foldLine(events: readonly TraceEvent[], now: number = Date.now()): LiveLine {
   let receiptId: string | null = null;
   let sample = false;
+  let fixtureKinds: FixtureKind[] = [];
   let traced: ListRow | null = null;
   let tracedAt: number | null = null;
   let tracedIsPost = true;
@@ -155,6 +165,7 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
       case "receipt_started":
         receiptId = event.receiptId;
         sample = event.source === "sample";
+        fixtureKinds = event.fixtureKinds ?? [];
         break;
       case "call_recorded": {
         const call = liveCall(event);
@@ -225,6 +236,7 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
   return {
     receiptId,
     sample,
+    fixtureKinds,
     traced,
     tracedAt,
     tracedIsPost,

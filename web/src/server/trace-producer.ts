@@ -15,6 +15,7 @@ import {
 
 import type { SubnetRef, TraceEvent } from "@/lib/trace-events";
 
+import { scenarioFixtureKinds } from "./fixture-kinds";
 import { fixtureDir } from "./paths";
 import type { TracePlan } from "./plan";
 import { poolVerifyMatch } from "./matcher";
@@ -120,12 +121,19 @@ export async function* produceTrace(
   const store = new CacheRawStore(deps.rawCache ?? sharedRawCache());
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(deps.deadlineMs ?? TRACE_DEADLINE_MS)]);
   const out = channel<TraceEvent>();
+  const fixtureKinds = plan.source === "sample" && plan.scenario ? await scenarioFixtureKinds(fixtureDir(), plan.scenario) : undefined;
   const secrets = Object.values(KEY_ENV).flatMap((name) => (env[name] ? [env[name] as string] : []));
 
   const onEvent = (event: CoreEvent) => {
     switch (event.type) {
       case "receipt_started":
-        out.push({ type: "receipt_started", receiptId: event.receipt_id, source: plan.source, ...(plan.inputLabel ? { inputLabel: plan.inputLabel } : {}) });
+        out.push({
+          type: "receipt_started",
+          receiptId: event.receipt_id,
+          source: plan.source,
+          ...(plan.inputLabel ? { inputLabel: plan.inputLabel } : {}),
+          ...(fixtureKinds ? { fixtureKinds } : {}),
+        });
         break;
       case "row_started":
         out.push({ type: "row_started", rowId: event.row, label: event.label, subnet: rowSubnet(event.row), ...(event.data === undefined ? {} : { data: event.data }) });
