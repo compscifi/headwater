@@ -21,10 +21,15 @@ const said = Source_Serif_4({
   variable: "--font-said",
 });
 
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
+const description = "Find the earliest copy of a viral post or image on X, Reddit and the web, and every subnet call behind it.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
   title: "Headwater",
-  description:
-    "Trace anything upstream. Find the earliest copy of a viral post or image on X, Reddit and the web, and see how its caption changed.",
+  description,
+  openGraph: { title: "Headwater", description, type: "website", siteName: "Headwater" },
+  twitter: { card: "summary_large_image", title: "Headwater", description },
 };
 
 export const viewport: Viewport = {

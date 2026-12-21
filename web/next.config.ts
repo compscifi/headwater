@@ -41,6 +41,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/trace": traceFiles,
     "/api/demo-image": ["../core/package.json", "../core/fixtures/demo-images/**"],
+    // The social card reads its plate and font at request time.
+    "/opengraph-image": ["./src/app/og/**"],
+    "/twitter-image": ["./src/app/og/**"],
   },
   cacheComponents: true,
   partialPrefetching: true,
