@@ -1,11 +1,11 @@
 .page {
   width: 100%;
-  padding: clamp(3.5rem, 13vh, 8rem) var(--gutter) 4rem;
+  padding: clamp(2.5rem, 9vh, 6rem) var(--gutter) 4rem;
 }
 
 .masthead {
   max-width: var(--desk);
-  margin: 0 auto 2.75rem;
+  margin: 0 auto 2.25rem;
   text-align: center;
 }
 
@@ -44,7 +44,11 @@
 
 @media (max-width: 599.98px) {
   .page {
-    padding-bottom: 1rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .masthead {
+    margin-bottom: 1.5rem;
   }
 
   .page:has([data-phase]:not([data-phase="idle"])) {

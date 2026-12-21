@@ -15,7 +15,7 @@ import { RawCache } from "./raw-cache";
 import { produceTrace, nullUnreturnedViralUrl } from "./trace-producer";
 
 async function collect(chip: string, deps: Parameters<typeof produceTrace>[2] = {}) {
-  const plan = planTrace({ kind: "chip", id: chip }, {});
+  const plan = await planTrace({ kind: "chip", id: chip }, {});
   if (plan.kind !== "run") throw new Error("expected a runnable plan");
   const events: TraceEvent[] = [];
   const cache = new RawCache();
@@ -108,7 +108,7 @@ describe("the demo trace runs the real pipeline and the real matcher on sample s
 
 describe("cancelling", () => {
   it("stops when the client goes away and still ends the stream", async () => {
-    const plan = planTrace({ kind: "chip", id: "demo-eiffel" }, {});
+    const plan = await planTrace({ kind: "chip", id: "demo-eiffel" }, {});
     if (plan.kind !== "run") throw new Error("expected a runnable plan");
     const abort = new AbortController();
     abort.abort();
@@ -158,6 +158,23 @@ describe("copy candidates in the stream", () => {
       expect(started?.type === "receipt_started" && started.fixtureKinds).toEqual(receipt!.fixture_kinds);
     }
   }, 30_000);
+
+  it("passes a plan's note on why this trace runs to the first event, and sends none without one", async () => {
+    const plan = await planTrace({ kind: "chip", id: "demo-fresh" }, {});
+    if (plan.kind !== "run") throw new Error("expected a runnable plan");
+    const first = async (p: typeof plan) => {
+      const abort = new AbortController();
+      const events: TraceEvent[] = [];
+      for await (const event of produceTrace(p, abort.signal, { rawCache: new RawCache(), env: {} })) {
+        events.push(event);
+        abort.abort();
+      }
+      return events[0];
+    };
+    const noted = { ...plan, note: "Your picture matched this example's image, so this is its offline trace." };
+    expect(await first(noted)).toMatchObject({ type: "receipt_started", note: noted.note });
+    expect(await first(plan)).not.toHaveProperty("note");
+  }, 30_000);
 });
 
 describe("a live trace started from a chip", () => {
@@ -168,7 +185,7 @@ describe("a live trace started from a chip", () => {
   const emptyAnswer = async () => new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
 
   it("sends core's receipt unchanged, with the link only in the call records", async () => {
-    const plan = planTrace({ kind: "chip", id: "c1" }, keys, () => chip);
+    const plan = await planTrace({ kind: "chip", id: "c1" }, keys, { lookup: () => chip });
     if (plan.kind !== "run") throw new Error("expected a runnable plan");
     const adapters = createAdapters({ mode: "live", env: keys, shared: { fetchImpl: emptyAnswer as typeof fetch, maxRetries: 0 } });
     const events: TraceEvent[] = [];
@@ -195,10 +212,10 @@ describe("a live trace started from a chip", () => {
     expect(JSON.stringify(events.filter((e) => e.type === "call_recorded"))).toContain(handle);
   }, 30_000);
 
-  it("keeps a viral row that a subnet returned", () => {
+  it("keeps a viral row that a subnet returned", async () => {
     const base = { viral_post: { state: "result", url: "https://x.com/b/status/2" } } as unknown as Receipt;
     expect(nullUnreturnedViralUrl(base).viral_post.url).toBe("https://x.com/b/status/2");
-    const plan = planTrace({ kind: "link", linkKind: "x_post", url: "https://x.com/a/status/1" }, keys);
+    const plan = await planTrace({ kind: "link", linkKind: "x_post", url: "https://x.com/a/status/1" }, keys);
     expect(plan.kind === "run" && plan.inputLabel).toBeFalsy();
   });
 });

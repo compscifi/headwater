@@ -32,9 +32,26 @@ import {
   type ListRow,
   type SearchLine,
 } from "@/lib/receipt-list";
+import type { Quoted } from "@/lib/raw-fields";
 import { foldEvents, type ReceiptView } from "@/lib/receipt-view";
 import { SPRING_R, SPRING_X, springGeometry } from "@/lib/spring";
+import { BAND_H, BAND_W, HAIRLINE_Y, surveyBand } from "@/lib/survey";
+import {
+  breakLine,
+  breaksFromEvents,
+  breaksFromReceipt,
+  callCounts,
+  currentWait,
+  endLine,
+  longWaitLine,
+  openCalls,
+  waitLine,
+  type Break,
+  type EndKind,
+  type OpenCall,
+} from "@/lib/waits";
 
+import { openAsFile, RawSheetProvider, useRawSheet, type SheetRequest } from "./raw-sheet";
 import styles from "./receipt.module.css";
 import type { TraceState } from "./use-trace";
 
@@ -55,27 +72,59 @@ type CallLike = {
 /** What every row needs to label and open its calls, the same while tracing and when done. */
 type Ctx = { calls: readonly CallLike[]; windows: readonly { label: string; start: string }[]; raws: Raws; sample: boolean };
 
-/** Opens the stored raw document. The stream carries it, so the link works on any server instance. */
-function RawLink({ url, doc, label, children }: { url: string; doc: unknown; label?: string; children: React.ReactNode }) {
+/** The sheet request for one call, or null when its stored document is not on the page. */
+function sheetRequest(ctx: Ctx, callId: string, about: string | null, platform: string | null = null, quoted: Quoted = { strings: [] }): SheetRequest | null {
+  const call = ctx.calls.find((c) => c.call_id === callId);
+  const doc = ctx.raws[callId];
+  if (!call?.raw_response_url || doc === undefined) return null;
+  return { call: { ...call, platform }, doc, quoted, about, url: call.raw_response_url };
+}
+
+/**
+ * Opens a stored raw document in the raw-call sheet (a set of them, one at a time, for a searched window). The
+ * stream carries the documents, so the link works on any server instance; without one it opens the raw route.
+ */
+function RawLink({
+  request,
+  set,
+  url,
+  label,
+  className,
+  children,
+}: {
+  request: SheetRequest | null;
+  set?: readonly SheetRequest[];
+  url: string;
+  label?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const openSheet = useRawSheet();
   if (!url.startsWith(RAW_ROUTE)) return null;
   return (
     <a
       href={url}
       target="_blank"
       rel="noreferrer"
+      className={className}
       aria-label={label}
+      aria-haspopup={request ? "dialog" : undefined}
       onClick={(event) => {
-        if (doc === undefined) return;
+        if (!request || event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
-        const blob = new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: "application/json" });
-        const href = URL.createObjectURL(blob);
-        window.open(href, "_blank", "noopener");
-        setTimeout(() => URL.revokeObjectURL(href), 60_000);
+        if (openSheet) openSheet(request, set);
+        else openAsFile(request.doc);
       }}
     >
       {children}
     </a>
   );
+}
+
+/** What a row says it took from its calls, so the sheet can open on those lines. */
+function quotedOf(row: ListRow): Quoted {
+  const strings = [row.said, row.who, row.mediaUrl, ...row.details].filter((s): s is string => typeof s === "string" && s.length > 0);
+  return { strings, when: row.when };
 }
 
 /**
@@ -98,14 +147,15 @@ function Thumb({ src, alt, size }: { src: string | null; alt: string; size: "lea
 
 /**
  * Where a row came from, and a link to every subnet call behind it:
- * "X · SN22 Desearch · sample   GET /twitter ↗". Every call on the receipt is opened through one of these or the search list.
+ * "X · SN22 Desearch · offline   GET /twitter ↗". Every call on the receipt is opened through one of these, a
+ * window line, a break on the line, or the search list.
  */
-function Provenance({ row, ctx }: { row: ListRow; ctx: Ctx }) {
+function Provenance({ row, ctx, about = null }: { row: ListRow; ctx: Ctx; about?: string | null }) {
   const calls = row.callIds.map((id) => ctx.calls.find((c) => c.call_id === id)).filter((c): c is CallLike => Boolean(c?.raw_response_url));
-  const sample = ctx.sample || calls.some((c) => c.mode === "fixture");
-  // With no call behind it, a bare "sample" says nothing the banner has not said.
+  const offline = ctx.sample || calls.some((c) => c.mode === "fixture");
+  // With no call behind it, a bare "offline" says nothing the banner has not said.
   if (calls.length === 0 && !row.platform && !row.source) return null;
-  const words = [row.platform, row.source, sample ? "sample" : null].filter(Boolean);
+  const words = [row.platform, row.source, offline ? "offline" : null].filter(Boolean);
   const rowNetuid = calls[0]?.netuid ?? null;
   const labels = callLabels(calls, ctx.windows);
   return (
@@ -118,7 +168,7 @@ function Provenance({ row, ctx }: { row: ListRow; ctx: Ctx }) {
           <RawLink
             key={call.call_id}
             url={call.raw_response_url!}
-            doc={ctx.raws[call.call_id]}
+            request={sheetRequest(ctx, call.call_id, about ?? (row.title || null), row.platform, quotedOf(row))}
             label={`Open raw response${calls.length > 1 ? ` ${i + 1} of ${calls.length}` : ""}: ${full}${call.netuid !== null ? `, SN${call.netuid}` : ""}`}
           >
             <span title={full}>
@@ -235,7 +285,7 @@ function Stop({
         {row.said ? <Said text={row.said} mark={mark} className={styles.said} /> : null}
         {row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null}
         {!row.said && row.reason ? <p className={styles.meta}>{row.reason}</p> : null}
-        <Provenance row={row} ctx={ctx} />
+        <Provenance row={row} ctx={ctx} about={kicker ?? null} />
         <StopNotes row={row} />
       </div>
     </div>
@@ -247,7 +297,8 @@ const altFor = (row: ListRow, label?: string) => imageAlt(row.who, label);
 
 /* ---------- the line ---------- */
 
-type StopStatus = "checking" | "confirmed" | "headwater" | "traced" | "window";
+/** `limit`: the neat line where the survey stopped. `break`: a call that never answered. `end`: where an unfinished trace stops. */
+type StopStatus = "checking" | "confirmed" | "headwater" | "traced" | "window" | "limit" | "break" | "end";
 type Reach = "solid" | "open";
 
 type RiverItem = { key: string; kind: "stop" | "gap"; status?: StopStatus; reach: Reach; content: ReactNode; seed?: string };
@@ -284,13 +335,33 @@ function SpringMark({ seed }: { seed: string }) {
   );
 }
 
-/** Stops oldest first, with a gap row between two stops that says how far apart in time they are. */
+/** The map's break sign: the line cut, and two short slanted strokes across it. */
+function BreakSign() {
+  return (
+    <svg className={styles.breakSign} viewBox="0 0 24 22" aria-hidden="true">
+      <rect x="9" y="7" width="6" height="8" />
+      <line x1="7" y1="9" x2="17" y2="5" />
+      <line x1="7" y1="17" x2="17" y2="13" />
+    </svg>
+  );
+}
+
+/** Not a place in time: a break sits on the line without moving the time between the stops around it. */
+const undated = (e: Entry) => e.status === "break" || e.status === "end";
+
+/**
+ * Stops oldest first, with a gap row between two stops that says how far apart in time they are. The line is
+ * dash-dot below a stop still being checked, a searched window, the limit of survey and a break, and into the end
+ * of a trace that did not finish.
+ */
 function withGaps(entries: Entry[]): RiverItem[] {
   const items: RiverItem[] = [];
   entries.forEach((e, i) => {
-    const open = e.status === "checking" || e.status === "window";
+    const next = entries[i + 1];
+    const open = e.status === "checking" || e.status === "window" || e.status === "limit" || e.status === "break" || next?.status === "end";
     items.push({ key: e.key, kind: "stop", status: e.status, reach: open ? "open" : "solid", content: e.content, seed: e.seed });
-    const lower = entries[i + 1];
+    if (undated(e)) return;
+    const lower = entries.slice(i + 1).find((x) => !undated(x));
     if (!lower || Number.isNaN(e.at) || Number.isNaN(lower.at)) return;
     const gap = formatGap(lower.at - e.at);
     if (!gap) return;
@@ -420,7 +491,7 @@ function River({ items, label }: { items: RiverItem[]; label: string }) {
       {items.map((item, i) => (
         <li key={item.key} data-key={item.key} className={item.kind === "gap" ? styles.gapRow : styles.stop} data-status={item.status}>
           {i < items.length - 1 ? <ReachLine kind={item.reach} /> : null}
-          {item.kind === "stop" ? <span className={styles.dot} aria-hidden="true" /> : null}
+          {item.status === "break" || item.status === "end" ? <BreakSign /> : item.kind === "stop" ? <span className={styles.dot} aria-hidden="true" /> : null}
           {item.status === "headwater" && item.seed ? <SpringMark seed={item.seed} /> : null}
           {item.content}
         </li>
@@ -474,20 +545,50 @@ function SetAside({ rows, ctx }: { rows: ListRow[]; ctx: Ctx }) {
 
 /* ---------- the answer beside the line ---------- */
 
-/** "SN22 Desearch · GET /twitter · replayed": the last subnet call that came back. A sample run never shows an elapsed time. */
+/** "SN22 Desearch · GET /twitter · offline": the last subnet call that came back. An offline run never shows an elapsed time. */
 function stakeLine(line: LiveLine): string | null {
   const call = line.lastCall;
   if (!call) return null;
   const who = call.subnet.netuid !== null ? `SN${call.subnet.netuid} ${call.subnet.name}` : call.subnet.name;
-  return `${who} · ${shortEndpoint(call.endpoint)} · ${line.sample ? "replayed" : "answered"}`;
+  return `${who} · ${shortEndpoint(call.endpoint)} · ${line.sample ? "offline" : call.answered ? "answered" : "no answer"}`;
 }
 
+/** The page's own clock, ticking only while something is being waited on. */
+function useClock(active: boolean): number {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!active) return;
+    // The first tick comes within 100 ms; until then a stale time reads as no wait, never as a long one.
+    const id = window.setInterval(() => setNow(performance.now()), 100);
+    return () => window.clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+/** Who and when for the answer: "Posted by example_archive on X, 2 Feb 2026." wide, "example_archive · X · 2 Feb 2026" on a phone. */
+type Where = { long: string; short: string } | null;
+
 /**
- * The answer beside the line, as one block both phases draw: kicker, number, lede, who and when, and two timing
- * lines. Every slot keeps its height when its words change (reserves in the CSS), so the page does not move when
- * the first copy is confirmed or when the headwater lands.
+ * The answer beside the line, as one block every phase draws: kicker, number, then one slot for the lede and who and
+ * when, then two timing lines. Every slot keeps its height when its words change (reserves in the CSS), so the page
+ * does not move when the first copy is confirmed or when the trace ends. On a phone the slot is two lede lines tall
+ * and holds either the tracing lede or the answer's lede with who and when under it.
  */
-function GaugeBlock({ kicker, number, lede, where, timing }: { kicker: ReactNode; number: string; lede: string; where: string | null; timing: [string, string] }) {
+function GaugeBlock({
+  kicker,
+  number,
+  lede,
+  where,
+  timing,
+  waiting = false,
+}: {
+  kicker: ReactNode;
+  number: string;
+  lede: ReactNode;
+  where: Where;
+  timing: [string, string];
+  waiting?: boolean;
+}) {
   return (
     <>
       <div aria-live="polite">
@@ -495,12 +596,20 @@ function GaugeBlock({ kicker, number, lede, where, timing }: { kicker: ReactNode
         <p className={styles.gap} data-part="number">
           {number}
         </p>
-        <p className={styles.gapSub}>{lede}</p>
+        <div className={styles.slot}>
+          <p className={styles.gapSub}>{lede}</p>
+          <p className={styles.where} data-reserve>
+            {where ? (
+              <>
+                <span className={styles.whereLong}>{where.long}</span>
+                <span className={styles.whereShort}>{where.short}</span>
+              </>
+            ) : null}
+          </p>
+        </div>
       </div>
-      <p className={styles.where} data-reserve>
-        {where}
-      </p>
-      <div className={styles.timing} data-part="timing">
+      {/* While a live call is named, a phone shows it in place of the count (its call line is hidden). */}
+      <div className={styles.timing} data-part="timing" data-waiting={waiting || undefined}>
         <p>{timing[0]}</p>
         <p>{timing[1]}</p>
       </div>
@@ -508,14 +617,22 @@ function GaugeBlock({ kicker, number, lede, where, timing }: { kicker: ReactNode
   );
 }
 
-/** "Posted by example_archive on X, 2 Feb 2026." The day only, so it fits one line on a phone; the stop below has the time. */
-function postedBy(who: string | null, platform: string | null, at: string | null): string {
+/** The day only, so it fits one line on a phone; the stop below has the time. */
+function whereOf(who: string | null, platform: string | null, at: string | null): Where {
   const day = formatDay(at);
-  return `Posted by ${who ?? "an account"}${platform ? ` on ${platform}` : ""}${day ? `, ${day}` : ""}.`;
+  return {
+    long: `Posted by ${who ?? "an account"}${platform ? ` on ${platform}` : ""}${day ? `, ${day}` : ""}.`,
+    short: [who ?? "An account", platform, day].filter(Boolean).join(" · "),
+  };
 }
 
-/** While tracing: "Tracing", then the earliest copy confirmed so far. Only a confirmed copy changes the number. */
-function Gauge({ line, stopped }: { line: LiveLine; stopped: string | null }) {
+/**
+ * While tracing: "Tracing", then the earliest copy confirmed so far. Only a confirmed copy changes the number. On a
+ * live run a call open over 5 s is named with its time, from the page's own clock.
+ */
+function Gauge({ line, stopped, open }: { line: LiveLine; stopped: string | null; open: readonly OpenCall[] }) {
+  const now = useClock(open.length > 0);
+  const wait = stopped ? null : currentWait(open, now);
   const best = line.best;
   let number = "Tracing";
   let lede = "Looking for earlier copies of the post you traced.";
@@ -541,9 +658,10 @@ function Gauge({ line, stopped }: { line: LiveLine; stopped: string | null }) {
         }
         number={number}
         lede={lede}
-        where={best ? postedBy(best.who, best.platform, new Date(best.at).toISOString()) : null}
+        where={best ? whereOf(best.who, best.platform, new Date(best.at).toISOString()) : null}
+        waiting={wait !== null}
         timing={[
-          stakeLine(line) ?? (line.sample ? "Replaying sample subnet data" : "Calling the subnets"),
+          wait ? waitLine(wait) : (stakeLine(line) ?? (line.sample ? "Reading offline subnet answers" : "Calling the subnets")),
           line.total > 0 ? `${line.checked} of ${line.total} ${line.total === 1 ? "copy" : "copies"} checked against your picture` : "No copy to check yet",
         ]}
       />
@@ -551,11 +669,28 @@ function Gauge({ line, stopped }: { line: LiveLine; stopped: string | null }) {
   );
 }
 
-/** The done timing line: on a sample, only the matcher's real time; live, the whole trace. */
+/** Over 20 s on one live call: say so at the foot of the line, and let the reader stop with what came back. */
+function WaitFoot({ open, onStop }: { open: readonly OpenCall[]; onStop?: () => void }) {
+  const now = useClock(open.length > 0);
+  const wait = currentWait(open, now);
+  if (!wait || wait.level !== "long") return null;
+  return (
+    <div className={styles.foot} data-part="wait">
+      <p>{longWaitLine(wait)}</p>
+      {onStop ? (
+        <button type="button" className={styles.textButton} onClick={onStop}>
+          Stop the trace
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The done timing line: offline, only the matcher's real time; live, the whole trace. */
 function doneTiming(receipt: ReceiptData): string {
   if (!receipt.fixture) return `Finished in ${(receipt.timings.total_ms / 1000).toFixed(1)} s`;
   const verify = receipt.timings.steps.find((s) => s.step === "verify");
-  return verify && verify.duration_ms > 0 ? `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s · subnet answers replayed` : "Subnet answers replayed";
+  return verify && verify.duration_ms > 0 ? `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s · subnet answers offline` : "Subnet answers offline";
 }
 
 function FoundAnswer({ h, receipt, drift, ctx }: { h: Extract<Headline, { found: true }>; receipt: ReceiptData; drift: ListRow; ctx: Ctx }) {
@@ -569,7 +704,7 @@ function FoundAnswer({ h, receipt, drift, ctx }: { h: Extract<Headline, { found:
           kicker="Earliest copy found"
           number={h.gap ?? "Earlier"}
           lede={h.gap ? "before the post you traced." : "Posted before the one you traced."}
-          where={postedBy(h.who, h.platform, receipt.headwater.posted_at)}
+          where={whereOf(h.who, h.platform, receipt.headwater.posted_at)}
           timing={[doneTiming(receipt), `${c.compared} ${c.compared === 1 ? "copy" : "copies"} checked, ${c.verified} the same image`]}
         />
       </div>
@@ -583,32 +718,44 @@ function FoundAnswer({ h, receipt, drift, ctx }: { h: Extract<Headline, { found:
   );
 }
 
-function NegativeAnswer({ h, receipt, searches }: { h: Extract<Headline, { found: false }>; receipt: ReceiptData; searches: SearchLine[] }) {
+/** "X, Reddit and the web", from the searches that were made. */
+function platformsOf(searches: readonly SearchLine[]): string {
+  const names = [...new Set(searches.map((s) => (s.platform === "Web" ? "the web" : s.platform.replace(/,.*$/, ""))))];
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/**
+ * The honest negative keeps the gauge's shape from tracing to done: "None" stands where the number would, and the
+ * lede names the searched window. What it does not prove moves to the limit of survey on the line.
+ */
+function NegativeAnswer({ receipt, searches }: { receipt: ReceiptData; searches: SearchLine[] }) {
   const windows = windowLines(receipt, searches);
   const from = windows[0]?.from;
   const to = windows.at(-1)?.to;
   const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
+  const n = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
+  const outcome = withHits === 0 ? "none returned a post" : `${withHits} returned a result, none an earlier copy`;
+  const c = receipt.searched.candidates;
   return (
     <div className={styles.answer}>
-      <div aria-live="polite">
-        <p className={styles.negative}>No earlier copy found.</p>
-        <p className={styles.gapSub}>
-          {from && to ? (
+      <GaugeBlock
+        kicker="Earlier copies confirmed"
+        number="None"
+        lede={
+          from && to ? (
             <>
-              In the searched window, <span className={styles.nowrap}>{from}</span> to <span className={styles.nowrap}>{to}</span>.
+              No earlier copy found in the searched window, <span className={styles.nowrap}>{from}</span> to <span className={styles.nowrap}>{to}</span>.
             </>
           ) : (
-            "In the searched window."
-          )}
-        </p>
-      </div>
-      <p className={styles.where}>
-        {searches.length} search{searches.length === 1 ? "" : "es"} on X, Reddit and the web; {withHits === 0 ? "none returned a post" : `${withHits} returned a result, and none was an earlier copy`}.
-      </p>
-      {h.reason ? <p className={styles.where}>{h.reason}</p> : null}
-      <p className={styles.evidence}>
-        This does not prove the image is new. It means nothing earlier turned up in what these subnets index, over these dates.
-      </p>
+            "No earlier copy found in the searched window."
+          )
+        }
+        where={{ long: `${n}${searches.length > 0 ? ` on ${platformsOf(searches)}` : ""}; ${outcome}.`, short: `${n}, ${outcome}` }}
+        timing={[
+          doneTiming(receipt),
+          c.compared === 0 ? "No copy came back to check against your picture" : `${c.compared} ${c.compared === 1 ? "copy" : "copies"} checked, none the same image`,
+        ]}
+      />
     </div>
   );
 }
@@ -616,41 +763,92 @@ function NegativeAnswer({ h, receipt, searches }: { h: Extract<Headline, { found
 /** "The post you traced", or "The image you traced" when it was an image with no post behind it. */
 const tracedLabel = (receipt: Pick<ReceiptData, "input" | "viral_post">) => (tracesPost(receipt) ? "The post you traced" : "The image you traced");
 
-/** Opens the search list if it is closed, then goes to the window's first call in it. */
-function openSearchList(e: React.MouseEvent<HTMLAnchorElement>) {
-  const target = document.getElementById(e.currentTarget.hash.slice(1));
-  if (!target) return;
-  e.preventDefault();
-  for (let el = target.closest("details"); el; el = el.parentElement?.closest("details") ?? null) el.open = true;
-  target.scrollIntoView({ block: "center" });
-  history.replaceState(null, "", e.currentTarget.hash);
+/** Requests for a set of calls, in order, skipping any whose document is not on the page. */
+const requestsFor = (ctx: Ctx, callIds: readonly string[], about: string, platformOf: (id: string) => string | null = () => null) =>
+  callIds.map((id) => sheetRequest(ctx, id, about, platformOf(id))).filter((r): r is SheetRequest => r !== null);
+
+/** "4 searches": opens the window's search calls in the sheet, one at a time. Plain words when none can be opened. */
+function CallSetLink({ ctx, callIds, about, platformOf, label, children }: { ctx: Ctx; callIds: readonly string[]; about: string; platformOf?: (id: string) => string | null; label: string; children: ReactNode }) {
+  const set = requestsFor(ctx, callIds, about, platformOf);
+  const first = ctx.calls.find((c) => c.call_id === callIds[0]);
+  if (!first?.raw_response_url) return <>{children}</>;
+  return (
+    <RawLink className={styles.viaLink} url={first.raw_response_url} request={set[0] ?? null} set={set} label={label}>
+      {children}
+    </RawLink>
+  );
 }
 
-/** The searched windows on the line, oldest first, then the web searches, which have no window. */
-function windowEntries(receipt: ReceiptData, searches: SearchLine[]): Entry[] {
-  const entries: Entry[] = windowLines(receipt, searches).map((w) => ({
-    key: `window:${w.label}`,
-    status: "window",
-    at: Number.NaN,
-    content: (
-      <>
-        <p className={styles.windowDates}>{w.from === w.to ? w.from : `${w.from} to ${w.to}`}</p>
-        <p className={styles.meta}>
-          <a className={styles.viaLink} href={`#${searchAnchor(w.label)}`} onClick={openSearchList}>
-            {w.searches} search{w.searches === 1 ? "" : "es"}
-          </a>
-          , {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, none the same image`}
-          {w.failed > 0 ? `, ${w.failed} failed` : ""}
-        </p>
-        {w.via ? <p className={styles.via}>{w.via}</p> : null}
-      </>
-    ),
-  }));
+/**
+ * The limit of survey: a neat line where the search window starts, what was never looked at, and a band of contour
+ * lines that stops dead at a hairline. Above it the sheet is blank, because nothing there was surveyed.
+ */
+function LimitOfSurvey({ seed, from, notCovered, reason }: { seed: string; from: string | null; notCovered: readonly string[]; reason: string | null }) {
+  const band = surveyBand(seed);
+  const before = from ? `anything before ${from}` : "anything before the searched window";
+  return (
+    <>
+      <p className={styles.limitLabel}>Limit of survey{from ? ` · ${from}` : ""}</p>
+      <p className={styles.notSurveyed}>
+        Not surveyed: {notCovered.length > 0 ? `${notCovered.join(", ")}, and ${before}` : before}.
+      </p>
+      {reason ? <p className={styles.evidence}>{reason}</p> : null}
+      <p className={styles.evidence}>This does not prove the image is new. It means nothing earlier turned up in what these subnets index, over these dates.</p>
+      <svg
+        className={styles.band}
+        viewBox={`0 0 ${BAND_W} ${BAND_H}`}
+        preserveAspectRatio="xMinYMin slice"
+        role="img"
+        aria-label="Contour lines that stop at the limit of the searched window; above it the map is blank."
+      >
+        {band.contours.map((c, i) => (
+          <path key={i} d={c.d} data-index={c.index || undefined} />
+        ))}
+        <line className={styles.hairline} x1="0" x2={band.hairline.width} y1={HAIRLINE_Y} y2={HAIRLINE_Y} />
+      </svg>
+    </>
+  );
+}
+
+/** The searched windows on the line, oldest first, under the limit of survey, then the web searches, which have no window. */
+function windowEntries(receipt: ReceiptData, searches: SearchLine[], ctx: Ctx, reason: string | null): Entry[] {
+  const lines = windowLines(receipt, searches);
+  const platformOf = (id: string) => searches.find((s) => s.callId === id)?.platform.replace(/,.*$/, "") ?? null;
+  const from = lines[0]?.from ?? null;
+  const entries: Entry[] = [
+    {
+      key: "limit",
+      status: "limit",
+      at: Number.NaN,
+      content: <LimitOfSurvey seed={receipt.receipt_id} from={from} notCovered={receipt.searched.not_covered} reason={reason} />,
+    },
+  ];
+  for (const w of lines) {
+    const dates = w.from === w.to ? (w.from ?? w.label) : `${w.from} to ${w.to}`;
+    entries.push({
+      key: `window:${w.label}`,
+      status: "window",
+      at: Number.NaN,
+      content: (
+        <>
+          <p className={styles.windowDates}>{dates}</p>
+          <p className={styles.meta}>
+            <CallSetLink ctx={ctx} callIds={w.callIds} about={dates} platformOf={platformOf} label={`Open the raw subnet calls for ${dates}: ${w.searches} search${w.searches === 1 ? "" : "es"}`}>
+              {w.searches} search{w.searches === 1 ? "" : "es"}
+            </CallSetLink>
+            , {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, none the same image`}
+            {w.failed > 0 ? `, ${w.failed} failed` : ""}
+          </p>
+          {w.via ? <p className={styles.via}>{w.via}</p> : null}
+        </>
+      ),
+    });
+  }
   const web = searches.filter((s) => s.platform === "Web");
   if (web.length > 0) {
     const results = web.reduce((n, s) => n + (Number.parseInt(s.outcome, 10) || 0), 0);
     const subnets = [...new Set(web.map((s) => /^SN\d+/.exec(s.source)?.[0] ?? s.source))].join(", ");
-    const anchor = web.find((s) => s.start === null) ? searchAnchor("any date") : null;
+    const words = `${web.length} web search${web.length === 1 ? "" : "es"}`;
     entries.push({
       key: "window:web",
       status: "window",
@@ -658,19 +856,63 @@ function windowEntries(receipt: ReceiptData, searches: SearchLine[]): Entry[] {
       content: (
         <p className={styles.meta}>
           and{" "}
-          {anchor ? (
-            <a className={styles.viaLink} href={`#${anchor}`} onClick={openSearchList}>
-              {web.length} web search{web.length === 1 ? "" : "es"}
-            </a>
-          ) : (
-            `${web.length} web search${web.length === 1 ? "" : "es"}`
-          )}{" "}
+          <CallSetLink ctx={ctx} callIds={web.map((s) => s.callId)} about="Web search" platformOf={() => "Web"} label={`Open the raw subnet calls for the ${words}`}>
+            {words}
+          </CallSetLink>{" "}
           · {subnets}, {results === 0 ? "nothing returned" : `${results} result${results === 1 ? "" : "s"}, none an earlier copy`}
         </p>
       ),
     });
   }
   return entries;
+}
+
+/** A subnet that never answered, as a break on the line, with the calls that went unanswered behind it. */
+function breakEntry(b: Break, ctx: Ctx): Entry {
+  const text = breakLine(b);
+  const first = ctx.calls.find((c) => c.call_id === b.callIds[0]);
+  const set = requestsFor(ctx, b.callIds, text);
+  return {
+    key: b.key,
+    status: "break",
+    at: Number.NaN,
+    content: (
+      <>
+        <p className={styles.breakText}>{text}</p>
+        {first?.raw_response_url ? (
+          <p className={styles.provenance}>
+            <RawLink url={first.raw_response_url} request={set[0] ?? null} set={set} label={`Open the unanswered call: ${first.endpoint}`}>
+              <span title={first.endpoint}>
+                {shortEndpoint(first.endpoint)}
+                <span aria-hidden="true" className={styles.arrow}>
+                  ↗
+                </span>
+              </span>
+            </RawLink>
+          </p>
+        ) : null}
+      </>
+    ),
+  };
+}
+
+/** Where an unfinished trace stops: the same break, what came back, and one way to run it again. */
+function endEntry(text: string, onRetry?: () => void): Entry {
+  return {
+    key: "end",
+    status: "end",
+    at: Number.NaN,
+    content: (
+      <div className={styles.endText}>
+        <p className={styles.breakText}>{text}</p>
+        {onRetry ? (
+          <button type="button" className={styles.textButton} onClick={onRetry}>
+            Trace again
+          </button>
+        ) : null}
+      </div>
+    ),
+  };
 }
 
 /* ---------- below the line, on done ---------- */
@@ -686,7 +928,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const quoted = (text: string) => `“${text}”`;
 
-function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; receipt: ReceiptData; raws: Raws }) {
+function SearchList({ searches, receipt, ctx }: { searches: SearchLine[]; receipt: ReceiptData; ctx: Ctx }) {
   if (searches.length === 0) return null;
   const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
   const total = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
@@ -716,7 +958,11 @@ function SearchList({ searches, receipt, raws }: { searches: SearchLine[]; recei
                 return (
                   <li key={w.callId} id={anchored.has(w.label) ? undefined : (anchored.add(w.label), searchAnchor(w.label))}>
                     {call?.raw_response_url ? (
-                      <RawLink url={call.raw_response_url} doc={raws[w.callId]} label={`Open raw response: ${g.query}, ${w.label}, ${w.endpoint}`}>
+                      <RawLink
+                        url={call.raw_response_url}
+                        request={sheetRequest(ctx, w.callId, `${g.query}, ${w.label}`, g.platform.replace(/,.*$/, ""))}
+                        label={`Open raw response: ${g.query}, ${w.label}, ${w.endpoint}`}
+                      >
                         {w.label}
                       </RawLink>
                     ) : (
@@ -743,7 +989,7 @@ function queriesSentText(receipt: ReceiptData, searches: SearchLine[]): string {
   return sent.length > 0 ? ` Queries sent: ${sent.join("; ")}.` : "";
 }
 
-function Footer({ receipt, searches, raws }: { receipt: ReceiptData; searches: SearchLine[]; raws: Raws }) {
+function Footer({ receipt, searches, ctx }: { receipt: ReceiptData; searches: SearchLine[]; ctx: Ctx }) {
   const narrow = useNarrow();
   const s = receipt.searched;
   const c = s.candidates;
@@ -762,7 +1008,7 @@ function Footer({ receipt, searches, raws }: { receipt: ReceiptData; searches: S
         {sources.length > 0 ? `${sources.join(", ")}. ` : ""}
         {receipt.viral_post.posted_at ? "Windows back from the post" : "Windows back from when you traced it"}: {s.windows.map((w) => w.label).join(", ") || "none"}.
         {queriesSentText(receipt, searches)}
-        <SearchList searches={searches} receipt={receipt} raws={raws} />
+        <SearchList searches={searches} receipt={receipt} ctx={ctx} />
       </dd>
     </div>
   );
@@ -869,7 +1115,7 @@ function Below({ receipt, model, rows, ctx }: { receipt: ReceiptData; model: Ret
           <Provenance row={rows.describe} ctx={ctx} />
         </Section>
       </div>
-      <Footer receipt={receipt} searches={model.searches} raws={ctx.raws} />
+      <Footer receipt={receipt} searches={model.searches} ctx={ctx} />
     </>
   );
 }
@@ -877,29 +1123,43 @@ function Below({ receipt, model, rows, ctx }: { receipt: ReceiptData; model: Ret
 /* ---------- the receipt, live and finished ---------- */
 
 /**
- * The sample notice. The same words from the first frame to the finished receipt: the lead depends only on how the
+ * The offline notice. The same words from the first frame to the finished receipt: the lead depends only on how the
  * fixtures were made, which the stream says first. The disclosure stays closed, so its fuller text on done changes nothing.
  */
-function Banner({ kinds, receipt }: { kinds: readonly string[]; receipt: ReceiptData | undefined }) {
+function Banner({ kinds, receipt, note }: { kinds: readonly string[]; receipt: ReceiptData | undefined; note: string | null }) {
   return (
     <div className={styles.banner} role="note" data-part="banner">
       <p>
-        <strong>Sample subnet data.</strong> {sampleBannerLead(kinds)}
+        <strong>Offline trace.</strong> {sampleBannerLead(kinds)}
       </p>
+      {note ? <p className={styles.bannerNote}>{note}</p> : null}
       <details className={styles.bannerMore}>
-        <summary>What is sample</summary>
+        <summary>What runs offline</summary>
         <p>{receipt ? sampleBannerText(receipt) : sampleBannerStart(kinds)}</p>
       </details>
     </div>
   );
 }
 
+/** What the page knows about a trace's waits and its end, beyond the events themselves. */
+type Timing = {
+  /** Live calls still out, oldest first. Empty on an offline run and once the trace has ended. */
+  open: readonly OpenCall[];
+  /** Calls that never answered. */
+  breaks: readonly Break[];
+  /** Where an unfinished trace stops, in words; null when it finished or is still running. */
+  end: string | null;
+  onStop?: () => void;
+  onRetry?: () => void;
+};
+
 /**
  * One tree for the whole trace, so the line's items keep their DOM nodes from the first checking stop to the
  * finished receipt: stops slide and fill in place, and the top one becomes the headwater.
  */
-function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: LiveLine; uploadUrl: string | null; stopped: string | null }) {
+function Trace({ view, line, uploadUrl, stopped, timing }: { view: ReceiptView; line: LiveLine; uploadUrl: string | null; stopped: string | null; timing: Timing }) {
   const receipt = view.outcome.kind === "done" ? view.receipt : undefined;
+  const upload = uploadUrl && /^blob:/.test(uploadUrl) ? uploadUrl : null;
 
   if (!receipt) {
     const ctx: Ctx = { calls: line.calls, windows: line.windows, raws: view.raws, sample: line.sample };
@@ -920,9 +1180,12 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
         ),
       };
     });
+    entries.push(...timing.breaks.map((b) => breakEntry(b, ctx)));
     if (line.traced) {
       const label = line.tracedIsPost ? "The post you traced" : "The image you traced";
-      const image = imageSrc({ fixture: line.sample }, line.traced.mediaUrl) ?? (uploadUrl && /^blob:/.test(uploadUrl) ? uploadUrl : null);
+      // An upload shows the browser's own copy: offline, a bundled image is only found by its exact bytes. A post
+      // (an upload that matched an example runs the example's post) shows the post's own picture, as on done.
+      const image = (line.tracedIsPost ? null : upload) ?? imageSrc({ fixture: line.sample }, line.traced.mediaUrl);
       entries.push({
         key: "viral_post",
         status: "traced",
@@ -930,14 +1193,16 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
         content: <Stop row={line.traced} ctx={ctx} kicker={label} image={image} alt={altFor(line.traced, label)} />,
       });
     }
+    if (timing.end) entries.push(endEntry(timing.end, timing.onRetry));
     return (
       <>
-        {line.sample ? <Banner kinds={line.fixtureKinds} receipt={undefined} /> : null}
+        {line.sample ? <Banner kinds={line.fixtureKinds} receipt={undefined} note={line.note} /> : null}
         <div className={styles.hero}>
-          <Gauge line={line} stopped={stopped} />
+          <Gauge line={line} stopped={stopped} open={timing.open} />
           <div className={styles.lineCol}>
             <River items={withGaps(entries)} label="Copies found so far, oldest first, down to the post you traced" />
             <SetAside rows={line.setAside} ctx={ctx} />
+            <WaitFoot open={timing.open} onStop={timing.onStop} />
           </div>
         </div>
       </>
@@ -953,6 +1218,7 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
   const marks = tn.quoted ? tn : { then: null, now: null };
   const label = tracedLabel(receipt);
   const tracedImage = tracedImageSrc(receipt, uploadUrl);
+  const breaks = timing.breaks.map((b) => breakEntry(b, ctx));
 
   let entries: Entry[];
   if (h.found) {
@@ -984,6 +1250,7 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
         at: at(row.key),
         content: <Stop row={row} ctx={ctx} image={imageSrc(receipt, row.mediaUrl)} alt={altFor(row)} />,
       })),
+      ...breaks,
       {
         key: "viral_post",
         status: "traced",
@@ -993,7 +1260,8 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
     ];
   } else {
     entries = [
-      ...windowEntries(receipt, model.searches),
+      ...windowEntries(receipt, model.searches, ctx, h.reason),
+      ...breaks,
       {
         key: "viral_post",
         status: "traced",
@@ -1005,9 +1273,9 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
 
   return (
     <>
-      {receipt.fixture ? <Banner kinds={line.fixtureKinds.length > 0 ? line.fixtureKinds : receipt.fixture_kinds} receipt={receipt} /> : null}
+      {receipt.fixture ? <Banner kinds={line.fixtureKinds.length > 0 ? line.fixtureKinds : receipt.fixture_kinds} receipt={receipt} note={line.note} /> : null}
       <div className={styles.hero}>
-        {h.found ? <FoundAnswer h={h} receipt={receipt} drift={rows.drift} ctx={ctx} /> : <NegativeAnswer h={h} receipt={receipt} searches={model.searches} />}
+        {h.found ? <FoundAnswer h={h} receipt={receipt} drift={rows.drift} ctx={ctx} /> : <NegativeAnswer receipt={receipt} searches={model.searches} />}
         <div className={styles.lineCol}>
           <River
             items={withGaps(entries)}
@@ -1021,17 +1289,23 @@ function Trace({ view, line, uploadUrl, stopped }: { view: ReceiptView; line: Li
   );
 }
 
-function Coverage() {
-  return (
-    <p className={styles.coverage}>
-      Desearch (SN22) searches X and the web. Data Universe (SN13) searches X and Reddit. Chutes (SN64) reads the image and the captions. Not covered: Facebook,
-      Instagram, TikTok and Telegram. A receipt says where a post came from, not whether it is true.
-    </p>
-  );
-}
+const END_KIND = { closed: "closed", stopped: "stopped" } as const satisfies Record<string, EndKind>;
 
-export function Receipt({ state, uploadUrl = null }: { state: TraceState; uploadUrl?: string | null }) {
-  const events = state.status === "running" || state.status === "finished" ? state.events : [];
+export function Receipt({
+  state,
+  uploadUrl = null,
+  onStop,
+  onRetry,
+}: {
+  state: TraceState;
+  uploadUrl?: string | null;
+  /** Stops a running trace; the line keeps what came back. */
+  onStop?: () => void;
+  /** Runs the last trace again. */
+  onRetry?: () => void;
+}) {
+  const streamed = state.status === "running" || state.status === "finished" ? state : null;
+  const events = streamed?.events ?? [];
   const view: ReceiptView = foldEvents(events);
   const line = foldLine(events);
   const { outcome } = view;
@@ -1051,7 +1325,8 @@ export function Receipt({ state, uploadUrl = null }: { state: TraceState; upload
     headingRef.current?.focus({ preventScroll: true });
   }, [ended]);
 
-  // Cause and effect, on Android: a tick per confirmed copy, and a longer one when the headwater lands.
+  // Cause and effect, on Android: a tick per confirmed copy, a longer one when the headwater lands, and a short one
+  // when the limit of survey is set on an honest negative.
   const confirmed = line.stops.filter((s) => s.status === "confirmed").length;
   useEffect(() => {
     if (confirmed > 0) haptic("confirm");
@@ -1060,30 +1335,66 @@ export function Receipt({ state, uploadUrl = null }: { state: TraceState; upload
   useEffect(() => {
     if (landed) haptic("headwater");
   }, [landed]);
+  const limit = phase === "done" && receipt !== undefined && receipt.headwater.state !== "result";
+  useEffect(() => {
+    if (limit) haptic("limit");
+  }, [limit]);
 
   const showLine = (phase === "running" || phase === "error" || (phase === "done" && receipt)) && line.receiptId !== null;
+  const live = !line.sample;
+  const times = streamed?.times;
+  const startedAt = streamed?.startedAt;
+  let end: string | null = null;
+  if (outcome.kind === "error") {
+    const lastAt = times?.at(-1);
+    const elapsed = live && lastAt !== undefined && startedAt !== undefined ? lastAt - startedAt : null;
+    end = endLine(outcome.reason ? END_KIND[outcome.reason] : "failed", callCounts(events), elapsed);
+  }
+  const timing: Timing = {
+    open: phase === "running" && live && times ? openCalls(events, times) : [],
+    breaks: receipt ? breaksFromReceipt(receipt) : breaksFromEvents(events),
+    end,
+    onStop,
+    onRetry,
+  };
+
+  const calls: readonly CallLike[] = receipt?.calls ?? line.calls;
+  const resolve = (callId: string): SheetRequest | null => {
+    const call = calls.find((c) => c.call_id === callId);
+    const doc = view.raws[callId];
+    if (!call?.raw_response_url || doc === undefined) return null;
+    return { call, doc, quoted: { strings: [] }, about: null, url: call.raw_response_url };
+  };
   return (
-    <section id="receipt" className={styles.receipt} data-phase={phase} aria-labelledby="receipt-heading">
-      <h2 id="receipt-heading" ref={headingRef} tabIndex={-1} className="visually-hidden">
-        Receipt
-      </h2>
-      <div className={styles.stack}>
-        {showLine ? <Trace view={view} line={line} uploadUrl={uploadUrl} stopped={outcome.kind === "error" ? outcome.message : null} /> : null}
-        {outcome.kind === "unavailable" ? (
-          <div className={styles.status}>
-            <p className={styles.statusLead}>Nothing was traced.</p>
-            <p>{outcome.reason} No subnet was called and no receipt was made.</p>
-          </div>
-        ) : null}
-        {outcome.kind === "error" && !showLine ? (
-          <div className={styles.status}>
-            <p className={styles.statusLead}>The trace stopped.</p>
-            <p>{outcome.message}</p>
-          </div>
-        ) : null}
-        {outcome.kind === "done" && !receipt ? <p className={styles.statusLead}>The trace finished without a receipt.</p> : null}
-      </div>
-      {phase === "idle" || phase === "unavailable" ? <Coverage /> : null}
-    </section>
+    <RawSheetProvider resolve={resolve} scope={showLine ? line.receiptId : null} carry={line.sample} settled={ended}>
+      <section id="receipt" className={styles.receipt} data-phase={phase} aria-labelledby="receipt-heading">
+        <h2 id="receipt-heading" ref={headingRef} tabIndex={-1} className="visually-hidden">
+          Receipt
+        </h2>
+        <div className={styles.stack}>
+          {showLine ? <Trace view={view} line={line} uploadUrl={uploadUrl} stopped={outcome.kind === "error" ? outcome.message : null} timing={timing} /> : null}
+          {outcome.kind === "unavailable" ? (
+            <div className={styles.status}>
+              <p className={styles.statusLead}>Nothing was traced.</p>
+              <p>{outcome.reason} No subnet was called and no receipt was made.</p>
+            </div>
+          ) : null}
+          {outcome.kind === "error" && !showLine ? (
+            <div className={styles.status}>
+              <p className={styles.statusLead}>The trace stopped.</p>
+              <p>{outcome.message}</p>
+              {onRetry ? (
+                <p>
+                  <button type="button" className={styles.textButton} onClick={onRetry}>
+                    Trace again
+                  </button>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {outcome.kind === "done" && !receipt ? <p className={styles.statusLead}>The trace finished without a receipt.</p> : null}
+        </div>
+      </section>
+    </RawSheetProvider>
   );
 }

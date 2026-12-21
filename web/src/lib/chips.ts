@@ -3,7 +3,7 @@ export type PublicChip = {
   id: string;
   label: string;
   note: string;
-  /** `sample`: replays sample subnet data. `live`: a real post that needs live subnet keys. */
+  /** `sample`: runs offline on hand-written subnet answers, with real image matching. `live`: a real post that needs live subnet keys. */
   source: "sample" | "live";
   runnable: boolean;
   /** Why it cannot run: `needs_keys` (no live subnet keys), `unconfirmed` (keys set, no live run has confirmed it), else null. */

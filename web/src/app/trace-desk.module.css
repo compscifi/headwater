@@ -104,13 +104,6 @@
   transform: scale(0.97);
 }
 
-/* Sample mode: pasting is refused, so the runnable examples carry the weight, not this button. */
-.primary[data-sample]:not(:disabled) {
-  background: transparent;
-  border-color: var(--edge);
-  color: var(--paper-soft);
-}
-
 .primary:disabled {
   cursor: progress;
   background: var(--water-press);
@@ -120,11 +113,6 @@
 @media (hover: hover) {
   .primary:hover:not(:disabled) {
     background: var(--water-press);
-  }
-
-  .primary[data-sample]:hover:not(:disabled) {
-    background: transparent;
-    color: var(--paper);
   }
 
   .chip:hover:not(:disabled) .chipLabel {
@@ -172,18 +160,84 @@
   }
 }
 
-.error {
+/* "drop an image" where there is a pointer to drag with; "choose an image" on touch. Both open the picker. */
+.touchOnly {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pointerOnly {
+    display: none;
+  }
+
+  .touchOnly {
+    display: inline;
+  }
+}
+
+.error,
+.notice {
   margin-top: 0.75rem;
   font-size: var(--t-14);
   line-height: 1.5;
-  color: var(--alert);
   text-align: center;
 }
 
-.examples {
+.error {
+  color: var(--alert);
+}
+
+/* A refusal the reader did not cause: plain, in the voice of the hint, never red. */
+.notice {
+  max-width: 34em;
+  margin-inline: auto;
+  color: var(--paper-soft);
+}
+
+/* Idle home: the examples under the input, the legend after them; at 1440 the legend sits in the right margin. */
+.idle {
+  display: grid;
+  gap: 2.5rem;
   max-width: calc(var(--desk) + 1.5rem);
-  margin: 3rem auto 0;
+  margin: 2.5rem auto 0;
   padding: 0 0.75rem;
+}
+
+.examples,
+.legend {
+  min-width: 0;
+}
+
+.coverage {
+  font-size: var(--t-14);
+  line-height: 1.5;
+  color: var(--paper-faint);
+}
+
+@media (min-width: 85rem) {
+  .idle {
+    grid-template-columns: minmax(0, 1fr) calc(var(--desk) + 1.5rem) minmax(0, 1fr);
+    column-gap: 3rem;
+    row-gap: 2rem;
+    max-width: none;
+    padding: 0;
+  }
+
+  .examples {
+    grid-column: 2;
+    padding: 0 0.75rem;
+  }
+
+  .legend {
+    grid-column: 3;
+    grid-row: 1;
+    max-width: 18rem;
+  }
+
+  .coverage {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
 }
 
 /* Idle: the examples are a quiet list, one per row. */
@@ -201,8 +255,9 @@
 .chip {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.25rem 1rem;
+  gap: 0.125rem 1rem;
   width: 100%;
   min-height: 3.25rem;
   padding: 0.875rem 0.25rem;
@@ -241,11 +296,6 @@
   color: var(--paper-soft);
 }
 
-.examples > .hint {
-  margin-top: 1rem;
-  text-align: left;
-}
-
 /* With a receipt on the page: the other runnable examples, as one quiet line. */
 .also {
   max-width: calc(var(--desk) + 1.5rem);
@@ -274,16 +324,16 @@
   .also {
     margin-top: 0.25rem;
   }
+
+  .idle {
+    gap: 2rem;
+    margin-top: 1.5rem;
+  }
 }
 
 @media (max-width: 30rem) {
   .primary {
     min-width: 5.5rem;
     padding: 0 1rem;
-  }
-
-  .chip {
-    flex-direction: column;
-    gap: 0.125rem;
   }
 }

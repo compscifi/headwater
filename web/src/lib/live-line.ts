@@ -51,6 +51,8 @@ export type LiveCall = {
   raw_response_url: string;
   request: { url: string; body?: unknown };
   subnet: SubnetRef;
+  /** False when the stored call has no response (it timed out, or could not connect). */
+  answered: boolean;
 };
 
 export type LineStatus = "checking" | "confirmed";
@@ -63,8 +65,10 @@ export type Gauge = { key: string; at: number; gap: string | null; who: string |
 export type LiveLine = {
   receiptId: string | null;
   sample: boolean;
-  /** How the sample's fixtures were made, from `receipt_started`; empty for a live run or an older server. */
+  /** How the offline answers were made, from `receipt_started`; empty for a live run or an older server. */
   fixtureKinds: FixtureKind[];
+  /** The server's one line on why this trace runs, from `receipt_started`; null when it sent none. */
+  note: string | null;
   traced: ListRow | null;
   tracedAt: number | null;
   /** False for an image with no post behind it: "The image you traced". */
@@ -102,6 +106,7 @@ function liveCall(event: Extract<TraceEvent, { type: "call_recorded" }>): LiveCa
     raw_response_url: event.rawResponseUrl,
     request: { url, body: request.body },
     subnet: event.subnet,
+    answered: asRecord(raw.response) !== null,
   };
 }
 
@@ -149,6 +154,7 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
   let receiptId: string | null = null;
   let sample = false;
   let fixtureKinds: FixtureKind[] = [];
+  let note: string | null = null;
   let traced: ListRow | null = null;
   let tracedAt: number | null = null;
   let tracedIsPost = true;
@@ -166,6 +172,7 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
         receiptId = event.receiptId;
         sample = event.source === "sample";
         fixtureKinds = event.fixtureKinds ?? [];
+        note = event.note ?? null;
         break;
       case "call_recorded": {
         const call = liveCall(event);
@@ -237,6 +244,7 @@ export function foldLine(events: readonly TraceEvent[], now: number = Date.now()
     receiptId,
     sample,
     fixtureKinds,
+    note,
     traced,
     tracedAt,
     tracedIsPost,

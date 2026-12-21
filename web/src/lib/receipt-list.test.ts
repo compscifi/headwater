@@ -161,9 +161,9 @@ describe("headline", () => {
 describe("timingLine", () => {
   const r = (fixture: boolean, verifyMs: number, compared: number) =>
     ({ fixture, timings: { total_ms: 1500, steps: [{ step: "verify", duration_ms: verifyMs }] }, searched: { candidates: { compared } } }) as unknown as Parameters<typeof timingLine>[0];
-  it("never presents replay time as speed", () => {
+  it("never presents offline time as speed", () => {
     expect(timingLine(r(false, 100, 2))).toBe("Finished in 1.5 s.");
-    expect(timingLine(r(true, 1234, 3))).toMatch(/^Image matching took 1\.2 s on this server\..*replayed/);
+    expect(timingLine(r(true, 1234, 3))).toBe("Image matching took 1.2 s on this server. The subnet answers are offline, so no total time is shown.");
     expect(timingLine(r(true, 0, 0))).toBeNull();
   });
 });
@@ -291,8 +291,17 @@ describe("the upstream line", () => {
     const s = (start: string, outcome: string, platform = "X", source = "SN22 Desearch") => ({ callId: start + outcome + platform, platform, source, endpoint: "GET /twitter", dates: "", query: "q", outcome, start, end: null });
     const lines = windowLines(r, [s("2026-12-06T00:00:00Z", "0 posts"), s("2026-12-06T00:00:00Z", "failed (timeout)"), s("2025-12-07T00:00:00Z", "3 posts"), s("2025-12-07T00:00:00Z", "0 posts", "Reddit, r/all", "SN13 Data Universe"), s("2025-12-07T00:00:00Z", "1 post"), s("2026-01-01T00:00:00Z", "9 posts")]);
     expect(lines).toEqual([
-      { label: "365d", from: "7 Dec 2025", to: "10 Jun 2026", searches: 3, results: 4, failed: 0, via: "X, Reddit · SN22, SN13" },
-      { label: "1d", from: "6 Dec 2026", to: "7 Dec 2026", searches: 2, results: 0, failed: 1, via: "X · SN22" },
+      {
+        label: "365d",
+        from: "7 Dec 2025",
+        to: "10 Jun 2026",
+        searches: 3,
+        results: 4,
+        failed: 0,
+        via: "X, Reddit · SN22, SN13",
+        callIds: ["2025-12-07T00:00:00Z3 postsX", "2025-12-07T00:00:00Z0 postsReddit, r/all", "2025-12-07T00:00:00Z1 postX"],
+      },
+      { label: "1d", from: "6 Dec 2026", to: "7 Dec 2026", searches: 2, results: 0, failed: 1, via: "X · SN22", callIds: ["2026-12-06T00:00:00Z0 postsX", "2026-12-06T00:00:00Zfailed (timeout)X"] },
     ]);
   });
 });
@@ -324,9 +333,12 @@ describe("images on the line", () => {
     expect(imageSrc({ fixture: false }, null)).toBeNull();
   });
 
-  it("finds the traced image: the post's media, the sample upload by hash, a live upload from the browser", () => {
+  it("finds the traced image: an upload from the browser first, then the post's media, then a bundled upload by hash", () => {
     expect(tracedImageSrc({ fixture: false, viral_post: viral("https://i.redd.it/a.jpg"), input: link }, null)).toBe("https://i.redd.it/a.jpg");
-    expect(tracedImageSrc({ fixture: true, viral_post: viral(null), input: upload }, "blob:http://x/1")).toBe(`/api/demo-image?sha256=${"a".repeat(64)}`);
+    // An offline upload shows the browser's own copy: it may not be one of the bundled images.
+    expect(tracedImageSrc({ fixture: true, viral_post: viral(null), input: upload }, "blob:http://x/1")).toBe("blob:http://x/1");
+    expect(tracedImageSrc({ fixture: true, viral_post: viral(null), input: upload }, null)).toBe(`/api/demo-image?sha256=${"a".repeat(64)}`);
+    expect(tracedImageSrc({ fixture: true, viral_post: viral(null), input: link }, "blob:http://x/1")).toBeNull();
     expect(tracedImageSrc({ fixture: false, viral_post: viral(null), input: upload }, "blob:http://localhost/1")).toBe("blob:http://localhost/1");
     expect(tracedImageSrc({ fixture: false, viral_post: viral(null), input: upload }, "https://evil/x.jpg")).toBeNull();
     expect(tracedImageSrc({ fixture: false, viral_post: viral(null), input: link }, null)).toBeNull();
@@ -346,9 +358,10 @@ describe("sampleBannerLead", () => {
   const r = (fixture: boolean, kinds: string[], compared: number) =>
     ({ fixture, fixture_kinds: kinds, searched: { candidates: { compared }, windows: [] }, copies: [] }) as unknown as Receipt;
   it("depends only on how the fixtures were made, so tracing and done say the same thing", () => {
-    expect(sampleBannerLead(["hand_written"])).toBe("Search results and model answers are hand-written; the image matching on them runs for real.");
-    expect(sampleBannerLead(["hand_written", "recorded"])).toBe("Search results and model answers are hand-written; the image matching on them runs for real.");
-    expect(sampleBannerLead(["recorded"])).toBe("Subnet answers are replayed from recordings; the image matching on them runs for real.");
+    const handWritten = "Search results and model answers are written by hand; our image matching runs for real on whatever they return.";
+    expect(sampleBannerLead(["hand_written"])).toBe(handWritten);
+    expect(sampleBannerLead(["hand_written", "recorded"])).toBe(handWritten);
+    expect(sampleBannerLead(["recorded"])).toBe("Subnet answers are earlier recordings of real calls; our image matching runs for real on whatever they return.");
   });
 
   it("the disclosure opens the same way before and after the receipt exists", () => {

@@ -1,0 +1,139 @@
+/* A miniature receipt line: the same inks, reaches and stops as the receipt, at legend size. */
+.legend {
+  min-width: 0;
+}
+
+.title {
+  margin-bottom: 0.75rem;
+  font-size: var(--t-14);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--paper-faint);
+}
+
+.line {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line > li {
+  position: relative;
+  padding: 0 0 0.75rem 2.5rem;
+  font-size: var(--t-14);
+  line-height: 20px;
+  color: var(--paper-soft);
+}
+
+/* The spring mark runs 32 px below its circle; this row leaves it room before the next dot. */
+.line > li[data-stop="spring"] {
+  padding-bottom: 1.5rem;
+}
+
+.line > li:last-child {
+  padding-bottom: 0;
+}
+
+.line b {
+  font-weight: 500;
+  color: var(--paper);
+}
+
+/* Each stop draws its own reach, from its dot down to the next stop's dot (10 px into the next row). */
+.reach {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: -10px;
+  width: 24px;
+  overflow: hidden;
+}
+
+.reach svg {
+  position: absolute;
+  inset: 0;
+  width: 24px;
+  height: 100%;
+}
+
+.reach line {
+  stroke: var(--water);
+  stroke-width: 2;
+}
+
+.reach[data-kind="open"] line {
+  stroke: var(--water-dim);
+  stroke-width: 1.5;
+  stroke-dasharray: 8 3 1.5 3;
+}
+
+.dot {
+  position: absolute;
+  left: 7px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--water);
+  border-radius: 50%;
+  background: var(--water);
+}
+
+li[data-stop="checking"] > .dot {
+  border-color: var(--water-dim);
+  background: var(--sheet);
+}
+
+li[data-stop="traced"] > .dot {
+  border-color: var(--paper);
+  background: var(--paper);
+}
+
+/* The spring: 48 px, centred on the line. */
+.spring {
+  position: absolute;
+  left: -12px;
+  width: 48px;
+  height: 48px;
+}
+
+.spring svg {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+.contour {
+  fill: none;
+  stroke: var(--contour);
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.contour[data-last] {
+  stroke-width: 1.5;
+}
+
+.stream {
+  stroke: var(--water);
+  stroke-width: 2;
+}
+
+.circle {
+  fill: var(--sheet);
+  stroke: var(--water);
+  stroke-width: 2;
+}
+
+.raw {
+  margin-top: 0.75rem;
+  padding-left: 2.5rem;
+  font-size: var(--t-14);
+  line-height: 20px;
+  color: var(--paper-soft);
+}
+
+.arrow {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  color: var(--water);
+}

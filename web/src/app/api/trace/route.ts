@@ -10,8 +10,8 @@ import {
   traceJsonBody,
   type ParseResult,
 } from "@/lib/trace-input";
-import { planTrace, type TraceRequest } from "@/server/plan";
-import { clientIp, createRateLimiter } from "@/server/rate-limit";
+import { hasLiveKeys, planTrace, type RefusalCode, type TraceRequest } from "@/server/plan";
+import { clientIp, createRateLimiter, type RateLimitResult } from "@/server/rate-limit";
 import { produceTrace } from "@/server/trace-producer";
 
 // Runs on the Node.js runtime (the default; an explicit `runtime` export is
@@ -19,15 +19,16 @@ import { produceTrace } from "@/server/trace-producer";
 export const maxDuration = 60;
 
 /**
- * Live traces call paid subnets, so they are capped hard. A sample replay calls none and costs a little local
+ * Live traces call paid subnets, so they are capped hard. An offline run calls none and costs a little local
  * CPU, so it gets its own, much higher cap: a judge comparing both examples on two screens never meets it.
  */
 export const TRACE_LIMITS = { live: { limit: 10, windowMs: 10 * 60 * 1000 }, sample: { limit: 120, windowMs: 10 * 60 * 1000 } } as const;
 const limiters = { live: createRateLimiter(TRACE_LIMITS.live), sample: createRateLimiter(TRACE_LIMITS.sample) };
 const MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 64 * 1024;
 
-function jsonError(status: number, error: string, headers?: HeadersInit) {
-  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } });
+/** A refusal the reader did not cause carries a code, so the page can show it calmly rather than as an input error. */
+function jsonError(status: number, error: string, headers?: HeadersInit, code?: RefusalCode | "rate_limited") {
+  return Response.json(code ? { error, code } : { error }, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
 
 type ReadResult = { ok: true; request: TraceRequest } | { ok: false; error: string };
@@ -65,6 +66,16 @@ function minutes(seconds: number): string {
   return n === 1 ? "1 minute" : `${n} minutes`;
 }
 
+function tooMany(limit: RateLimitResult): Response | null {
+  if (limit.allowed) return null;
+  return jsonError(
+    429,
+    `Too many traces from this address. Try again in ${minutes(limit.retryAfterSeconds)}.`,
+    { "Retry-After": String(limit.retryAfterSeconds) },
+    "rate_limited",
+  );
+}
+
 export async function POST(request: Request) {
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
   if (declaredLength > MAX_BODY_BYTES) {
@@ -79,18 +90,23 @@ export async function POST(request: Request) {
   }
   if (!parsed.ok) return jsonError(400, parsed.error);
 
-  // A request this deployment cannot run is answered plainly and costs nothing, so it is not counted.
-  const plan = planTrace(parsed.request);
-  if (plan.kind === "unavailable") return streamResponse(unavailableStream(plan.reason));
+  // An offline upload is matched against the examples' images before it can run, which costs CPU: it is counted
+  // once, here, before matching. Everything else is counted only once it is known to run.
+  const ip = clientIp(request.headers);
+  const offlineUpload = parsed.request.kind === "upload" && !hasLiveKeys();
+  if (offlineUpload) {
+    const limited = tooMany(limiters.sample(ip));
+    if (limited) return limited;
+  }
 
-  // Only valid input counts: a typo costs nothing. Sample replays and live traces are counted apart.
-  const limit = limiters[plan.source](clientIp(request.headers));
-  if (!limit.allowed) {
-    return jsonError(
-      429,
-      `Too many traces from this address. Try again in ${minutes(limit.retryAfterSeconds)}.`,
-      { "Retry-After": String(limit.retryAfterSeconds) },
-    );
+  const plan = await planTrace(parsed.request, process.env, { signal: request.signal });
+  // A request this deployment cannot run is answered plainly, before any stream, and costs nothing more.
+  // "Not on this deployment" is an answer, not a failure: 200 with a JSON body, so the browser logs no error for it.
+  if (plan.kind === "refused") return jsonError(plan.code === "not_found" ? 404 : 200, plan.reason, undefined, plan.code);
+
+  if (!offlineUpload) {
+    const limited = tooMany(limiters[plan.source](ip));
+    if (limited) return limited;
   }
 
   const abort = new AbortController();
@@ -128,12 +144,3 @@ function streamResponse(stream: ReadableStream<Uint8Array>): Response {
   });
 }
 
-function unavailableStream(reason: string): ReadableStream<Uint8Array> {
-  const body = new TextEncoder().encode(encodeEvent({ type: "unavailable", reason }));
-  return new ReadableStream({
-    start(controller) {
-      controller.enqueue(body);
-      controller.close();
-    },
-  });
-}

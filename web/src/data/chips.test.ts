@@ -38,6 +38,12 @@ describe("golden chips", () => {
     expect(on.filter((c) => c.source === "sample").every((c) => c.runnable)).toBe(true);
   });
 
+  it("says offline, never sample, demo or replayed, in anything a reader sees", () => {
+    for (const chip of publicChips(false)) {
+      expect(`${chip.label} ${chip.note}`).not.toMatch(/sample|demo|replay/i);
+    }
+  });
+
   it("does not expose provisional or posted_at to the browser", () => {
     expect(JSON.stringify(publicChips(true))).not.toContain("provisional");
     expect(JSON.stringify(publicChips(true))).not.toContain("posted_at");

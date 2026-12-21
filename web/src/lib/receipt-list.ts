@@ -22,7 +22,7 @@ export type ListRow = {
   /** Every subnet call behind this row, the main one first. Empty when the row made no call. */
   callIds: string[];
   isHeadwater: boolean;
-  /** One sentence naming an image we made ourselves for a sample receipt, so a reader can tell it from a real re-upload. */
+  /** One sentence naming an image we made ourselves for an offline receipt, so a reader can tell it from a real re-upload. */
   imageNote?: string | null;
   /** A candidate the matcher rejected or never compared. Shown after the confirmed copies, and quieter. */
   rejected: boolean;
@@ -420,22 +420,18 @@ export function unsentLines(receipt: Receipt): string[] {
 
 const SMALL_NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
-/** What a sample receipt tells the reader about its data, from the receipt alone. Null for a live receipt. */
+/** What an offline receipt tells the reader about its data, from the receipt alone. Null for a live receipt. */
 export function sampleBannerText(receipt: Receipt): string | null {
   if (!receipt.fixture) return null;
   const recorded = receipt.fixture_kinds.includes("recorded");
   const handWritten = receipt.fixture_kinds.includes("hand_written");
   const made = receipt.copies.filter((c) => c.image_note).length;
-  const parts = [
-    handWritten
-      ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
-      : "The subnet answers on this receipt were replayed from earlier recordings.",
-  ];
-  if (recorded && handWritten) parts.push("Some were replayed from recordings.");
+  const parts = [sampleBannerStart(receipt.fixture_kinds)];
+  if (recorded && handWritten) parts.push("Some are earlier recordings of real subnet calls.");
   parts.push(
     receipt.searched.candidates.compared > 0
-      ? "The image matching ran for real, on this server, on real photographs."
-      : "No candidate was found, so no image was compared.",
+      ? "Our image matching ran for real, on this server, on real photographs."
+      : "No candidate came back, so no image was compared.",
   );
   if (made > 0) {
     parts.push(`${SMALL_NUMBERS[made] ?? made} ${made === 1 ? "copy below is" : "copies below are"} marked as made by us, from one real public-domain scan, to stand in for re-uploads.`);
@@ -455,12 +451,12 @@ export function reachableCallIds(model: ReceiptModel): Set<string> {
   return new Set([...model.list.flatMap((row) => row.callIds), ...model.searches.map((s) => s.callId)]);
 }
 
-/** The honest speed line. Replayed subnet answers have no real timing, so only the local matcher is timed. */
+/** The honest speed line. Offline subnet answers have no real timing, so only the local matcher is timed. */
 export function timingLine(receipt: Receipt): string | null {
   if (!receipt.fixture) return `Finished in ${(receipt.timings.total_ms / 1000).toFixed(1)} s.`;
   const verify = receipt.timings.steps.find((s) => s.step === "verify");
   if (!verify || receipt.searched.candidates.compared === 0 || verify.duration_ms <= 0) return null;
-  return `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s on this server. The subnet answers were replayed, so no total time is shown.`;
+  return `Image matching took ${(verify.duration_ms / 1000).toFixed(1)} s on this server. The subnet answers are offline, so no total time is shown.`;
 }
 
 /** The receipt drawn as a line: the earliest confirmed copy at the top, later confirmed copies below it, the traced post at the bottom. */
@@ -520,6 +516,8 @@ export type WindowLine = {
   failed: number;
   /** The platforms and subnets this window's calls went to, "X, Reddit · SN22, SN13"; null when it had none. */
   via: string | null;
+  /** The window's search calls, in the search list's order, so its line can open them. */
+  callIds: string[];
 };
 
 /** The id of the first search-list entry for a window; the window stop links to it. */
@@ -547,31 +545,34 @@ export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): 
         results: inWindow.reduce((n, s) => n + (Number.parseInt(s.outcome, 10) || 0), 0),
         failed: inWindow.filter((s) => s.outcome.startsWith("failed")).length,
         via: viaLine(inWindow),
+        callIds: inWindow.map((s) => s.callId),
       };
     });
 }
 
 /**
- * The receipt's first, always-visible sentence about sample data. It depends only on how the fixtures were made,
- * which the stream says on its first event, so the same words show from the first frame to the finished receipt.
- * The rest of the banner sits behind "What is sample".
+ * The offline banner's first, always-visible sentence. It depends only on how the fixtures were made, which the
+ * stream says on its first event, so the same words show from the first frame to the finished receipt. The rest of
+ * the banner sits behind "What runs offline".
  */
 export function sampleBannerLead(fixtureKinds: readonly string[]): string {
-  const answers = fixtureKinds.includes("hand_written") ? "Search results and model answers are hand-written" : "Subnet answers are replayed from recordings";
-  return `${answers}; the image matching on them runs for real.`;
+  const answers = fixtureKinds.includes("hand_written")
+    ? "Search results and model answers are written by hand"
+    : "Subnet answers are earlier recordings of real calls";
+  return `${answers}; our image matching runs for real on whatever they return.`;
 }
 
 /** The disclosure's text before the receipt exists: the same first sentence {@link sampleBannerText} opens with. */
 export function sampleBannerStart(fixtureKinds: readonly string[]): string {
   return fixtureKinds.includes("hand_written")
-    ? "The search results and model answers on this receipt were written by hand from the subnets' API documentation. They are not real responses."
-    : "The subnet answers on this receipt were replayed from earlier recordings.";
+    ? "No subnet was called. The search results and model answers in this trace were written by hand, following each subnet's API documentation; they are not real subnet responses."
+    : "No subnet was called. The subnet answers in this trace are earlier recordings of real subnet calls.";
 }
 
 export const DEMO_IMAGE_ROUTE = "/api/demo-image";
 
 /**
- * Where the page loads a post's image from. A sample receipt's media URLs are invented, so they are served
+ * Where the page loads a post's image from. An offline receipt's media URLs are invented, so they are served
  * from the demo-image route by reference; a live receipt shows the subnet's own `media_url` (http(s) only).
  */
 export function imageSrc(receipt: Pick<Receipt, "fixture">, mediaUrl: string | null | undefined): string | null {
@@ -580,13 +581,18 @@ export function imageSrc(receipt: Pick<Receipt, "fixture">, mediaUrl: string | n
   return /^https?:\/\//i.test(mediaUrl) ? mediaUrl : null;
 }
 
-/** The traced image: the post's media, else an uploaded file (the sample's by hash, a live one from the browser's own copy). */
+/**
+ * The traced image. An upload shows the browser's own copy whenever it has one: an offline trace serves bundled
+ * images by hash, and an upload that is not byte for byte one of them would otherwise show an empty box. Else the
+ * post's media, else the bundled image by hash.
+ */
 export function tracedImageSrc(receipt: Pick<Receipt, "fixture" | "viral_post" | "input">, uploadUrl: string | null): string | null {
+  const upload = receipt.input.kind === "image_upload";
+  if (upload && uploadUrl && /^blob:/.test(uploadUrl)) return uploadUrl;
   const fromPost = imageSrc(receipt, receipt.viral_post.media_url);
   if (fromPost) return fromPost;
   if (receipt.input.kind !== "image_upload") return null;
-  if (receipt.fixture) return `${DEMO_IMAGE_ROUTE}?sha256=${receipt.input.sha256}`;
-  return uploadUrl && /^blob:/.test(uploadUrl) ? uploadUrl : null;
+  return receipt.fixture ? `${DEMO_IMAGE_ROUTE}?sha256=${receipt.input.sha256}` : null;
 }
 
 /** A caption split around the words a drift quote verified in it, or null when they are not in it word for word. */

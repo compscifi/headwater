@@ -107,7 +107,7 @@ function channel<T>() {
 /**
  * Runs the real pipeline for one plan and yields the browser-facing events.
  *
- * - Sample plan: fixture adapters replay hand-written subnet responses for the scenario; the images are real
+ * - Offline plan: fixture adapters read hand-written subnet responses for the scenario; the images are real
  *   public-domain files and the matcher runs for real on them.
  * - Live plan: live adapters (keys from the environment) and core's guarded image download, with no override.
  * The raw documents of every call are kept in this instance's cache and also streamed with their call.
@@ -122,6 +122,8 @@ export async function* produceTrace(
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(deps.deadlineMs ?? TRACE_DEADLINE_MS)]);
   const out = channel<TraceEvent>();
   const fixtureKinds = plan.source === "sample" && plan.scenario ? await scenarioFixtureKinds(fixtureDir(), plan.scenario) : undefined;
+  // A plan may say why this trace is the one that runs (an uploaded picture that matched an example's image).
+  const note = "note" in plan && typeof plan.note === "string" && plan.note.length > 0 ? plan.note : undefined;
   const secrets = Object.values(KEY_ENV).flatMap((name) => (env[name] ? [env[name] as string] : []));
 
   const onEvent = (event: CoreEvent) => {
@@ -133,6 +135,7 @@ export async function* produceTrace(
           source: plan.source,
           ...(plan.inputLabel ? { inputLabel: plan.inputLabel } : {}),
           ...(fixtureKinds ? { fixtureKinds } : {}),
+          ...(note ? { note } : {}),
         });
         break;
       case "row_started":

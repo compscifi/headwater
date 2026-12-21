@@ -10,7 +10,7 @@ export type SubnetRef = {
   netuid: number | null;
 };
 
-/** `sample`: subnet answers replayed from hand-written fixtures. `live`: real subnet calls. */
+/** `sample`: subnet answers read offline from fixture files (the page calls it "offline"). `live`: real subnet calls. */
 export type TraceSource = "sample" | "live";
 
 /** `hand_written` from an API's documentation, or `recorded` from a real response. */
@@ -23,8 +23,10 @@ export type TraceEvent =
       source: TraceSource;
       /** A chip-started run: the chip's display label, shown where the input link would be. */
       inputLabel?: string;
-      /** A sample run: how its fixtures were made, so the page states it once, from the first frame. */
+      /** An offline run: how its fixtures were made, so the page states it once, from the first frame. */
       fixtureKinds?: FixtureKind[];
+      /** Why this trace is the one that runs, when the input was not the example itself (a matching upload). */
+      note?: string;
     }
   | { type: "row_started"; rowId: string; label: string; subnet?: SubnetRef; /** For a `copy.*` row: the candidate being compared. Validate with `parseCandidate` in `live-line.ts`. */ data?: unknown }
   | { type: "row_result"; rowId: string; summary: string; data?: unknown; callIds?: string[] }
@@ -38,7 +40,12 @@ export type TraceEvent =
       raw?: unknown;
     }
   | { type: "done"; receipt?: Receipt }
-  | { type: "error"; message: string }
+  | {
+      type: "error";
+      message: string;
+      /** Added by the page itself: `closed` when the stream ended without a terminal event, `stopped` when the reader stopped it. */
+      reason?: "closed" | "stopped";
+    }
   | { type: "unavailable"; reason: string };
 
 export type TraceEventType = TraceEvent["type"];

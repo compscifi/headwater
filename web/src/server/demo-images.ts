@@ -69,6 +69,41 @@ async function shaIndex(ix: Index): Promise<Map<string, string>> {
 
 export const demoImageDir = (): string => path.join(/* turbopackIgnore: true */ fixtureDir(), "demo-images");
 
+/** Says whether two images are the same picture. Errors count as no match. */
+export type SamePicture = (a: Uint8Array, b: Uint8Array, signal: AbortSignal) => Promise<boolean>;
+
+/**
+ * Which example image these bytes are: an identical file in the index first, else the first of `candidates` (file
+ * names in the same folder, from code) that the matcher confirms, compared in parallel. Null when none is the same picture.
+ */
+export async function identifyDemoImage(
+  bytes: Uint8Array,
+  candidates: readonly string[],
+  samePicture: SamePicture,
+  options: { dir?: string; signal?: AbortSignal } = {},
+): Promise<string | null> {
+  const ix = await index(options.dir ?? demoImageDir());
+  const identical = (await shaIndex(ix)).get(createHash("sha256").update(bytes).digest("hex"));
+  if (identical) return identical;
+
+  const images = await Promise.all(candidates.filter((name) => SAFE_NAME.test(name)).map((name) => read(ix, name)));
+  // The first confirmed match wins and cancels the comparisons still running.
+  const won = new AbortController();
+  const signal = options.signal ? AbortSignal.any([options.signal, won.signal]) : won.signal;
+  try {
+    return await Promise.any(
+      images.map(async (image) => {
+        if (image && (await samePicture(bytes, image.bytes, signal).catch(() => false))) return image.name;
+        throw new Error("not the same picture");
+      }),
+    );
+  } catch {
+    return null;
+  } finally {
+    won.abort();
+  }
+}
+
 /** The allow-listed image a receipt reference points at, or null. */
 export async function findDemoImage(ref: { media?: string | null; sha256?: string | null }, dir: string = demoImageDir()): Promise<DemoImage | null> {
   const ix = await index(dir);

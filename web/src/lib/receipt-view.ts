@@ -20,13 +20,13 @@ export type RowView = {
 export type Outcome =
   | { kind: "running" }
   | { kind: "done" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; reason?: "closed" | "stopped" }
   | { kind: "unavailable"; reason: string };
 
 export type ReceiptView = {
   rows: RowView[];
   outcome: Outcome;
-  /** Whether the subnet answers are replayed samples or live. Known once the trace starts. */
+  /** Whether the subnet answers are read offline or live. Known once the trace starts. */
   source?: TraceSource;
   /** For a trace started from an example: its label, shown where the input link would be. */
   inputLabel?: string;
@@ -84,7 +84,7 @@ export function foldEvents(events: readonly TraceEvent[]): ReceiptView {
         receipt = event.receipt;
         break;
       case "error":
-        outcome = { kind: "error", message: event.message };
+        outcome = event.reason ? { kind: "error", message: event.message, reason: event.reason } : { kind: "error", message: event.message };
         break;
       case "unavailable":
         outcome = { kind: "unavailable", reason: event.reason };

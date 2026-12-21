@@ -139,6 +139,14 @@ describe("foldLine", () => {
   });
 });
 
+describe("the offline note", () => {
+  it("comes from receipt_started, and is null when the server sent none", () => {
+    const note = "Your picture matched this example's image, so this is its offline trace.";
+    expect(foldLine([{ type: "receipt_started", receiptId: "r1", source: "sample", note }]).note).toBe(note);
+    expect(foldLine([{ type: "receipt_started", receiptId: "r1", source: "sample" }]).note).toBeNull();
+  });
+});
+
 describe("the gauge", () => {
   it("the number changes only on a confirmed copy", () => {
     const events: TraceEvent[] = [

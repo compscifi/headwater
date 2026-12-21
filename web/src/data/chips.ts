@@ -47,7 +47,7 @@ const goldenSchema = z.object({
     .min(1),
 });
 
-/** The sample scenarios in `chips.json` plus the real-post examples from `golden/chips.json`. */
+/** The offline scenarios in `chips.json` plus the real-post examples from `golden/chips.json`. */
 export function buildChips(sample: unknown, goldenFile: unknown): ServerChip[] {
   const samples = z.array(chipSchema.options[0]).parse(sample);
   const live = goldenSchema.parse(goldenFile).chips.map((chip): ServerChip => {
@@ -94,7 +94,7 @@ export function chipLock(chip: ServerChip, liveKeys: boolean): PublicChip["locke
   return liveKeys ? "unconfirmed" : "needs_keys";
 }
 
-/** The list the browser gets: no links. Sample chips always run; live chips need subnet keys and a confirming live run. */
+/** The list the browser gets: no links. Offline chips always run; live chips need subnet keys and a confirming live run. */
 export function publicChips(liveKeys: boolean): PublicChip[] {
   return chips.map((chip) => ({
     id: chip.id,

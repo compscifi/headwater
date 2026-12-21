@@ -23,7 +23,7 @@ describe("GET /api/health", () => {
     expect(body).toMatchObject({
       ok: true,
       version: "dev",
-      pipeline: "sample replay",
+      pipeline: "offline",
       mode: "sample",
       subnets: {
         desearch: { configured: false },

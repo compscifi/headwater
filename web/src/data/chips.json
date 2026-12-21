@@ -2,14 +2,14 @@
   {
     "id": "demo-eiffel",
     "label": "Lightning on the Eiffel Tower",
-    "note": "A 1902 photograph, posted as tonight's news. The image matching runs for real on sample search results.",
+    "note": "A 1902 photograph, posted as tonight's news. Offline: hand-written subnet answers, real image matching.",
     "source": "sample",
     "scenario": "demo-eiffel"
   },
   {
     "id": "demo-fresh",
     "label": "A fresh photo, nothing upstream",
-    "note": "A photo posted as new, on sample data. Shows the honest negative: what was searched, and nothing earlier.",
+    "note": "A photo posted as new: what was searched, and nothing earlier. Offline: hand-written subnet answers, real image matching.",
     "source": "sample",
     "scenario": "demo-fresh"
   }

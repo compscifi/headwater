@@ -80,7 +80,7 @@
   padding-bottom: 0;
 }
 
-/* "X · SN22 Desearch · sample   GET /twitter ↗": one line, who carried it and the call behind it. */
+/* "X · SN22 Desearch · offline   GET /twitter ↗": one line, who carried it and the call behind it. */
 .provenance {
   display: flex;
   flex-wrap: wrap;
@@ -133,6 +133,10 @@
 .banner strong {
   font-weight: 500;
   color: var(--paper);
+}
+
+.bannerNote {
+  margin-top: 0.25rem;
 }
 
 .bannerMore {
@@ -195,20 +199,13 @@
   color: var(--contour);
 }
 
-.gap,
-.negative {
+.gap {
   margin-top: 0.5rem;
   font-size: var(--t-display);
   font-weight: 500;
   line-height: 0.98;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
-}
-
-.negative {
-  margin-top: 0;
-  line-height: 1.02;
-  text-wrap: balance;
 }
 
 .nowrap {
@@ -230,6 +227,11 @@
 /* Who and when holds its line before the first copy is confirmed, so the timing lines below it never drop. */
 .where[data-reserve] {
   min-height: 1lh;
+}
+
+/* "Posted by …" on a wide screen; "example_archive · X · 2 Feb 2026" on a phone. */
+.whereShort {
+  display: none;
 }
 
 .timing {
@@ -709,13 +711,150 @@
   display: none;
 }
 
-.coverage {
-  max-width: 34rem;
-  margin: 5rem auto 0;
+/* ---------- the limit of survey, on the honest negative ---------- */
+
+/* The neat line: a 20 px bar across the line where the survey stops. */
+.stop[data-status="limit"] .dot {
+  left: 2px;
+  top: 10px;
+  width: 20px;
+  height: 2px;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper-soft);
+}
+
+.limitLabel {
   font-size: var(--t-14);
-  line-height: 1.6;
-  color: var(--paper-faint);
-  text-align: center;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--contour);
+  font-variant-numeric: tabular-nums;
+}
+
+.notSurveyed {
+  margin-top: 0.25rem;
+  max-width: 30em;
+  font-size: var(--t-14);
+  line-height: 1.5;
+  color: var(--paper-soft);
+}
+
+/* Contours that stop dead at the hairline; above it the sheet is blank. */
+.band {
+  display: block;
+  width: 100%;
+  height: 72px;
+  margin-top: 0.75rem;
+}
+
+.band path {
+  fill: none;
+  stroke: var(--contour);
+  stroke-width: 1;
+  stroke-opacity: 0.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  animation: settle 320ms var(--ease-out) 120ms both;
+}
+
+.band path[data-index] {
+  stroke-width: 1.5;
+  stroke-opacity: 1;
+}
+
+.hairline {
+  stroke: var(--paper-soft);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---------- breaks: a call that never answered, a trace that did not finish ---------- */
+
+/* The map's break sign stands where the dot would; its small block of sheet cuts the line between the strokes. */
+.breakSign {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 22px;
+  overflow: visible;
+}
+
+.breakSign rect {
+  fill: var(--sheet);
+}
+
+.breakSign line {
+  stroke: var(--water);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.breakText {
+  font-size: var(--t-14);
+  line-height: 20px;
+  color: var(--paper-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.endText {
+  display: grid;
+  justify-items: start;
+}
+
+/* Over 20 s on one live call: what is still out, at the foot of the line. */
+.foot {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  margin-top: 1.5rem;
+  padding-left: var(--indent);
+  font-size: var(--t-14);
+  line-height: 1.5;
+  color: var(--paper-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Stop the trace", "Trace again": words, not a slab; 24 px to hit with a mouse, 44 px with a finger. */
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--water);
+  font: inherit;
+  font-size: var(--t-14);
+  text-decoration: underline;
+  text-decoration-color: var(--water-dim);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    text-decoration-color 120ms var(--ease-out);
+}
+
+.textButton:active {
+  transform: scale(0.97);
+}
+
+.textButton:focus-visible {
+  outline: 2px solid var(--water);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .textButton:hover {
+    text-decoration-color: var(--water);
+  }
+}
+
+@media (pointer: coarse) {
+  .textButton {
+    min-height: 44px;
+  }
 }
 
 /* ---------- phones ---------- */
@@ -738,14 +877,33 @@
 
   /*
    * The gauge above the river keeps one height from "Tracing" to the finished answer, so neither the first
-   * confirmation nor the headwater landing moves the river: the lede holds two lines, who-and-when and the count
-   * one each, and the call line (the stops below already name their subnet) is left to wide screens.
+   * confirmation nor the headwater landing moves the river. One slot, two lede lines tall, holds either the tracing
+   * lede or the answer's one-line lede with who and when under it at 14 px; the count line holds one line, and the
+   * call line (the stops below already name their subnet) is left to wide screens.
    */
-  .gapSub {
-    min-height: 2lh;
+  .slot {
+    min-height: calc(2 * 1.4 * var(--t-20));
   }
 
-  .where[data-reserve],
+  .gapSub {
+    margin-top: 0.5rem;
+  }
+
+  .slot .where {
+    margin-top: 0.125rem;
+    min-height: 0;
+    font-size: var(--t-14);
+    line-height: 1.45;
+  }
+
+  .whereLong {
+    display: none;
+  }
+
+  .whereShort {
+    display: inline;
+  }
+
   .timing p {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -756,12 +914,13 @@
     display: none;
   }
 
-  .gapSub {
-    margin-top: 0.5rem;
+  /* A live call named over 5 s takes the count's place, in the same line. */
+  .timing[data-waiting] p:first-child {
+    display: block;
   }
 
-  .where {
-    margin-top: 0.5rem;
+  .timing[data-waiting] p:last-child {
+    display: none;
   }
 
   .timing {

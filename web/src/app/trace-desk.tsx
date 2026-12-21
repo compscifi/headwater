@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } fr
 import type { PublicChip } from "@/lib/chips";
 import { ACCEPTED_IMAGE_TYPES, parseLink, parseUpload } from "@/lib/trace-input";
 
+import { HomeLegend } from "./home-legend";
 import { Receipt } from "./receipt";
 import styles from "./trace-desk.module.css";
 import { useTrace } from "./use-trace";
@@ -15,46 +16,19 @@ function formatBytes(bytes: number): string {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Why an example can't run here, from the server's own reason. */
-function lockText(chip: PublicChip): string | null {
-  if (chip.locked === "needs_keys") return "needs live keys";
-  if (chip.locked === "unconfirmed") return "not yet confirmed in a live run";
-  return null;
+/** The second line under an example: whether it runs here, in three words at most. */
+function chipCaption(chip: PublicChip): string {
+  if (chip.locked === "needs_keys") return "Needs live keys";
+  if (chip.locked === "unconfirmed") return "Not yet confirmed";
+  return chip.source === "sample" ? "Offline" : "Live";
 }
 
-/** The second line under an example: a short note if it has one, and whether it can run here. */
-function chipCaption(chip: PublicChip): string | null {
-  const parts = [
-    chip.note.length <= 40 ? chip.note : null,
-    lockText(chip) ?? (chip.source === "sample" ? "sample data" : null),
-  ].filter(Boolean);
-  if (parts.length === 0) return null;
-  const text = parts.join(" · ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** Live keys are set but some examples have not yet hit in a recorded live run. */
-function unconfirmedNote(chips: PublicChip[]): string {
-  return chips.some((chip) => chip.locked === "unconfirmed") ? " Those marked “not yet confirmed” run after a recorded live run finds their earlier copy." : "";
-}
-
-/** What the examples are, true in either mode. */
-function examplesHint(chips: PublicChip[], mode: "sample" | "live"): string {
-  if (mode === "sample") {
-    return "Sample examples replay hand-written subnet answers; the image matching on them runs for real. The rest trace real public posts and images and need live subnet keys.";
-  }
-  if (chips.some((chip) => chip.source === "sample")) {
-    return `Sample examples replay hand-written subnet answers. The others trace real public posts and images.${unconfirmedNote(chips)}`;
-  }
-  return `Each traces a real public post or image.${unconfirmedNote(chips)}`;
-}
-
-export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample" | "live" }) {
+export function TraceDesk({ chips }: { chips: PublicChip[] }) {
   const ids = useId();
   const labelId = `${ids}-label`;
   const linkId = `${ids}-link`;
   const hintId = `${ids}-hint`;
-  const errorId = `${ids}-error`;
+  const messageId = `${ids}-message`;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [link, setLink] = useState("");
@@ -63,10 +37,14 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
   const [dragging, setDragging] = useState(false);
   const [lastChip, setLastChip] = useState<string | null>(null);
   const [uploadUrl, setUploadUrl] = useState<string | null>(null);
-  const { state, start, reset } = useTrace();
+  const { state, start, reset, stop, retry } = useTrace();
 
   const running = state.status === "running";
-  const shownError = inputError ?? (state.status === "rejected" ? state.message : null);
+  const refusal = state.status === "rejected" ? state : null;
+  // Only the reader's own input is an error. A refusal that names its cause (offline, busy) is a calm notice.
+  const notice = !inputError && refusal?.code ? refusal.message : null;
+  const error = inputError ?? (refusal && !refusal.code ? refusal.message : null);
+  const message = error ?? notice;
   const hasReceipt = state.status === "running" || state.status === "finished";
   const others = chips.filter((chip) => chip.runnable && chip.id !== lastChip);
 
@@ -87,6 +65,14 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
     receipt.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   }, [state.status]);
 
+  function traceFile(next: File) {
+    setInputError(null);
+    setLastChip(null);
+    setUploadUrl(URL.createObjectURL(next));
+    void start({ file: next });
+  }
+
+  /** A chosen or dropped image is traced at once: there is nothing else to fill in. */
   function chooseFile(next: File | undefined) {
     if (!next) return;
     const parsed = parseUpload(next, { allowGenericType: true });
@@ -94,22 +80,15 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
       setInputError(parsed.error);
       return;
     }
-    setInputError(null);
     setFile(next);
-  }
-
-  function clearFile() {
-    setFile(null);
-    if (fileRef.current) fileRef.current.value = "";
+    setLink("");
+    traceFile(next);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (file) {
-      setInputError(null);
-      setLastChip(null);
-      setUploadUrl(URL.createObjectURL(file));
-      void start({ file });
+      traceFile(file);
       return;
     }
     const parsed = parseLink(link);
@@ -124,7 +103,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
   }
 
   function runChip(id: string) {
-    clearFile();
+    setFile(null);
     setLink("");
     setInputError(null);
     setLastChip(id);
@@ -157,7 +136,6 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
         <label id={labelId} htmlFor={file ? undefined : linkId} className="visually-hidden">
           Post link or image
         </label>
-        {/* Only the reader's own input turns the field red; a server refusal (a busy limit, say) is shown below it. */}
         <div className={styles.field} data-invalid={inputError ? true : undefined}>
           {file ? (
             <div className={styles.fileToken} role="group" aria-labelledby={labelId}>
@@ -168,7 +146,7 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
                 className={styles.textButton}
                 aria-label={`Remove ${file.name}`}
                 onClick={() => {
-                  clearFile();
+                  setFile(null);
                   if (!running) reset();
                 }}
               >
@@ -190,31 +168,26 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
                 const value = event.target.value;
                 setLink(value);
                 if (inputError) setInputError(null);
-                // A server refusal goes stale on the next edit; an emptied field clears the receipt.
+                // A refusal goes stale on the next edit; an emptied field clears the receipt.
                 if (state.status === "rejected" || (state.status === "finished" && !value.trim())) {
                   reset();
                 }
               }}
               aria-invalid={inputError ? true : undefined}
-              aria-describedby={shownError ? `${hintId} ${errorId}` : hintId}
+              aria-describedby={message ? `${hintId} ${messageId}` : hintId}
             />
           )}
-          <button type="submit" className={styles.primary} data-sample={mode === "sample" || undefined} disabled={running}>
-            {running ? (mode === "sample" ? "Replaying…" : "Tracing…") : "Trace"}
+          <button type="submit" className={styles.primary} disabled={running}>
+            {running ? "Tracing…" : "Trace"}
           </button>
         </div>
         <p id={hintId} className={styles.hint}>
-          {mode === "live" ? (
-            <>
-              An X or Reddit post, or an image link. Or{" "}
-              <button type="button" className={`${styles.textButton} ${styles.inline}`} onClick={() => fileRef.current?.click()}>
-                choose an image
-              </button>{" "}
-              or drop one here, up to 4&nbsp;MB.
-            </>
-          ) : (
-            "This deployment replays sample subnet data, so pasting is off. Start from an example below."
-          )}
+          An X or Reddit post, an image link, or{" "}
+          <button type="button" className={`${styles.textButton} ${styles.inline}`} onClick={() => fileRef.current?.click()}>
+            <span className={styles.pointerOnly}>drop an image</span>
+            <span className={styles.touchOnly}>choose an image</span>
+          </button>
+          .
         </p>
         <input
           ref={fileRef}
@@ -223,11 +196,19 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
           className="visually-hidden"
           tabIndex={-1}
           aria-hidden="true"
-          onChange={(event) => chooseFile(event.target.files?.[0])}
+          onChange={(event) => {
+            chooseFile(event.target.files?.[0]);
+            // So choosing the same file again still starts a trace.
+            event.target.value = "";
+          }}
         />
-        {shownError ? (
-          <p id={errorId} className={styles.error} role="alert">
-            {shownError}
+        {error ? (
+          <p id={messageId} className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : notice ? (
+          <p id={messageId} className={styles.notice} role="status">
+            {notice}
           </p>
         ) : null}
       </form>
@@ -248,32 +229,37 @@ export function TraceDesk({ chips, mode }: { chips: PublicChip[]; mode: "sample"
           </p>
         ) : null
       ) : (
-        <section className={styles.examples} aria-labelledby={`${ids}-examples`}>
-          <h2 id={`${ids}-examples`} className={styles.label}>
-            Examples
-          </h2>
-          <ul className={styles.chips}>
-            {chips.map((chip) => (
-              <li key={chip.id}>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  data-runnable={chip.runnable || undefined}
-                  disabled={!chip.runnable || running}
-                  title={chip.runnable ? chip.note : `${chip.note} (${lockText(chip) ?? "not available here"})`}
-                  onClick={() => runChip(chip.id)}
-                >
-                  <span className={styles.chipLabel}>{chip.label}</span>
-                  {chipCaption(chip) ? <span className={styles.chipNote}>{chipCaption(chip)}</span> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className={styles.hint}>{examplesHint(chips, mode)}</p>
-        </section>
+        <div className={styles.idle}>
+          <section className={styles.examples} aria-labelledby={`${ids}-examples`}>
+            <h2 id={`${ids}-examples`} className={styles.label}>
+              Examples
+            </h2>
+            <ul className={styles.chips}>
+              {chips.map((chip) => (
+                <li key={chip.id}>
+                  <button
+                    type="button"
+                    className={styles.chip}
+                    data-runnable={chip.runnable || undefined}
+                    disabled={!chip.runnable || running}
+                    title={chip.note}
+                    onClick={() => runChip(chip.id)}
+                  >
+                    <span className={styles.chipLabel}>{chip.label}</span>
+                    <span className={styles.chipNote}>{chipCaption(chip)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <HomeLegend className={styles.legend} />
+          <p className={styles.coverage}>
+            Searches X, Reddit and the web through Bittensor SN22, SN13 and SN64. Not covered: Facebook, Instagram, TikTok, Telegram.
+          </p>
+        </div>
       )}
 
-      <Receipt state={state} uploadUrl={uploadUrl} />
+      <Receipt state={state} uploadUrl={uploadUrl} onStop={stop} onRetry={retry} />
     </>
   );
 }

@@ -10,8 +10,7 @@ import { TraceDesk } from "./trace-desk";
 /** Reads the environment per request: whether keys are set decides which examples can run. */
 async function Desk() {
   await connection();
-  const live = hasLiveKeys();
-  return <TraceDesk chips={publicChips(live)} mode={live ? "live" : "sample"} />;
+  return <TraceDesk chips={publicChips(hasLiveKeys())} />;
 }
 
 export default function Home() {
