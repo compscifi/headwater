@@ -214,7 +214,7 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×
 
 ### Timing budget against the 45 s p95 target
 
-None of these numbers is measured yet; they are the documented or expected latencies until the first live receipts fill `timings.steps`.
+The table holds documented or expected latencies. One live trace has been measured (Dec 21, 2026, one X link, so not a p95): ingest 0.8 s, describe 9.1 s, search 40.0 s, 50.0 s in total. Desearch calls took 0.8 to 3.8 s. Of 10 Data Universe calls sent at once, 2 answered (12.5 s and 36.5 s) and 8, including all 5 Reddit calls, hit the 40 s timeout; a single call on its own had answered in 9.3 s. Images were not compared in that run. Because of this the web app stops a live search at 28 s (`LIVE_SEARCH_MS` in `web/src/server/trace-producer.ts`), which leaves time to compare copies inside its 55 s limit.
 
 | Step | Work on the critical path | Expected | Deadline |
 | --- | --- | --- | --- |
@@ -225,6 +225,8 @@ None of these numbers is measured yet; they are the documented or expected laten
 | Drift ∥ Text check | one Chutes text call | about 3 s | 30 s / 35 s |
 
 Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over the 45 s p95 target**, and Data Universe's ~30 s design latency is most of it. Desearch alone would finish the trace in about 6 s. Options, to be chosen on measured numbers, not assumed: start verifying Desearch candidates while DU is still running; lower DU's per-call timeout (about 25 s) and accept fewer DU answers; or drop DU's oldest window. Worst case with every deadline hit is the sum of the deadlines (about 3.5 minutes), which only happens when subnets hang; the receipt then says which rows were cut.
+
+**Transport.** Data Universe's load balancer refuses HTTP/1.1 (HTTP 464), which is all Node's `fetch` speaks, so its live https calls go through `src/adapters/http2Fetch.ts` (`node:http2`, one session per call, closed when the call ends). An injected `fetchImpl` still wins. Stubbing the global `fetch` does not catch these calls.
 
 **Retries:**
 - A 429 is retried with backoff: `Retry-After`, then `rate_limit.retry_after_seconds`, then 500 ms × 2ⁿ capped at 8 s. At most 3 retries.

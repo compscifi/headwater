@@ -1,3 +1,4 @@
+import http2, { type IncomingHttpHeaders, type ServerHttp2Session, type ServerHttp2Stream } from "node:http2";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { AdapterCallError, type CallContext } from "../src/adapter.ts";
@@ -81,4 +82,34 @@ export async function loopbackServer(routes: Record<string, Route> = {}) {
       server.close(() => resolve());
     });
   return { port, hits, close };
+}
+
+type Http2Answer = (stream: ServerHttp2Stream) => void;
+
+/** A local cleartext HTTP/2 server that records each request and answers it with `answer` once its body is in. */
+export async function http2Server(answer: Http2Answer) {
+  const seen: { headers: IncomingHttpHeaders; body: string }[] = [];
+  const sessions = new Set<ServerHttp2Session>();
+  const server = http2.createServer();
+  server.on("session", (session) => {
+    sessions.add(session);
+    session.on("close", () => sessions.delete(session));
+  });
+  server.on("stream", (stream, headers) => {
+    stream.on("error", () => {});
+    let body = "";
+    stream.on("data", (chunk) => (body += chunk));
+    stream.on("end", () => {
+      seen.push({ headers, body });
+      answer(stream);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const close = () =>
+    new Promise<void>((resolve) => {
+      for (const session of sessions) session.destroy();
+      server.close(() => resolve());
+    });
+  return { origin: `http://127.0.0.1:${port}`, seen, sessions, close };
 }

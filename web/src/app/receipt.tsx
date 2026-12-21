@@ -16,6 +16,7 @@ import {
   imageAlt,
   groupSearches,
   imageSrc,
+  negativeWords,
   sampleBannerLead,
   sampleBannerStart,
   shortEndpoint,
@@ -219,7 +220,7 @@ function Fold({ summary, children }: { summary: string | null; children: React.R
 function StopNotes({ row, matchText, lead }: { row: ListRow; matchText?: string; lead?: React.ReactNode }) {
   const text = matchText ?? row.match?.text;
   return (
-    <Fold summary={foldSummary(row)}>
+    <Fold summary={foldSummary(row) ?? (lead ? "Caption and date" : null)}>
       {lead}
       {text ? <p className={styles.evidence}>{text}</p> : null}
       {row.imageNote ? <p className={styles.evidence}>Image: {row.imageNote}</p> : null}
@@ -734,8 +735,8 @@ function NegativeAnswer({ receipt, searches }: { receipt: ReceiptData; searches:
   const to = windows.at(-1)?.to;
   const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
   const n = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
-  const outcome = withHits === 0 ? "none returned a post" : `${withHits} returned a result, none an earlier copy`;
-  const c = receipt.searched.candidates;
+  const words = negativeWords(receipt);
+  const outcome = withHits === 0 ? "none returned a post" : `${withHits} returned a result, none ${receipt.headwater.state === "none_found" ? "" : "confirmed as "}an earlier copy`;
   return (
     <div className={styles.answer}>
       <GaugeBlock
@@ -744,17 +745,14 @@ function NegativeAnswer({ receipt, searches }: { receipt: ReceiptData; searches:
         lede={
           from && to ? (
             <>
-              No earlier copy found in the searched window, <span className={styles.nowrap}>{from}</span> to <span className={styles.nowrap}>{to}</span>.
+              {words.lede}, <span className={styles.nowrap}>{from}</span> to <span className={styles.nowrap}>{to}</span>.
             </>
           ) : (
-            "No earlier copy found in the searched window."
+            `${words.lede}.`
           )
         }
         where={{ long: `${n}${searches.length > 0 ? ` on ${platformsOf(searches)}` : ""}; ${outcome}.`, short: `${n}, ${outcome}` }}
-        timing={[
-          doneTiming(receipt),
-          c.compared === 0 ? "No copy came back to check against your picture" : `${c.compared} ${c.compared === 1 ? "copy" : "copies"} checked, none the same image`,
-        ]}
+        timing={[doneTiming(receipt), words.timing]}
       />
     </div>
   );
@@ -783,7 +781,7 @@ function CallSetLink({ ctx, callIds, about, platformOf, label, children }: { ctx
  * The limit of survey: a neat line where the search window starts, what was never looked at, and a band of contour
  * lines that stops dead at a hairline. Above it the sheet is blank, because nothing there was surveyed.
  */
-function LimitOfSurvey({ seed, from, notCovered, reason }: { seed: string; from: string | null; notCovered: readonly string[]; reason: string | null }) {
+function LimitOfSurvey({ seed, from, notCovered, reason, caveat }: { seed: string; from: string | null; notCovered: readonly string[]; reason: string | null; caveat: string }) {
   const band = surveyBand(seed);
   const before = from ? `anything before ${from}` : "anything before the searched window";
   return (
@@ -793,7 +791,7 @@ function LimitOfSurvey({ seed, from, notCovered, reason }: { seed: string; from:
         Not surveyed: {notCovered.length > 0 ? `${notCovered.join(", ")}, and ${before}` : before}.
       </p>
       {reason ? <p className={styles.evidence}>{reason}</p> : null}
-      <p className={styles.evidence}>This does not prove the image is new. It means nothing earlier turned up in what these subnets index, over these dates.</p>
+      <p className={styles.evidence}>{caveat}</p>
       <svg
         className={styles.band}
         viewBox={`0 0 ${BAND_W} ${BAND_H}`}
@@ -815,12 +813,13 @@ function windowEntries(receipt: ReceiptData, searches: SearchLine[], ctx: Ctx, r
   const lines = windowLines(receipt, searches);
   const platformOf = (id: string) => searches.find((s) => s.callId === id)?.platform.replace(/,.*$/, "") ?? null;
   const from = lines[0]?.from ?? null;
+  const words = negativeWords(receipt);
   const entries: Entry[] = [
     {
       key: "limit",
       status: "limit",
       at: Number.NaN,
-      content: <LimitOfSurvey seed={receipt.receipt_id} from={from} notCovered={receipt.searched.not_covered} reason={reason} />,
+      content: <LimitOfSurvey seed={receipt.receipt_id} from={from} notCovered={receipt.searched.not_covered} reason={reason} caveat={words.caveat} />,
     },
   ];
   for (const w of lines) {
@@ -836,7 +835,7 @@ function windowEntries(receipt: ReceiptData, searches: SearchLine[], ctx: Ctx, r
             <CallSetLink ctx={ctx} callIds={w.callIds} about={dates} platformOf={platformOf} label={`Open the raw subnet calls for ${dates}: ${w.searches} search${w.searches === 1 ? "" : "es"}`}>
               {w.searches} search{w.searches === 1 ? "" : "es"}
             </CallSetLink>
-            , {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, none the same image`}
+            , {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, ${words.results}`}
             {w.failed > 0 ? `, ${w.failed} failed` : ""}
           </p>
           {w.via ? <p className={styles.via}>{w.via}</p> : null}

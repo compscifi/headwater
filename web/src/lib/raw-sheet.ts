@@ -55,7 +55,7 @@ export function askedOf(doc: Doc | null): [string, string][] {
     for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
       if (v === null || v === undefined) continue;
       if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out.push([k, String(v)]);
-      else if (Array.isArray(v) && v.every((x) => typeof x === "string" || typeof x === "number")) out.push([k, v.join(", ")]);
+      else if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" || typeof x === "number")) out.push([k, v.join(", ")]);
       else if (k === "messages" && Array.isArray(v)) out.push([k, `${v.length} message${v.length === 1 ? "" : "s"}`]);
     }
   }

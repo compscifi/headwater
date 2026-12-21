@@ -658,6 +658,8 @@ describe("a refused image URL is never forwarded to Chutes", () => {
     expect(seenByChutes(rawStore)).not.toContain("localhost");
     expect(seenByChutes(rawStore)).not.toContain("image_url");
     expect(receipt.notes.join(" ")).toMatch(/not sent to Chutes/);
+    // With no picture sent, whatever the model says about one is a guess; its search queries still count.
+    expect(receipt.describe).toMatchObject({ state: "result", scene: null, ocr_text: null, query_source: "chutes" });
     expect(receipt.copies.every((c) => c.state === "not_checked")).toBe(true);
     expect(receipt.headwater.state).not.toBe("result");
   });
@@ -799,6 +801,12 @@ describe("Reddit ingest", () => {
     expect(ingest?.endpoint).toBe("GET /desearch/reddit/post/{id}");
     expect(ingest?.request.url).toBe("https://api.desearch.ai/desearch/reddit/post/1q7shrk");
     expect(receipt.headwater.state).toBe("result");
+  });
+
+  it("reads a link with no subreddit in it, the form the web app gives redd.it links", async () => {
+    const { receipt } = await run({ kind: "reddit_url", url: "https://www.reddit.com/comments/1q7shrk/" }, scenarioAdapters({}));
+    expect(receipt.viral_post.state).toBe("result");
+    expect(receipt.viral_post.author).toBe("example_viral_redditor");
   });
 
   it("refuses a Reddit link that is not a post", async () => {

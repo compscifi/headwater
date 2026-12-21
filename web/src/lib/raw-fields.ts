@@ -175,7 +175,8 @@ export type RawView = {
 
 /**
  * Lays out a response body line by line and finds the lines this row quotes. A post only counts when one of its
- * words, handle or addresses matches, so a date shared by two posts never lights up the wrong one.
+ * words, handle or addresses matches, so a date shared by two posts never lights up the wrong one. A row quotes one
+ * post, so of several by the same account only the closest match counts.
  */
 export function highlightRaw(body: unknown, endpoint: string, quoted: Quoted): RawView {
   const lines = renderLines(body);
@@ -207,8 +208,11 @@ export function highlightRaw(body: unknown, endpoint: string, quoted: Quoted): R
     if (field.kind !== "date") item.anchored = true;
     perItem.set(key, item);
   });
-  for (const item of perItem.values()) {
-    if (!item.anchored) continue;
+  const score = (item: { hits: Map<number, unknown>; dates: Map<number, unknown> }) => item.hits.size + item.dates.size;
+  const anchored = [...perItem.values()].filter((item) => item.anchored);
+  const best = Math.max(0, ...anchored.map(score));
+  for (const item of anchored) {
+    if (score(item) < best) continue;
     for (const [i, r] of [...item.hits, ...item.dates]) found.set(i, r);
   }
   const highlights = [...found].sort(([a], [b]) => a - b).map(([line, ranges]) => ({ line, ranges }));

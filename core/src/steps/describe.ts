@@ -52,8 +52,9 @@ export async function runDescribe(
         raw_response_url: result.call.raw_response_url,
         state: "result",
         reason: null,
-        ocr_text: result.data.ocr_text,
-        scene: result.data.scene,
+        // Asked about a caption alone, the model still describes a picture; that is a guess, so it is dropped.
+        ocr_text: image ? result.data.ocr_text : null,
+        scene: image ? result.data.scene : null,
         entities: result.data.entities,
         queries: result.data.queries,
         query_source: "chutes",

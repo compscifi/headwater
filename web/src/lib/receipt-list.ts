@@ -200,7 +200,7 @@ export function buildList(receipt: Receipt): ListRow[] {
     who: null,
     when: null,
     match: null,
-    reason: sentence(d.reason),
+    reason: d.state === "result" && !d.scene ? "The image was not read. The search queries were written from the caption alone." : sentence(d.reason),
     details: [
       ...(d.ocr_text ? [`Text in the image: ${d.ocr_text}`] : []),
       ...(d.queries.length > 0 ? [`Queries written: ${d.queries.map((q) => q.join(" ")).join("; ")}`] : []),
@@ -285,6 +285,28 @@ export function headline(receipt: Receipt): Headline {
     return { found: false, text, reason };
   }
   return { found: true, who: h.author, when: formatWhen(h.posted_at), gap: formatGap(h.gap_ms), platform: platformName(h.platform), copyId: h.copy_id };
+}
+
+/**
+ * The words around "None". They only say no earlier copy was found when every earlier post that came back was compared;
+ * otherwise they say what was not checked.
+ */
+export function negativeWords(receipt: Receipt): { lede: string; results: string; timing: string; caveat: string } {
+  const { compared, not_compared: skipped } = receipt.searched.candidates;
+  const unproven = receipt.headwater.state !== "none_found";
+  const posts = (n: number) => `${n} earlier post${n === 1 ? "" : "s"}`;
+  let timing = "No copy came back to check against your picture";
+  if (compared > 0) timing = `${compared} ${compared === 1 ? "copy" : "copies"} checked, none the same image${skipped > 0 ? `; ${skipped} not compared` : ""}`;
+  else if (skipped > 0) timing = `${posts(skipped)} came back, none compared`;
+  return {
+    lede: unproven ? "No earlier copy could be confirmed in the searched window" : "No earlier copy found in the searched window",
+    results: skipped > 0 ? "none confirmed as the same image" : "none the same image",
+    timing,
+    caveat:
+      skipped > 0
+        ? `This does not prove the image is new. ${posts(skipped)} turned up and ${skipped === 1 ? "was" : "were"} not compared, so an earlier copy may be among them.`
+        : "This does not prove the image is new. It means nothing earlier turned up in what these subnets index, over these dates.",
+  };
 }
 
 /** One search request, in words: where, over which dates, for what, and what came back. */

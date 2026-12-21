@@ -7,7 +7,8 @@ import { reasonFor, type TraceRun } from "./run.ts";
 import type { TraceInput } from "./types.ts";
 
 const X_STATUS = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/[^/]+\/status\/(\d+)/i;
-const REDDIT_POST = /^https?:\/\/(?:www\.|old\.|new\.)?reddit\.com\/r\/[^/]+\/comments\/([a-z0-9]+)/i;
+// The subreddit is optional: redd.it and gallery links reach core as /comments/<id>/.
+const REDDIT_POST = /^https?:\/\/(?:www\.|old\.|new\.)?reddit\.com\/(?:r\/[^/]+\/)?comments\/([a-z0-9]+)/i;
 // X launched in March 2006; URL lookups use the whole history as their window.
 const X_EPOCH = "2006-03-21T00:00:00Z";
 

@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { SubnetAdapter, type CallContext, type HttpRequestSpec, type HttpResult } from "../adapter.ts";
+import { SubnetAdapter, type AdapterOptions, type CallContext, type HttpRequestSpec, type HttpResult } from "../adapter.ts";
 import { parseTimestamp } from "../dates.ts";
 import type { SocialPost } from "../posts.ts";
+import { http2Fetch } from "./http2Fetch.ts";
 
 /**
  * Data Universe, SN13, through Macrocosmos Constellation.
@@ -14,6 +15,13 @@ import type { SocialPost } from "../posts.ts";
 
 export const DU_PRICE_PER_RECORD_USD = 0.15 / 1000;
 export const DU_MAX_KEYWORDS = 5;
+const DU_BASE_URL = "https://constellation.api.cloud.macrocosmos.ai";
+
+/** Constellation's load balancer answers HTTP/1.1 with 464 "Incompatible protocol version", so live calls use HTTP/2. */
+function withHttp2(options: AdapterOptions): AdapterOptions {
+  const secure = (options.baseUrl ?? DU_BASE_URL).startsWith("https://");
+  return options.mode === "live" && !options.fetchImpl && secure ? { ...options, fetchImpl: http2Fetch } : options;
+}
 
 const MediaItem = z.union([z.string(), z.looseObject({ url: z.string(), type: z.string().nullish() })]);
 const Item = z.looseObject({
@@ -58,7 +66,11 @@ export interface OnDemandParams {
 export class DataUniverseAdapter extends SubnetAdapter {
   readonly subnet = "data_universe" as const;
   readonly fixtureFolder = "data-universe";
-  protected readonly defaultBaseUrl = "https://constellation.api.cloud.macrocosmos.ai";
+  protected readonly defaultBaseUrl = DU_BASE_URL;
+
+  constructor(options: AdapterOptions) {
+    super(withHttp2(options));
+  }
 
   protected authHeaders(apiKey: string): Record<string, string> {
     return { authorization: `Bearer ${apiKey}` };

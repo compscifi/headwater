@@ -66,7 +66,7 @@ describe("the sheet's header", () => {
       ["query", "lightning eiffel"],
       ["start_date", "2025-11-20T14:05:00Z"],
     ]);
-    expect(askedOf({ request: { url: "https://x/y", body: { source: "Reddit", keywords: ["r/all", "eiffel"], limit: 50, messages: [{}, {}] } } })).toEqual([
+    expect(askedOf({ request: { url: "https://x/y", body: { source: "Reddit", keywords: ["r/all", "eiffel"], usernames: [], limit: 50, messages: [{}, {}] } } })).toEqual([
       ["source", "Reddit"],
       ["keywords", "r/all, eiffel"],
       ["limit", "50"],

@@ -24,6 +24,12 @@ import { CacheRawStore, scrubForServing, sharedRawCache, type RawCache } from ".
 /** The route allows 60 s; the trace stops itself a little earlier and says which rows it did not finish. */
 export const TRACE_DEADLINE_MS = 55_000;
 
+/**
+ * Data Universe (SN13) can leave calls hanging for its whole 40 s timeout, which would use up the deadline above before
+ * any copy is compared. A live search stops here instead, and the receipt names the calls that did not answer.
+ */
+export const LIVE_SEARCH_MS = 28_000;
+
 export interface EngineDeps {
   env?: Record<string, string | undefined>;
   rawCache?: RawCache;
@@ -183,6 +189,7 @@ export async function* produceTrace(
     };
     // Live runs keep core's default guarded download. Only a sample run maps its invented URLs to bundled files.
     if (plan.source === "sample") options.fetchImage = fixtureFetchImage(fixtureDir());
+    else options.stepTimeoutsMs = { trace: LIVE_SEARCH_MS };
     await traceReceipt(input, options);
   })()
     .catch((err: unknown) => {

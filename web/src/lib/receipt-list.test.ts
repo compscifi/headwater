@@ -19,6 +19,7 @@ import {
   foldSummary,
   formatWhen,
   headline,
+  negativeWords,
   shortEndpoint,
   matchLine,
   thenAndNow,
@@ -145,6 +146,27 @@ describe("the receipt list", () => {
     const list = buildList(receipt([copy("a", { ...base, method: "orb_ransac" }, { media_url: "https://i.redd.it/a.jpg" })], "a"));
     expect(list.find((r) => r.key === "a")?.mediaUrl).toBe("https://i.redd.it/a.jpg");
     expect(list.find((r) => r.key === "amplifiers")?.reason).toBe("No post time was given, so there is no window after it to measure spread in.");
+  });
+});
+
+describe("negativeWords", () => {
+  const words = (state: string, compared: number, not_compared: number) =>
+    negativeWords({ headwater: { state }, searched: { candidates: { compared, not_compared } } } as unknown as Parameters<typeof negativeWords>[0]);
+
+  it("says nothing earlier was found only when every earlier post was compared", () => {
+    expect(words("none_found", 0, 0)).toMatchObject({ lede: "No earlier copy found in the searched window", timing: "No copy came back to check against your picture" });
+    expect(words("none_found", 3, 0)).toMatchObject({ results: "none the same image", timing: "3 copies checked, none the same image", caveat: expect.stringContaining("nothing earlier turned up") });
+  });
+
+  it("names the posts that came back and were never compared", () => {
+    const none = words("not_checked", 0, 100);
+    expect(none).toMatchObject({
+      lede: "No earlier copy could be confirmed in the searched window",
+      results: "none confirmed as the same image",
+      timing: "100 earlier posts came back, none compared",
+    });
+    expect(none.caveat).toContain("100 earlier posts turned up and were not compared");
+    expect(words("not_checked", 1, 1)).toMatchObject({ timing: "1 copy checked, none the same image; 1 not compared", caveat: expect.stringContaining("1 earlier post turned up and was not compared") });
   });
 });
 

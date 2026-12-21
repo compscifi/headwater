@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import http2 from "node:http2";
+import { brotliCompressSync, gzipSync } from "node:zlib";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DataUniverseAdapter } from "../src/adapters/dataUniverse.ts";
 import { DesearchAdapter } from "../src/adapters/desearch.ts";
+import { http2Fetch } from "../src/adapters/http2Fetch.ts";
 import { ItsAiAdapter } from "../src/adapters/itsAi.ts";
 import { REDACTED, redactBody, redactHeaders, redactUrl } from "../src/redact.ts";
-import { expectAdapterError, hang, json, makeCtx, scriptedFetch } from "./helpers.ts";
+import { expectAdapterError, hang, http2Server, json, makeCtx, scriptedFetch } from "./helpers.ts";
 
 const KEY = "dsk_live_0123456789abcdef";
 const window = { start_date: "2026-11-01T00:00:00Z", end_date: "2026-11-20T00:00:00Z" };
@@ -338,5 +341,136 @@ describe("fixture cost", () => {
     const { result } = await adapter.fetchUrls(makeCtx().ctx, ["https://x.com/example_viral/status/1991000000000000001"]);
     expect(result.call.cost_source).toBe("fixture");
     expect(result.call.fixture_kind).toBe("hand_written");
+  });
+});
+
+describe("HTTP/2 transport (Data Universe)", () => {
+  type Server = Awaited<ReturnType<typeof http2Server>>;
+  const servers: Server[] = [];
+  const serve = async (answer: Parameters<typeof http2Server>[0]) => {
+    const server = await http2Server(answer);
+    servers.push(server);
+    return server;
+  };
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await Promise.all(servers.splice(0).map((s) => s.close()));
+  });
+  /** The client must hang up by itself; the test server only watches. */
+  const sessionsClosed = (server: Server) => vi.waitFor(() => expect(server.sessions.size).toBe(0));
+
+  const post = {
+    uri: "https://x.com/someone/status/1",
+    datetime: "2026-11-02T10:00:00+00:00",
+    source: "X",
+    text: "shark on the highway",
+    user: { username: "@someone", followers_count: 10 },
+    tweet: { id: "1" },
+    media: ["https://pbs.twimg.com/media/a.jpg"],
+  };
+
+  /** Sends the adapter's https connection to the local server and reports the origin it asked for. */
+  const redirectTo = (server: Server) => {
+    const connect = http2.connect.bind(http2);
+    return vi.spyOn(http2, "connect").mockImplementation(((_origin: string) => connect(server.origin)) as typeof http2.connect);
+  };
+
+  it("sends live https calls over HTTP/2 and parses a gzipped answer into posts", async () => {
+    const server = await serve((stream) => {
+      stream.respond({ ":status": 200, "content-type": "application/json", "content-encoding": "gzip" });
+      stream.end(gzipSync(JSON.stringify({ status: "success", data: [post] })));
+    });
+    const connect = redirectTo(server);
+    const adapter = new DataUniverseAdapter({ mode: "live", apiKey: KEY });
+    const { ctx, rawStore } = makeCtx();
+    const { posts, result } = await adapter.onDemand(ctx, { source: "X", keywords: ["shark"], limit: 2, ...window });
+
+    expect(connect).toHaveBeenCalledWith("https://constellation.api.cloud.macrocosmos.ai");
+    expect(result.status).toBe(200);
+    expect(posts).toMatchObject([{ id: "1", author: "someone", text: "shark on the highway", posted_at: "2026-11-02T10:00:00.000Z" }]);
+    const request = server.seen[0]!;
+    expect(request.headers).toMatchObject({
+      ":method": "POST",
+      ":path": "/sn13.v1.Sn13Service/OnDemandData",
+      authorization: `Bearer ${KEY}`,
+      "content-type": "application/json",
+    });
+    expect(JSON.parse(request.body)).toMatchObject({ source: "X", keywords: ["shark"], limit: 2 });
+    expect(JSON.stringify([...rawStore.docs.values()])).not.toContain(KEY);
+    await sessionsClosed(server);
+  });
+
+  it("keeps an injected fetchImpl, and never opens HTTP/2 for it", async () => {
+    const connect = vi.spyOn(http2, "connect");
+    const { impl, seen } = scriptedFetch([() => json(200, { status: "success", data: [] })]);
+    const adapter = new DataUniverseAdapter({ mode: "live", apiKey: KEY, fetchImpl: impl });
+    await adapter.onDemand(makeCtx().ctx, { source: "X", keywords: ["shark"], limit: 2, ...window });
+    expect(seen).toHaveLength(1);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("turns a server that never answers into a timeout and hangs up", async () => {
+    const server = await serve(() => {});
+    redirectTo(server);
+    const adapter = new DataUniverseAdapter({ mode: "live", apiKey: KEY, timeoutMs: 60 });
+    const err = await expectAdapterError(adapter.onDemand(makeCtx().ctx, { source: "X", keywords: ["shark"], limit: 2, ...window }));
+    expect(err.kind).toBe("timeout");
+    expect(err.message).toBe("no answer within 60 ms");
+    await sessionsClosed(server);
+  });
+
+  it("aborts while the body is still arriving, with the caller's reason", async () => {
+    const ac = new AbortController();
+    const reason = new Error("step deadline");
+    const server = await serve((stream) => {
+      stream.respond({ ":status": 200 });
+      stream.write("partial");
+      setTimeout(() => ac.abort(reason), 20);
+    });
+    await expect(http2Fetch(`${server.origin}/slow`, { signal: ac.signal })).rejects.toBe(reason);
+    await sessionsClosed(server);
+  });
+
+  it("does not connect when the signal has already aborted", async () => {
+    const connect = vi.spyOn(http2, "connect");
+    const reason = new Error("too late");
+    await expect(http2Fetch("https://example.invalid/", { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("returns error statuses, repeated headers and empty bodies like fetch does", async () => {
+    const statuses = [429, 204];
+    const server = await serve((stream) => {
+      const status = statuses.shift()!;
+      stream.respond({ ":status": status, "retry-after": "2", "set-cookie": ["a=1", "b=2"], ...(status === 429 ? { "content-encoding": "br" } : {}) });
+      stream.end(status === 429 ? brotliCompressSync('{"detail":"slow down"}') : undefined);
+    });
+    const limited = await http2Fetch(`${server.origin}/a?b=c`);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("2");
+    expect(limited.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
+    expect(await limited.json()).toEqual({ detail: "slow down" });
+    expect(server.seen[0]!.headers[":path"]).toBe("/a?b=c");
+    const empty = await http2Fetch(`${server.origin}/`);
+    expect(empty.status).toBe(204);
+    expect(await empty.text()).toBe("");
+  });
+
+  it("rejects a response cut off mid-body, whether the stream is reset or the connection goes away", async () => {
+    const cuts: ((stream: http2.ServerHttp2Stream) => void)[] = [(s) => s.destroy(new Error("reset")), (s) => s.session?.destroy()];
+    const server = await serve((stream) => {
+      const cut = cuts.shift()!;
+      stream.respond({ ":status": 200 });
+      stream.write("partial", () => setTimeout(() => cut(stream), 10));
+    });
+    await expect(http2Fetch(`${server.origin}/reset`)).rejects.toThrow(/NGHTTP2_INTERNAL_ERROR/);
+    await expect(http2Fetch(`${server.origin}/gone`)).rejects.toThrow(/closed before the response finished/);
+    await sessionsClosed(server);
+  });
+
+  it("rejects when nothing is listening", async () => {
+    const server = await http2Server(() => {});
+    await server.close();
+    await expect(http2Fetch(`${server.origin}/`)).rejects.toThrow(/ECONNREFUSED/);
   });
 });

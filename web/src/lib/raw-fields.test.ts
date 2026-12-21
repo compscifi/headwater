@@ -94,6 +94,16 @@ describe("highlightRaw: other endpoints", () => {
     expect(textOf(view.lines, view.highlights.map((h) => h.line)).map((t) => t.split(":")[0])).toEqual(['"datetime"', '"text"', '"username"']);
   });
 
+  it("marks one post of several by the same account with the same words", () => {
+    const post = (n: number) => ({ datetime: `2026-09-0${n}T22:15:00Z`, text: "$TAO daily snapshot.", user: { username: "someone" }, media: [`https://pbs.twimg.com/media/${n}.jpg`] });
+    const view = highlightRaw({ data: [post(1), post(2), post(3)] }, "POST /sn13.v1.Sn13Service/OnDemandData", {
+      strings: ["$TAO daily snapshot.", "someone", "https://pbs.twimg.com/media/2.jpg"],
+      when: "2 Sept 2026, 22:15 UTC",
+    });
+    expect(new Set(view.highlights.map((h) => view.lines[h.line]!.path?.[1]))).toEqual(new Set(["1"]));
+    expect(view.highlights.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("finds words a model wrote inside its JSON reply, in the escaped form it is stored in", () => {
     const body = fixtureBody("chutes/demo-eiffel.drift.json");
     const view = highlightRaw(body, "POST /v1/chat/completions", { strings: ["not from this week"] });

@@ -151,8 +151,9 @@ function Sheet({ items, index, onStep, onClose }: { items: readonly SheetRequest
   const head = useMemo(() => sheetHeader(request.call, request.doc), [request]);
   const body = useMemo(() => sheetBody(request.doc, request.call.endpoint, request.quoted), [request]);
 
-  // Focus moves in on open (to Close) and back to the link that opened it when the sheet goes.
-  useEffect(() => {
+  // Focus moves in on open (to Close) and back to the link that opened it when the sheet goes. A layout effect, before
+  // the scroll below: a dialog that is not shown yet has no size to scroll by.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -165,7 +166,8 @@ function Sheet({ items, index, onStep, onClose }: { items: readonly SheetRequest
     const el = bodyRef.current;
     if (!el) return;
     const mark = el.querySelector<HTMLElement>("[data-mark]");
-    el.scrollTop = mark ? Math.max(0, mark.offsetTop - el.clientHeight / 3) : 0;
+    el.scrollTop = 0;
+    if (mark) el.scrollTop = Math.max(0, mark.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3);
   }, [request]);
 
   const leave = useCallback(() => {

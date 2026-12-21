@@ -998,6 +998,7 @@
   }
 
   .stopBody[data-size="stop"] .provenance,
+  .stopBody[data-size="stop"] .stopText > .evidence,
   .stopBody[data-size="stop"] .fold {
     grid-column: 1 / -1;
   }
