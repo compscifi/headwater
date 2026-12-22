@@ -28,11 +28,11 @@ input (post link, image link or file)
 | Subnet | Calls | What the receipt uses them for |
 | --- | --- | --- |
 | **Desearch, SN22** | `GET /twitter` | X posts in five date windows, back to 365 days before the post, and posts with matching text in the three days after it |
-| | `GET /twitter/urls`, `GET /desearch/reddit/post/{id}` | Reading the X or Reddit post you paste |
+| | `GET /twitter/urls`, `GET /desearch/reddit/post/{id}` | Reading the X or Reddit post you paste, and the photos of posts a search returned without them |
 | | `GET /twitter/user/posts` | Recent posts from up to three of the largest accounts that posted matching text |
 | | `GET /web` | Web search. No dates |
 | | `POST /search` | Web index search with a date window that ends the day before the post. Gives the dated pages |
-| **Data Universe (Macrocosmos), SN13** | `OnDemandData` | X and Reddit posts in the same five windows. Reads an X link when Desearch cannot |
+| **Data Universe (Macrocosmos), SN13** | `OnDemandData` | X and Reddit posts over the same year, in two wide searches. Reads an X link when Desearch cannot |
 | **Chutes, SN64** | `POST /v1/chat/completions` | A vision-language model describes the image and writes the queries. A text model labels how the caption changed |
 
 Desearch does not search Reddit here: Reddit search is Data Universe only. Web results carry no image, so they are leads and never count as copies.
@@ -88,11 +88,18 @@ Working prototype, December 2026.
 
 - **Without keys,** the two built-in examples replay subnet responses from `core/fixtures/`. These were written by hand from each subnet's API documentation; they are not recordings. The page says so on the receipt and on every row. The image matching runs for real on the server, on real public-domain photographs and three re-uploads we made from one of them.
 - **With all three keys set,** pasted links and uploads run live subnet calls. This is wired and needs no code change: set `DESEARCH_API_KEY`, `MACROCOSMOS_API_KEY` and `CHUTES_API_KEY` in the server environment.
-- **Run live so far:** one full trace of an X link through the app, on Dec 21, 2026. It took 50.0 s and all three subnets answered: Desearch 14 of 14 calls, Chutes 1 of 1, Data Universe 2 of 10 (the other 8 timed out). It found 141 posts. It compared none of them, because the network it ran on blocked the image downloads, so a live match has not been shown end to end yet.
-- **`POST /search` was added after that run.** It was checked with one direct live call (HTTP 200, 6 dated pages) and is covered by tests, one of them on that recorded answer. It has not yet run inside a full live trace.
+- **Run live so far:** on Dec 22, 2026, two recycled photos posted on X were traced through the live pipeline, and each found an earlier copy that the image matcher confirmed:
+
+  | Traced post | Confirmed earlier copy | Gap | Matcher |
+  | --- | --- | --- | --- |
+  | Apr 28, 2026, 02:34 UTC | X post with four photos; the second one is the same picture | 1 h 20 min | pHash 0/64, dHash 1/64 |
+  | Jul 28, 2026, 09:12 UTC | X post | 18 h 9 min | pHash 0/64, dHash 0/64 |
+
+  They took 66 s and 65 s and cost about $0.05 and $0.06. All Desearch and Chutes calls answered. Data Universe answered its X searches (4 of 4) and never its Reddit ones (0 of 4). These ran from a development machine with its own image downloader, because that network blocks the guarded one; they have not been repeated on the deployed site yet.
+- **Not every candidate is compared.** Both traces found more earlier posts than the limit of 40, so their receipts say an earlier copy may exist.
 - **Real-case examples** stay off the home page until a live run confirms each one.
 - **Measured:** the matcher on held-out image sets (results in [`matcher/README.md`](matcher/README.md)). The web, core, matcher and golden test suites run in CI.
-- **Not yet measured:** hit rate, time gap, typical latency and cost per receipt on the real cases. The protocol and held-out split are ready in [`golden/`](golden/README.md).
+- **Not yet measured:** hit rate, time gap, typical latency and cost per receipt across the real cases. The protocol and held-out split are ready in [`golden/`](golden/README.md).
 
 ## Limits
 

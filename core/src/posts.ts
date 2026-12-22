@@ -14,6 +14,8 @@ export interface SocialPost {
   subnet: SubnetName;
   call_id: string;
   raw_response_url: string;
+  /** Best position in any search answer that returned it, 0 first. Set by the search step. */
+  rank?: number;
 }
 
 export interface WebResult {

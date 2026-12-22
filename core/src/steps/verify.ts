@@ -1,6 +1,6 @@
 import type { CopyCandidate } from "../events.ts";
 import { abortReasonText } from "../adapter.ts";
-import { compareByTime } from "../dates.ts";
+import { compareByTime, type SearchWindow } from "../dates.ts";
 import { ImageInputError, type ImageRef, type SocialPost } from "../posts.ts";
 import { quoteAppearsIn } from "../quoteCheck.ts";
 import { MatcherEvidence, NETUID, type Copy, type MatchEvidence } from "../schema.ts";
@@ -19,27 +19,49 @@ export interface CandidateSelection {
   earlier: (SocialPost & { posted_at: string })[];
   /** Of those, the ones that can be compared: an image for an image input, text for a text input. */
   comparable: (SocialPost & { posted_at: string })[];
-  /** The earliest `maxVerify` comparable candidates. */
+  /** At most `maxVerify` comparable candidates, in the order they are compared. */
   toCompare: (SocialPost & { posted_at: string })[];
-  /** Comparable candidates beyond the limit. All are later than every candidate in `toCompare`. */
-  overLimit: number;
+  /** Comparable candidates beyond the limit. Any of them may be earlier than a compared one. */
+  overLimit: (SocialPost & { posted_at: string })[];
   /** Earlier candidates with nothing to compare: no image for an image input, no text for a text input. */
   uncomparable: { count: number; missing: "image" | "text" };
 }
 
-export function selectCandidates(candidates: readonly SocialPost[], reference: Date, hasImage: boolean, maxVerify: number): CandidateSelection {
-  const refMs = reference.getTime();
+/**
+ * Picks what to compare. When there are more candidates than the limit, each window gets its share in turn, so a
+ * busy year of old posts cannot crowd out the day an original went up. Inside a window the posts a search ranked
+ * highest go first, then the earliest.
+ */
+export function selectCandidates(
+  candidates: readonly SocialPost[],
+  c: { reference: Date; hasImage: boolean; maxVerify: number; windows: readonly SearchWindow[] },
+): CandidateSelection {
+  const refMs = c.reference.getTime();
   const earlier = candidates
     .filter((p): p is SocialPost & { posted_at: string } => p.posted_at !== null && Date.parse(p.posted_at) < refMs)
     .sort(compareByTime);
-  const comparable = earlier.filter((p) => (hasImage ? p.media.length > 0 : p.text.trim().length > 0));
-  const toCompare = comparable.slice(0, maxVerify);
+  const comparable = earlier.filter((p) => (c.hasImage ? p.media.length > 0 : p.text.trim().length > 0));
+  const windowOf = (p: { posted_at: string }) => {
+    const i = c.windows.findIndex((w) => Date.parse(p.posted_at) >= Date.parse(w.start));
+    return i < 0 ? c.windows.length : i;
+  };
+  // `comparable` is in time order and the sort is stable, so equal ranks stay earliest first.
+  const byRank = comparable.map((post) => ({ post, window: windowOf(post) })).sort((a, b) => (a.post.rank ?? Infinity) - (b.post.rank ?? Infinity) || 0);
+  const taken = new Map<number, number>();
+  const ranked = byRank
+    .map((s) => {
+      const turn = taken.get(s.window) ?? 0;
+      taken.set(s.window, turn + 1);
+      return { ...s, turn };
+    })
+    .sort((a, b) => a.turn - b.turn || a.window - b.window)
+    .map((s) => s.post);
   return {
     earlier,
     comparable,
-    toCompare,
-    overLimit: comparable.length - toCompare.length,
-    uncomparable: { count: earlier.length - comparable.length, missing: hasImage ? "image" : "text" },
+    toCompare: comparable.length <= c.maxVerify ? comparable : ranked.slice(0, c.maxVerify),
+    overLimit: comparable.length <= c.maxVerify ? [] : ranked.slice(c.maxVerify),
+    uncomparable: { count: earlier.length - comparable.length, missing: c.hasImage ? "image" : "text" },
   };
 }
 
@@ -77,9 +99,9 @@ export interface VerifyOutcome {
 }
 
 /**
- * The verify step: each candidate, earliest first, goes to the matcher under its own time limit (or the
- * exact text check for a text input). Every candidate becomes a copy row; one the matcher never answered
- * for is `not_checked`, never a rejection.
+ * The verify step: every photo of each candidate goes to the matcher under its own time limit, until one is
+ * confirmed (or the exact text check runs, for a text input). Every candidate becomes a copy row; one the matcher
+ * never answered for is `not_checked`, never a rejection.
  */
 export async function runVerify(
   run: TraceRun,
@@ -92,7 +114,7 @@ export async function runVerify(
   await run.runStep("verify", async (signal) => {
     await mapPool(v.toCompare, limits.verifyConcurrency, async (p) => {
       const copyId = `${p.platform}_${p.id}`.replace(/[^A-Za-z0-9_-]/g, "_");
-      const media = v.image ? (p.media.find((m) => m.type === "photo") ?? p.media[0]!) : null;
+      const media = v.image ? comparableMedia(p, limits.photosPerCandidate) : [];
       const related = v.relatedOf.get(p) ?? [];
       const candidate: CopyCandidate = {
         platform: p.platform,
@@ -103,11 +125,11 @@ export async function runVerify(
         author: p.author,
         posted_at: p.posted_at,
         caption: p.text,
-        media_url: media?.url ?? null,
+        media_url: media[0]?.url ?? null,
         url: p.url,
       };
       run.rowStarted(`copy.${copyId}`, `Comparing ${p.url}`, candidate);
-      const { match, skip, imageNote } = await judge(run, v, p, media, signal);
+      const { match, skip, imageNote, mediaUrl } = await judge(run, v, p, media, signal);
       if (skip) unchecked.push(skip);
       else compared += 1;
       const copy: Copy = {
@@ -124,7 +146,7 @@ export async function runVerify(
         author: p.author,
         posted_at: p.posted_at,
         caption: p.text,
-        media_url: media?.url ?? null,
+        media_url: mediaUrl,
         image_note: imageNote,
         match,
       };
@@ -136,38 +158,47 @@ export async function runVerify(
   return { copies, unchecked, compared };
 }
 
+/** The post's photos, or its first media item (a video's still) when it has none. */
+function comparableMedia(p: SocialPost, most: number): { url: string }[] {
+  const photos = p.media.filter((m) => m.type === "photo");
+  return photos.length > 0 ? photos.slice(0, most) : p.media.slice(0, 1);
+}
+
+interface Verdict {
+  match: MatchEvidence;
+  skip: Unchecked | null;
+  imageNote: string | null;
+  /** The photo the verdict is about: the confirmed one, else the closest one. */
+  mediaUrl: string | null;
+}
+
 async function judge(
   run: TraceRun,
   v: { image: ImageRef | null; caption: string | null },
   p: SocialPost,
-  media: { url: string } | null,
+  media: readonly { url: string }[],
   signal: AbortSignal,
-): Promise<{ match: MatchEvidence; skip: Unchecked | null; imageNote: string | null }> {
-  const { verifyTimeoutMs } = run.limits;
-  if (signal.aborted) {
-    const skip = uncheckedFrom(signal.reason, signal, verifyTimeoutMs);
-    return { match: notCompared(skip.detail), skip, imageNote: null };
+): Promise<Verdict> {
+  if (v.image && media.length > 0) {
+    let closest: Verdict | null = null;
+    let skipped: Verdict | null = null;
+    for (const m of media) {
+      const verdict = await judgePhoto(run, v.image, m.url, signal);
+      if (verdict.match.verified) return verdict;
+      if (verdict.skip) skipped ??= verdict;
+      else if (!closest || (verdict.match.inliers ?? 0) > (closest.match.inliers ?? 0)) closest = verdict;
+    }
+    // With one photo unchecked the post was not ruled out, whatever the others showed.
+    return skipped ?? closest!;
   }
-  if (v.image && media) {
-    if (run.fetchImage && !v.image.bytes) {
-      const skip: Unchecked = { kind: "image_unreadable", detail: "Not compared: the viral image could not be downloaded" };
-      return { match: notCompared(skip.detail), skip, imageNote: null };
-    }
-    const perCandidate = AbortSignal.any([signal, AbortSignal.timeout(verifyTimeoutMs)]);
-    try {
-      const candidate = await loadCandidate(run, media.url, perCandidate);
-      const answer = MatcherEvidence.safeParse(await abortable(run.opts.verifyMatch(v.image, candidate, perCandidate), perCandidate));
-      if (answer.success) return { match: answer.data, skip: null, imageNote: candidate.note ?? null };
-      const skip: Unchecked = { kind: "matcher_error", detail: "Not compared: the matcher answered in a shape core does not accept" };
-      return { match: notCompared(skip.detail), skip, imageNote: null };
-    } catch (err) {
-      const skip = uncheckedFrom(err, signal, verifyTimeoutMs);
-      return { match: notCompared(skip.detail), skip, imageNote: null };
-    }
+  if (signal.aborted) {
+    const skip = uncheckedFrom(signal.reason, signal, run.limits.verifyTimeoutMs);
+    return { match: notCompared(skip.detail), skip, imageNote: null, mediaUrl: null };
   }
   const verified = v.caption ? quoteAppearsIn(v.caption, p.text) : false;
   return {
     imageNote: null,
+    mediaUrl: null,
     match: {
       method: "text_exact",
       phash_distance: null,
@@ -179,6 +210,25 @@ async function judge(
     },
     skip: null,
   };
+}
+
+/** Compares the viral image with one photo, under the per-photo time limit. */
+async function judgePhoto(run: TraceRun, viral: ImageRef, url: string, signal: AbortSignal): Promise<Verdict> {
+  const { verifyTimeoutMs } = run.limits;
+  const unchecked = (skip: Unchecked): Verdict => ({ match: notCompared(skip.detail), skip, imageNote: null, mediaUrl: url });
+  if (signal.aborted) return unchecked(uncheckedFrom(signal.reason, signal, verifyTimeoutMs));
+  if (run.fetchImage && !viral.bytes) {
+    return unchecked({ kind: "image_unreadable", detail: "Not compared: the viral image could not be downloaded" });
+  }
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(verifyTimeoutMs)]);
+  try {
+    const candidate = await loadCandidate(run, url, limit);
+    const answer = MatcherEvidence.safeParse(await abortable(run.opts.verifyMatch(viral, candidate, limit), limit));
+    if (answer.success) return { match: answer.data, skip: null, imageNote: candidate.note ?? null, mediaUrl: url };
+    return unchecked({ kind: "matcher_error", detail: "Not compared: the matcher answered in a shape core does not accept" });
+  } catch (err) {
+    return unchecked(uncheckedFrom(err, signal, verifyTimeoutMs));
+  }
 }
 
 /**

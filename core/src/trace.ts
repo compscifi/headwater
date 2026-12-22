@@ -49,7 +49,7 @@ export async function traceReceipt(input: TraceInput, opts: TraceOptions): Promi
   run.rowDone("amplifiers", amplifiers);
 
   const { candidates, relatedOf } = mergeCandidates(search.posts, ingest.viralKeys);
-  const selection = selectCandidates(candidates, reference, Boolean(image), run.limits.maxVerify);
+  const selection = selectCandidates(candidates, { reference, hasImage: Boolean(image), maxVerify: run.limits.maxVerify, windows });
   const verify = await runVerify(run, { toCompare: selection.toCompare, image, caption, relatedOf });
 
   const { headwater, earliest } = composeHeadwater(run, { reference, windows, queryCount: queryTerms.length, search, selection, verify });

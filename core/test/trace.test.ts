@@ -3,6 +3,7 @@ import { ChutesAdapter } from "../src/adapters/chutes.ts";
 import { DataUniverseAdapter } from "../src/adapters/dataUniverse.ts";
 import { DesearchAdapter } from "../src/adapters/desearch.ts";
 import { ItsAiAdapter } from "../src/adapters/itsAi.ts";
+import { DEFAULT_BUDGET } from "../src/budget.ts";
 import type { TraceEvent } from "../src/events.ts";
 import { MemoryRawStore } from "../src/rawStore.ts";
 import { Copy, NOT_COVERED, Receipt } from "../src/schema.ts";
@@ -126,8 +127,8 @@ describe("end-to-end fixture trace: recycled photo from an X link", () => {
     expect(receipt.calls.every((c) => c.cost_source === "fixture" || c.cost_source === null)).toBe(true);
 
     // Budget caps hold.
-    expect(receipt.calls.filter((c) => c.endpoint === "GET /twitter").length).toBeLessThanOrEqual(11);
-    expect(receipt.calls.filter((c) => c.subnet === "data_universe").length).toBeLessThanOrEqual(11);
+    expect(receipt.calls.filter((c) => c.endpoint === "GET /twitter").length).toBeLessThanOrEqual(DEFAULT_BUDGET["desearch.x_search"]);
+    expect(receipt.calls.filter((c) => c.subnet === "data_universe").length).toBeLessThanOrEqual(DEFAULT_BUDGET["data_universe.on_demand"]);
   });
 
   it("round-trips through JSON and the schema unchanged", async () => {
@@ -219,27 +220,37 @@ describe("honest negatives and fallbacks", () => {
     });
     expect(receipt.searched.windows.map((w) => w.label)).toEqual(["1d", "7d", "30d", "180d", "365d"]);
     expect(receipt.searched.queries).toEqual(["fog reservoir trail", "misty reservoir morning", "foggy lake trail"]);
-    expect(receipt.searched.queries_sent).toEqual(["fog reservoir trail", "misty reservoir morning"]);
-    const requests = JSON.stringify(receipt.calls.filter((c) => c.subnet === "desearch" || c.subnet === "data_universe").map((c) => c.request));
-    for (const q of receipt.searched.queries_sent) expect(requests.replaceAll("+", " ").replaceAll("%20", " ")).toContain(q);
-    expect(requests.replaceAll("+", " ")).not.toContain("foggy lake trail");
+    expect(receipt.searched.queries_sent).toEqual([
+      "fog reservoir trail",
+      "reservoir (fog OR trail OR misty)",
+      "reservoir (morning OR foggy OR lake)",
+      "reservoir trail",
+      "misty reservoir morning",
+    ]);
+    const asked = receipt.calls.flatMap((c) => {
+      const keywords = (c.request.body as { keywords?: string[] } | null)?.keywords;
+      if (c.subnet === "data_universe") return [(keywords ?? []).filter((k) => !k.startsWith("r/")).join(" ")];
+      return c.subnet === "desearch" ? [new URL(c.request.url).searchParams.get("query")] : [];
+    });
+    for (const q of receipt.searched.queries_sent) expect(asked).toContain(q);
+    expect(asked).not.toContain("foggy lake trail");
     expect(receipt.searched.queries_unsent).toEqual([{ query: "foggy lake trail", reason: "per_window_limit" }]);
     const duKeywords = receipt.calls
       .filter((c) => c.subnet === "data_universe")
       .map((c) => (c.request.body as { keywords?: string[] } | null)?.keywords)
       .filter((k): k is string[] => Array.isArray(k));
     expect(duKeywords.length).toBeGreaterThan(0);
-    for (const k of duKeywords) expect(k.filter((w) => !w.startsWith("r/")).join(" ")).toBe(receipt.searched.queries[0]);
+    for (const k of duKeywords) expect(k.filter((w) => !w.startsWith("r/")).join(" ")).toBe("reservoir trail");
     expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
     const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
-    expect(bySource["desearch/x"]).toMatchObject({ calls: 10, failed_calls: 0, state: "result" });
+    expect(bySource["desearch/x"]).toMatchObject({ calls: 15, failed_calls: 0, state: "result" });
     const web = receipt.searched.sources.filter((s) => s.platform === "web").map((s) => [s.endpoint, s.calls, s.state]);
     expect(web).toEqual([
       ["GET /web", 2, "result"],
       ["POST /search", 1, "result"],
     ]);
-    expect(bySource["data_universe/x"]).toMatchObject({ calls: 5, state: "result" });
-    expect(bySource["data_universe/reddit"]).toMatchObject({ calls: 5, state: "result" });
+    expect(bySource["data_universe/x"]).toMatchObject({ calls: 2, state: "result" });
+    expect(bySource["data_universe/reddit"]).toMatchObject({ calls: 2, state: "result" });
     // The upload row links its local record, which holds the hash, not the image.
     const local = receipt.calls.find((c) => c.call_id === receipt.viral_post.call_id);
     expect(local?.mode).toBe("local");
@@ -252,8 +263,9 @@ describe("honest negatives and fallbacks", () => {
       { ...scenarioAdapters({ du: "fresh-photo", chutes: "fresh-photo" }), desearch: null },
       "fresh-photo",
     );
-    expect(receipt.searched.queries_sent).toEqual(["fog reservoir trail"]);
+    expect(receipt.searched.queries_sent).toEqual(["reservoir trail"]);
     expect(receipt.searched.queries_unsent).toEqual([
+      { query: "fog reservoir trail", reason: "no_adapter" },
       { query: "misty reservoir morning", reason: "no_adapter" },
       { query: "foggy lake trail", reason: "no_adapter" },
     ]);
@@ -452,7 +464,7 @@ describe("the honest negative only when everything was searched and compared", (
     expect(receipt.headwater.state).toBe("result");
     expect(receipt.headwater.author).not.toBe("example_artist");
     expect(receipt.notes).toContain(
-      "This is the earliest confirmed copy found, but 1 earlier candidate could not be compared, so an earlier copy may exist.",
+      "This is the earliest confirmed copy found, but 1 earlier candidate was not compared, so an earlier copy may exist.",
     );
   });
 
@@ -726,11 +738,11 @@ describe("deadlines: unsent work is skipped, not faked", () => {
       expect(c.outcome).toBe("timeout");
       expect(c.error).toMatch(/^stopped after \d+ ms: the trace step deadline \(150 ms\) passed$/);
     }
-    // The other eight were never sent: no call record, a not_checked row with the reason.
+    // The other two were never sent: no call record, a not_checked row with the reason.
     const duRows = events.filter((e) => e.type === "row_result" && e.row.startsWith("trace.du_"));
-    expect(duRows).toHaveLength(10);
+    expect(duRows).toHaveLength(4);
     const unsent = duRows.filter((e) => e.type === "row_result" && e.call_ids.length === 0);
-    expect(unsent).toHaveLength(8);
+    expect(unsent).toHaveLength(2);
     for (const e of unsent) {
       if (e.type !== "row_result") continue;
       expect(e.state).toBe("not_checked");
@@ -738,7 +750,7 @@ describe("deadlines: unsent work is skipped, not faked", () => {
     }
     const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
     expect(bySource["data_universe/x"]!.calls + bySource["data_universe/reddit"]!.calls).toBe(2);
-    expect(bySource["data_universe/x"]!.not_sent + bySource["data_universe/reddit"]!.not_sent).toBe(8);
+    expect(bySource["data_universe/x"]!.not_sent + bySource["data_universe/reddit"]!.not_sent).toBe(2);
 
     // Amplifiers do not wait on Data Universe: the forward search and every user-posts sample were sent and answered.
     const samples = receipt.calls.filter((c) => c.endpoint === "GET /twitter/user/posts");

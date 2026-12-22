@@ -21,14 +21,14 @@ import type { TracePlan } from "./plan";
 import { poolVerifyMatch } from "./matcher";
 import { CacheRawStore, scrubForServing, sharedRawCache, type RawCache } from "./raw-cache";
 
-/** The route allows 60 s; the trace stops itself a little earlier and says which rows it did not finish. */
-export const TRACE_DEADLINE_MS = 55_000;
+/** The route allows 120 s; the trace stops itself a little earlier and says which rows it did not finish. */
+export const TRACE_DEADLINE_MS = 110_000;
 
 /**
- * Data Universe (SN13) can leave calls hanging for its whole 40 s timeout, which would use up the deadline above before
- * any copy is compared. A live search stops here instead, and the receipt names the calls that did not answer.
+ * How long a live search may run. Data Universe (SN13) answers in 10 to 37 s and its calls give up at 40 s, so a
+ * shorter limit cuts off real answers. It still leaves about a minute to compare copies before the deadline above.
  */
-export const LIVE_SEARCH_MS = 28_000;
+export const LIVE_SEARCH_MS = 45_000;
 
 export interface EngineDeps {
   env?: Record<string, string | undefined>;

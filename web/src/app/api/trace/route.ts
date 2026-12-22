@@ -16,7 +16,8 @@ import { produceTrace } from "@/server/trace-producer";
 
 // Runs on the Node.js runtime (the default; an explicit `runtime` export is
 // rejected when cacheComponents is on).
-export const maxDuration = 60;
+// A live trace takes about 65 s: Data Universe alone can need 40 (see LIVE_SEARCH_MS). Over 60 s needs Fluid compute.
+export const maxDuration = 120;
 
 /**
  * Live traces call paid subnets, so they are capped hard. An offline run calls none and costs a little local

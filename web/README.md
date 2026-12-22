@@ -113,7 +113,7 @@ CI (`.github/workflows/ci.yml`) runs on pull requests, on pushes to `main` and o
 
 If the site starts reading files outside `web/`, `core/` and `matcher/` (for example `golden/` or a root lockfile), add that path to the `ignoreCommand` pathspec in `vercel.json` and to the `web` filter in `ci.yml`, or changes there will neither deploy nor be tested.
 
-`/api/trace` sets `maxDuration = 60` and runs on the Node.js runtime, which is the default. `cacheComponents` is on, and under it an explicit `runtime` export is a build error.
+`/api/trace` sets `maxDuration = 120` and runs on the Node.js runtime, which is the default. `cacheComponents` is on, and under it an explicit `runtime` export is a build error. A live trace takes about 65 s and stops itself at 110 s. More than 60 s on the Hobby plan needs Fluid compute, which `vercel.json` turns on (`"fluid": true`).
 
 ## Headers
 

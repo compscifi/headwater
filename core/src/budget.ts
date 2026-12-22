@@ -1,6 +1,6 @@
 /**
- * Hard caps on paid calls per receipt. Gate 0 (research/gate0-2026-12-06.md, section 5)
- * prices the defaults at about $0.14 per receipt in the worst case.
+ * Hard caps on paid calls per receipt. At list prices the defaults come to about $0.10 per receipt in the
+ * worst case: every X page full and every Data Universe answer at its limit.
  */
 export interface BudgetCaps {
   "desearch.x_search": number;
@@ -17,13 +17,13 @@ export interface BudgetCaps {
 export type BudgetKey = keyof BudgetCaps;
 
 export const DEFAULT_BUDGET: BudgetCaps = {
-  "desearch.x_search": 11,
+  "desearch.x_search": 16,
   "desearch.web": 2,
   "desearch.web_index": 1,
-  "desearch.urls": 1,
+  "desearch.urls": 2,
   "desearch.user_posts": 3,
   "desearch.reddit_post": 1,
-  "data_universe.on_demand": 11,
+  "data_universe.on_demand": 5,
   "chutes.chat": 2,
   "its_ai.text": 2,
 };

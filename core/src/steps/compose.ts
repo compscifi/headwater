@@ -53,7 +53,8 @@ export function composeHeadwater(
   },
 ): { headwater: Headwater; earliest: Copy | null } {
   const { copies, unchecked, compared } = h.verify;
-  const { overLimit, toCompare } = h.selection;
+  const { toCompare } = h.selection;
+  const overLimit = h.selection.overLimit.length;
   const earliest = selectEarliestVerified(
     copies.filter((c) => c.state === "result"),
     h.reference,
@@ -62,10 +63,10 @@ export function composeHeadwater(
   const notCompared = unchecked.length + overLimit;
 
   if (earliest) {
-    const uncheckedBefore = copies.filter((c) => c.state === "not_checked" && compareByTime(c, earliest) < 0).length;
-    // Candidates over the limit are all later than the compared ones, so they cannot predate the headwater.
+    const missed = [...copies.filter((c) => c.state === "not_checked"), ...h.selection.overLimit];
+    const uncheckedBefore = missed.filter((c) => compareByTime(c, earliest) < 0).length;
     const caveats = [
-      uncheckedBefore > 0 ? `${plural(uncheckedBefore, "earlier candidate")} could not be compared` : null,
+      uncheckedBefore > 0 ? `${plural(uncheckedBefore, "earlier candidate")} ${uncheckedBefore === 1 ? "was" : "were"} not compared` : null,
       failedWindows.length > 0 ? `${windowList(failedWindows)} could not be searched` : null,
     ].filter((c) => c !== null);
     if (caveats.length > 0) {
@@ -201,7 +202,7 @@ export function composeReceipt(
         earlier_than_viral: r.selection.earlier.length,
         comparable: r.selection.comparable.length,
         compared,
-        not_compared: unchecked.length + r.selection.overLimit,
+        not_compared: unchecked.length + r.selection.overLimit.length,
         verified: copies.filter((c) => c.state === "result" && c.match.verified).length,
       },
     },

@@ -64,7 +64,7 @@
     },
     {
       "match": {
-        "query": "shark street flood",
+        "query": "shark (flooded OR highway OR street)",
         "start_date": "2026-11-19T14:05:00Z"
       },
       "status": 200,

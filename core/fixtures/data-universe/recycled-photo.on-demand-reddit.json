@@ -5,11 +5,10 @@
       "match": {
         "keywords": [
           "r/all",
-          "flooded",
-          "highway",
-          "shark"
+          "shark",
+          "flooded"
         ],
-        "start_date": "2026-05-24T14:05:00Z"
+        "start_date": "2025-11-20T14:05:00Z"
       },
       "status": 200,
       "body": {

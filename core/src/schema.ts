@@ -267,7 +267,7 @@ export const Searched = z.object({
   windows: z.array(z.object({ label: z.string(), start: IsoTime, end: IsoTime })),
   /** Every query Chutes wrote. */
   queries: z.array(z.string()),
-  /** The subset that left in at least one request (Data Universe gets the first query's first three words). */
+  /** Every query that left in at least one request: the ones above, and the broad forms built from their terms (`queries.ts`). */
   queries_sent: z.array(z.string()),
   /** Queries Chutes wrote that no request carried, and why. */
   queries_unsent: z.array(z.object({ query: z.string(), reason: z.enum(["per_window_limit", "deadline", "no_adapter"]) })),

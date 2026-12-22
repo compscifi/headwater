@@ -117,7 +117,7 @@ type VerifyMatch = (viral: ImageRef, candidate: ImageRef, signal: AbortSignal) =
 
 Every answer is validated (`MatcherEvidence` in `src/schema.ts`): `verified` must be true exactly when `method` is `perceptual_hash` or `orb_ransac`. An answer that fails validation is treated as "could not check".
 
-Each call runs under `limits.verifyTimeoutMs` (12 s: the candidate download plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
+Each photo is compared under `limits.verifyTimeoutMs` (12 s: the download plus ORB) and the verify step deadline. **A throw is never "not a copy".** The matcher's `ImageInputError` (unreadable or refused image), `MatcherUnavailableError` (no matcher connected), the per-candidate limit, the step deadline and a cancel all record the candidate as a `not_checked` copy with `match.method: "not_compared"` and the reason. Only `verified: false` from the matcher is a rejection.
 
 ### Confirmed match
 
@@ -153,7 +153,7 @@ The schema lives in `src/schema.ts` (`Receipt`, version `headwater.receipt.v1`).
 - `none_found`, "No earlier copy found in the searched window (start to end).", **only** when every window had at least one source answer and every comparable candidate got a verdict. Platforms missing from some windows are named ("Reddit was not searched in the 365-day window."), and so are earlier posts that had nothing to compare ("2 earlier posts had no image and could not be compared.").
 - otherwise `not_checked`, with exactly what was missing, e.g. "6 earlier candidates were not compared: image matcher unavailable", "6 earlier candidates were not compared: verify deadline reached after 0 of 6", "The 365-day window failed on every source", "The trace was cancelled before it finished".
 
-When a headwater is named but earlier candidates could not be compared, or a window failed, a note says an earlier copy may exist.
+When a headwater is named but earlier candidates were not compared, or a window failed, a note says an earlier copy may exist.
 
 **`drift.quotes[]`** keeps every quote the model gave, each with a `verified` flag from the local check in `src/quoteCheck.ts`:
 - normalization: NFC, curly quotes made straight, whitespace collapsed; nothing fuzzier
@@ -182,11 +182,12 @@ The UI must show only verified quotes. If none verify, the drift label is withhe
 ## Pipeline
 
 ```
-Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×2, dated web index ×1, web ×2, X 7d…365d ×2 each
-                                       ∥ Data Universe pool (10 at once): X and Reddit × 5 windows
+Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (6 at once): X 1d ×3, dated web index ×1, web ×2, X 7d…365d ×3 each,
+                                             then one read by link of posts that came back without their photos
+                                       ∥ Data Universe pool (4 at once): X and Reddit × 2 spans (30 days, then back to 365)
                                ∥ Amplifiers: one Desearch X search over [post, post + 3 days]
                                              → Desearch user posts for the top 3 accounts
-                             ─► Verify (matcher, earliest first, max 30, 4 at once, 12 s each)
+                             ─► Verify (matcher, every photo of a post, max 40 posts, 4 at once, 12 s a photo)
                              ─► Drift (Chutes, quotes checked locally) ∥ Text check (It's AI, if on)
                              ─► Compose + schema validation
 ```
@@ -195,19 +196,27 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×
 
 **Windows.** They step backward from the viral post's time: 1, 7, 30, 180 and 365 days. They do not overlap, and both ends are inclusive to the second.
 
+**Queries** (`src/queries.ts`). X search needs every word of a plain query, and the first poster often used other words than the viral caption. So each X window gets three searches: Chutes' lead query as written, then broader ones built from the term most of its queries share: that term alone when it is a name of several words, and that term with any of three others (`Trump (Gandhi OR Jesus OR Kennedy)`). `searched.queries_sent` lists them all.
+
+**Data Universe asks for less, over more.** Its miners send nothing when a search matches nothing (`scrape_on_demand_job` in the subnet's `neurons/miner.py` skips empty results), so a narrow search does not return empty: it hangs until it times out. Each platform therefore gets two calls over wide spans, with one name or two words. Answers come newest first, so when one is full, the windows older than its oldest post are not counted as searched.
+
+**Photos.** Desearch's image filter finds posts with photos, but some miners leave the photo out of the answer. Those posts (up to 40) are read again by link in one `GET /twitter/urls` call. Every photo of a post is compared, up to four; the copy's `media_url` is the one that matched, or the closest. If one photo could not be compared and none matched, the post is `not_checked`.
+
+**Choosing what to compare.** With more than 40 comparable candidates, each window gets its share in turn, highest search rank first. The rest count as not compared, and when one of them is earlier than the headwater a note says an earlier copy may exist.
+
 **Web leads.** `GET /web` returns pages with no dates. `POST /search` takes a publication-date window, so one call per receipt asks for the lead query from the oldest window's first day to the day before the viral post (the index dates by day only, so the post's own day is left out). `web_leads[].published_date` is the index's date, kept only when it falls inside that window. No web result carries an image, so none is ever a copy. Checked live once on Dec 21, 2026: HTTP 200 in 2.2 s, 6 pages, every one dated, `cost_usd: 0.003` in the body and no cost header. `fixtures/desearch/recorded-2026-12-21.web-index.json` is that answer with each highlight shortened.
 
 **Call budget per receipt** (`src/budget.ts`, all configurable):
 
 | Calls | Cap |
 | --- | --- |
-| Desearch X search | 11 |
+| Desearch X search | 16 |
 | Desearch web (`GET /web`, no dates) | 2 |
 | Desearch web index (`POST /search`, dated) | 1 |
-| Desearch ingest | 1 |
+| Desearch posts by link (ingest, missing photos) | 2 |
 | Desearch user posts | 3 |
 | Desearch Reddit post | 1 |
-| Data Universe | 11 |
+| Data Universe | 5 |
 | Chutes | 2 |
 | It's AI | 2 |
 
@@ -217,17 +226,28 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×
 
 ### Timing budget against the 45 s p95 target
 
-The table holds documented or expected latencies. One live trace has been measured (Dec 21, 2026, one X link, so not a p95): ingest 0.8 s, describe 9.1 s, search 40.0 s, 50.0 s in total. Desearch calls took 0.8 to 3.8 s. Of 10 Data Universe calls sent at once, 2 answered (12.5 s and 36.5 s) and 8, including all 5 Reddit calls, hit the 40 s timeout; a single call on its own had answered in 9.3 s. Images were not compared in that run. Because of this the web app stops a live search at 28 s (`LIVE_SEARCH_MS` in `web/src/server/trace-producer.ts`), which leaves time to compare copies inside its 55 s limit.
+Two live traces measured on Dec 22, 2026 (X links, so not a p95), with images downloaded:
+
+| Step | Trace 1 | Trace 2 |
+| --- | --- | --- |
+| Ingest | 0.8 s | 0.7 s |
+| Describe | 8.8 s | 8.2 s |
+| Search | 40.0 s | 40.0 s |
+| Verify (40 posts) | 14.5 s | 14.1 s |
+| Drift | 2.0 s | 1.8 s |
+| **Total** | **66.2 s** | **64.8 s** |
+
+Desearch finished in about 18 s in both. Data Universe answered all four X calls (2.3, 2.3, 34.1 and 36.6 s) and none of the four Reddit calls, which hit the 40 s timeout and set the length of the search step. No Reddit call over `r/all` has ever answered. The web app gives a live search 45 s and the whole trace 110 s (`web/src/server/trace-producer.ts`), inside a 120 s function.
 
 | Step | Work on the critical path | Expected | Deadline |
 | --- | --- | --- | --- |
 | Ingest | Desearch `/twitter/urls` (DU URL mode only if Desearch fails, about 30 s) | about 2 s | 25 s |
 | Describe | one Chutes vision call | 3 to 10 s | 35 s |
-| Trace ∥ Amplifiers | DU: 10 calls at once, miners are scored near 30 s. Desearch: 13 calls, 4 at a time, about 2 s each (about 6 s). Amplifiers: 1 search + 3 samples, about 6 s, in parallel | about 30 s (DU) | 45 s / 30 s |
-| Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (candidate download + ORB) | 8 to 20 s | 40 s, 12 s each |
+| Trace ∥ Amplifiers | DU: 4 calls at once, 2 to 37 s each, or the 40 s timeout for a miss. Desearch: 18 calls, 6 at a time, 2 to 10 s each (about 18 s), then the photo read. Amplifiers: 1 search + 3 samples, about 11 s, in parallel | up to 40 s (DU) | 45 s / 30 s |
+| Verify | up to 40 candidates, 4 at a time, up to four photos each (download + ORB) | about 15 s | 40 s, 12 s a photo |
 | Drift ∥ Text check | one Chutes text call | about 3 s | 30 s / 35 s |
 
-Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over the 45 s p95 target**, and Data Universe's ~30 s design latency is most of it. Desearch alone would finish the trace in about 6 s. Options, to be chosen on measured numbers, not assumed: start verifying Desearch candidates while DU is still running; lower DU's per-call timeout (about 25 s) and accept fewer DU answers; or drop DU's oldest window. Worst case with every deadline hit is the sum of the deadlines (about 3.5 minutes), which only happens when subnets hang; the receipt then says which rows were cut.
+That is **over the 45 s p95 target**, and waiting for Data Universe is most of it. Options, to be chosen on measured numbers: verify Desearch candidates while DU is still running, or drop the Reddit calls until `r/all` answers. Worst case with every deadline hit is the sum of the deadlines (about 3.5 minutes), which only happens when subnets hang; the receipt then says which rows were cut.
 
 **Transport.** Data Universe's load balancer refuses HTTP/1.1 (HTTP 464), which is all Node's `fetch` speaks, so its live https calls go through `src/adapters/http2Fetch.ts` (`node:http2`, one session per call, closed when the call ends). An injected `fetchImpl` still wins. Stubbing the global `fetch` does not catch these calls.
 

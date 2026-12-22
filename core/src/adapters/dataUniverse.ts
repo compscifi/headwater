@@ -10,7 +10,6 @@ import { http2Fetch } from "./http2Fetch.ts";
  * (OnDemandData); response proto from macrocosm-os/macrocosmos-ts sn13_validator.proto.
  * Item fields differ between the docs (content, media objects) and the subnet repo
  * (text, media strings), and Reddit items are only in the repo; both are accepted.
- * See research/gate0-2026-12-06.md section 2.
  */
 
 export const DU_PRICE_PER_RECORD_USD = 0.15 / 1000;
@@ -77,7 +76,8 @@ export class DataUniverseAdapter extends SubnetAdapter {
   }
 
   protected override defaultTimeoutMs(): number {
-    // Miners are scored for answering near 30 s, so on-demand calls are slow by design.
+    // Answers take 10 to 37 s (measured Dec 2026). Miners send nothing at all when a search matches nothing (their
+    // `scrape_on_demand_job` skips empty results), so a call past this is almost always a miss, not a slow answer.
     return this.options.timeoutMs ?? 40_000;
   }
 

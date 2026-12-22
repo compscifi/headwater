@@ -55,35 +55,38 @@ export const DEFAULT_STEP_TIMEOUTS_MS: Record<StepName, number> = {
 };
 
 export interface TraceLimits {
-  /** Desearch X queries per window (each is one billed page). */
+  /** Desearch X queries per window (each is one billed page): the lead query, then its broad forms. See `queries.ts`. */
   xQueriesPerWindow: number;
   webQueries: number;
   /** Dated web-index searches (`POST /search`), lead query first. */
   webIndexQueries: number;
   /** Data Universe `limit` per call. */
   duLimit: number;
-  /** Most candidates handed to verifyMatch, earliest first. */
+  /** Most candidates compared, shared out across the windows. See `selectCandidates`. */
   maxVerify: number;
   verifyConcurrency: number;
-  /** Per-candidate limit on one verifyMatch call (two downloads plus ORB). */
+  /** Most photos compared from one candidate post. X allows four, and the matching one is often not the first. */
+  photosPerCandidate: number;
+  /** Limit on one photo: its download plus one verifyMatch call. */
   verifyTimeoutMs: number;
   /** Desearch searches in flight at once (its free tier allows 20 X searches a minute). */
   desearchConcurrency: number;
-  /** Data Universe calls in flight at once. Each takes about 30 s by design, so all windows run together. */
+  /** Data Universe calls in flight at once. Each takes 10 to 40 s, so all of them run together. */
   dataUniverseConcurrency: number;
   amplifierAccounts: number;
 }
 
 export const DEFAULT_LIMITS: TraceLimits = {
-  xQueriesPerWindow: 2,
+  xQueriesPerWindow: 3,
   webQueries: 2,
   webIndexQueries: 1,
   duLimit: 50,
-  maxVerify: 30,
+  maxVerify: 40,
   verifyConcurrency: 4,
+  photosPerCandidate: 4,
   verifyTimeoutMs: 12_000,
-  desearchConcurrency: 4,
-  dataUniverseConcurrency: 10,
+  desearchConcurrency: 6,
+  dataUniverseConcurrency: 4,
   amplifierAccounts: 3,
 };
 

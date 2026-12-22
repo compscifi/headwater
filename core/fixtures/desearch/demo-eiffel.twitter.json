@@ -64,7 +64,7 @@
     },
     {
       "match": {
-        "query": "eiffel tower storm",
+        "query": "tower (lightning OR eiffel OR storm)",
         "start_date": "2026-11-19T14:05:00Z"
       },
       "status": 200,
