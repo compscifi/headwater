@@ -1,0 +1,69 @@
+{
+  "_fixture_source": "recorded 2026-12-21 from one live POST https://api.desearch.ai/search (HTTP 200) for \"Eiffel Tower on fire image\", 2023-01-01 to 2024-03-01; each highlight is cut to 120 characters, nothing else is changed",
+  "cases": [
+    {
+      "match": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "results": [
+          {
+            "url": "https://www.rappler.com/newsbreak/fact-check/images-eiffel-tower-fire-ai-generated/",
+            "title": "FACT CHECK: Images of Eiffel Tower on fire are AI-generated",
+            "published_date": "2024-01-30",
+            "highlights": [
+              "Jan 30, 2024 1:02 PM PHT\nThe Paris landmark has not been set ablaze. No reports have confirmed the supposed incident.\n- "
+            ]
+          },
+          {
+            "url": "https://www.euronews.com/my-europe/2024/01/25/has-the-eiffel-tower-caught-fire",
+            "title": "Has the Eiffel Tower caught fire? | Euronews",
+            "published_date": "2024-01-24",
+            "highlights": [
+              "# Has the Eiffel Tower caught fire?\nThis video of the Eiffel Tower on fire is misleading - Copyright Euronews\nBy James T"
+            ]
+          },
+          {
+            "url": "https://www.timesnownews.com/world/eiffel-tower-fire-how-an-ai-generated-video-caused-global-panic-article-107109217",
+            "title": "Eiffel Tower Fire: How An AI Generated Video Caused Global Panic | Times Now",
+            "published_date": "2024-01-24",
+            "highlights": [
+              "## The video of the alleged fire gained traction on social media platform X as users went to repost it. However, officia"
+            ]
+          },
+          {
+            "url": "https://hyperallergic.com/millions-fall-for-fake-cgi-video-of-eiffel-tower-on-fire/",
+            "title": "Millions Fall for Fake Video of Eiffel Tower on Fire",
+            "published_date": "2024-01-24",
+            "highlights": [
+              "Computer-generated imagery and poor media literacy unite once again, fooling millions of social media users into believi"
+            ]
+          },
+          {
+            "url": "https://www.independent.co.uk/tv/news/france-paris-fire-eiffel-tower-b2349015.html",
+            "title": "Tourist at top of Eiffel Tower captures smoke billow from Paris fire | News | Independent TV",
+            "published_date": "2023-05-31",
+            "highlights": [
+              "# Tourist standing at top of Eiffel Tower captures smoke billowing from Paris fire\nA fire broke out at a lingerie wareho"
+            ]
+          },
+          {
+            "url": "https://www.the-independent.com/tv/news/france-paris-fire-eiffel-tower-b2349015.html",
+            "title": "Tourist at top of Eiffel Tower captures smoke billow from Paris fire | News | Independent TV",
+            "published_date": "2023-05-31",
+            "highlights": [
+              "# Tourist standing at top of Eiffel Tower captures smoke billowing from Paris fire\nA fire broke out at a lingerie wareho"
+            ]
+          }
+        ],
+        "meta": {
+          "notices": []
+        },
+        "cost_usd": 0.003,
+        "usage_count": 10,
+        "service": "Search API",
+        "currency": "USD"
+      }
+    }
+  ]
+}

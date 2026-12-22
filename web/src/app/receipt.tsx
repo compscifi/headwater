@@ -9,6 +9,7 @@ import { foldLine, type LiveLine } from "@/lib/live-line";
 import {
   buildModel,
   callLabels,
+  datedPages,
   foldSummary,
   formatDay,
   formatGap,
@@ -22,6 +23,7 @@ import {
   shortEndpoint,
   sampleBannerText,
   splitMark,
+  splitSetAside,
   thenAndNow,
   tracedImageSrc,
   timingLine,
@@ -31,6 +33,7 @@ import {
   windowLines,
   type Headline,
   type ListRow,
+  type NotCompared,
   type SearchLine,
 } from "@/lib/receipt-list";
 import type { Quoted } from "@/lib/raw-fields";
@@ -107,7 +110,7 @@ function RawLink({
       href={url}
       target="_blank"
       rel="noreferrer"
-      className={className}
+      className={className ? `pill ${className}` : "pill"}
       aria-label={label}
       aria-haspopup={request ? "dialog" : undefined}
       onClick={(event) => {
@@ -210,7 +213,7 @@ function Fold({ summary, children }: { summary: string | null; children: React.R
   if (!narrow || !summary) return children;
   return (
     <details className={styles.fold}>
-      <summary>{summary}</summary>
+      <summary className="pill disclosure">{summary}</summary>
       {children}
     </details>
   );
@@ -501,45 +504,84 @@ function River({ items, label }: { items: RiverItem[]; label: string }) {
   );
 }
 
-function SetAside({ rows, ctx }: { rows: ListRow[]; ctx: Ctx }) {
+/** One candidate off the line. `label` is left out inside the not-compared group, whose heading already says it. */
+function AsideRow({ row, ctx, label, reason }: { row: ListRow; ctx: Ctx; label: string | null; reason: string | null }) {
   const narrow = useNarrow();
-  if (rows.length === 0) return null;
+  const said = row.said ? <Said text={row.said} mark={null} className={styles.asideSaid} /> : null;
+  const meta = row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null;
+  const matchText = row.match?.text.replace(/^Not the same image\.\s*/, "");
+  const provenance = <Provenance row={row} ctx={ctx} />;
+  // On a phone the verdict, picture, tag and raw link stay; the quote and who and when fold with the match figures.
+  const folds = narrow && row.match !== null;
+  return (
+    <li id={`row-${row.key}`}>
+      <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
+        <Thumb
+          src={imageSrc({ fixture: ctx.sample }, row.mediaUrl)}
+          alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, ${row.match ? "not the same image" : "not compared"}`}
+          size="stop"
+        />
+        <div className={styles.stopText}>
+          {label ? <p className={styles.stopLabel}>{label}</p> : null}
+          {folds ? null : said}
+          {folds ? null : meta}
+          {provenance}
+          <StopNotes row={row} matchText={matchText} lead={folds ? <>{said}{meta}</> : undefined} />
+          {reason ? <p className={styles.evidence}>{reason}</p> : null}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** Every candidate that got no verdict, behind one closed disclosure, under the reason they share. */
+function NotComparedGroup({ groups, beyond, ctx }: { groups: NotCompared[]; beyond: number; ctx: Ctx }) {
+  const n = groups.reduce((sum, g) => sum + g.rows.length, 0) + beyond;
+  if (n === 0) return null;
+  const summary = `${n} earlier post${n === 1 ? "" : "s"} not compared`;
+  return (
+    <details className={styles.notCompared} data-part="not-compared">
+      <summary className="pill disclosure">{summary}</summary>
+      {groups.map((g) => (
+        <section key={g.reason}>
+          <p className={styles.evidence}>
+            {g.rows.length} of {n}: {g.reason}
+          </p>
+          <ul>
+            {g.rows.map((row) => (
+              <AsideRow key={row.key} row={row} ctx={ctx} label={null} reason={g.varies ? row.reason : null} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {beyond > 0 ? (
+        <p className={styles.evidence}>
+          {beyond} of {n}: past the limit on how many posts one trace compares. The earliest ones go first; these are in the raw search results.
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
+/** `notCompared`: the receipt's own count, which also covers posts past the compare limit. Unknown while tracing. */
+function SetAside({ rows, ctx, notCompared = 0 }: { rows: ListRow[]; ctx: Ctx; notCompared?: number }) {
+  const split = splitSetAside(rows);
+  const listed = rows.length - split.rejected.length;
+  const beyond = Math.max(0, notCompared - listed);
+  if (rows.length === 0 && beyond === 0) return null;
   return (
     <div className={styles.aside}>
-      <h3 className={styles.asideTitle}>Checked and set aside</h3>
-      <ul>
-        {rows.map((row) => {
-          const said = row.said ? <Said text={row.said} mark={null} className={styles.asideSaid} /> : null;
-          const meta = row.who || row.when ? <p className={styles.meta}>{[row.who, row.when].filter(Boolean).join(" · ")}</p> : null;
-          const matchText = row.match?.text.replace(/^Not the same image\.\s*/, "");
-          const provenance = <Provenance row={row} ctx={ctx} />;
-          return (
-            <li key={row.key} id={`row-${row.key}`}>
-              <div className={styles.stopBody} data-has-image={row.mediaUrl ? true : undefined} data-size="stop">
-                <Thumb src={imageSrc({ fixture: ctx.sample }, row.mediaUrl)} alt={`Image in ${row.who ? `${row.who}’s` : "this"} post, not the same image`} size="stop" />
-                <div className={styles.stopText}>
-                  <p className={styles.stopLabel}>{row.match && !row.match.confirmed ? "Not the same image" : row.title}</p>
-                  {narrow ? (
-                    // On a phone the verdict, picture, tag and raw link stay; the quote and who and when fold with the match figures.
-                    <>
-                      {provenance}
-                      <StopNotes row={row} matchText={matchText} lead={<>{said}{meta}</>} />
-                    </>
-                  ) : (
-                    <>
-                      {said}
-                      {meta}
-                      {provenance}
-                      <StopNotes row={row} matchText={matchText} />
-                    </>
-                  )}
-                  {row.reason && row.state !== "result" ? <p className={styles.evidence}>{row.reason}</p> : null}
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      {split.rejected.length > 0 ? (
+        <>
+          <h3 className={styles.asideTitle}>Checked and set aside</h3>
+          <ul>
+            {split.rejected.map((row) => (
+              <AsideRow key={row.key} row={row} ctx={ctx} label={row.match && !row.match.confirmed ? "Not the same image" : row.title} reason={null} />
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <NotComparedGroup groups={split.notCompared} beyond={beyond} ctx={ctx} />
     </div>
   );
 }
@@ -679,7 +721,7 @@ function WaitFoot({ open, onStop }: { open: readonly OpenCall[]; onStop?: () => 
     <div className={styles.foot} data-part="wait">
       <p>{longWaitLine(wait)}</p>
       {onStop ? (
-        <button type="button" className={styles.textButton} onClick={onStop}>
+        <button type="button" className="pill" onClick={onStop}>
           Stop the trace
         </button>
       ) : null}
@@ -736,7 +778,7 @@ function NegativeAnswer({ receipt, searches }: { receipt: ReceiptData; searches:
   const withHits = searches.filter((s) => /^[1-9]/.test(s.outcome)).length;
   const n = `${searches.length} search${searches.length === 1 ? "" : "es"}`;
   const words = negativeWords(receipt);
-  const outcome = withHits === 0 ? "none returned a post" : `${withHits} returned a result, none ${receipt.headwater.state === "none_found" ? "" : "confirmed as "}an earlier copy`;
+  const outcome = withHits === 0 ? "none returned a post" : `${withHits} returned a result, none confirmed as an earlier copy`;
   return (
     <div className={styles.answer}>
       <GaugeBlock
@@ -771,7 +813,7 @@ function CallSetLink({ ctx, callIds, about, platformOf, label, children }: { ctx
   const first = ctx.calls.find((c) => c.call_id === callIds[0]);
   if (!first?.raw_response_url) return <>{children}</>;
   return (
-    <RawLink className={styles.viaLink} url={first.raw_response_url} request={set[0] ?? null} set={set} label={label}>
+    <RawLink url={first.raw_response_url} request={set[0] ?? null} set={set} label={label}>
       {children}
     </RawLink>
   );
@@ -831,13 +873,15 @@ function windowEntries(receipt: ReceiptData, searches: SearchLine[], ctx: Ctx, r
       content: (
         <>
           <p className={styles.windowDates}>{dates}</p>
-          <p className={styles.meta}>
+          <div className={styles.windowCalls}>
             <CallSetLink ctx={ctx} callIds={w.callIds} about={dates} platformOf={platformOf} label={`Open the raw subnet calls for ${dates}: ${w.searches} search${w.searches === 1 ? "" : "es"}`}>
               {w.searches} search{w.searches === 1 ? "" : "es"}
             </CallSetLink>
-            , {w.results === 0 ? "nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, ${words.results}`}
-            {w.failed > 0 ? `, ${w.failed} failed` : ""}
-          </p>
+            <p>
+              {w.results === 0 ? "Nothing returned" : `${w.results} post${w.results === 1 ? "" : "s"} returned, ${words.results}`}
+              {w.failed > 0 ? `, ${w.failed} failed` : ""}
+            </p>
+          </div>
           {w.via ? <p className={styles.via}>{w.via}</p> : null}
         </>
       ),
@@ -853,13 +897,15 @@ function windowEntries(receipt: ReceiptData, searches: SearchLine[], ctx: Ctx, r
       status: "window",
       at: Number.NaN,
       content: (
-        <p className={styles.meta}>
-          and{" "}
-          <CallSetLink ctx={ctx} callIds={web.map((s) => s.callId)} about="Web search" platformOf={() => "Web"} label={`Open the raw subnet calls for the ${words}`}>
-            {words}
-          </CallSetLink>{" "}
-          · {subnets}, {results === 0 ? "nothing returned" : `${results} result${results === 1 ? "" : "s"}, none an earlier copy`}
-        </p>
+        <>
+          <div className={styles.windowCalls}>
+            <CallSetLink ctx={ctx} callIds={web.map((s) => s.callId)} about="Web search" platformOf={() => "Web"} label={`Open the raw subnet calls for the ${words}`}>
+              {words}
+            </CallSetLink>
+            <p>{results === 0 ? "Nothing returned" : `${results} result${results === 1 ? "" : "s"}, with no image to compare`}</p>
+          </div>
+          <p className={styles.via}>Web · {subnets}</p>
+        </>
       ),
     });
   }
@@ -905,7 +951,7 @@ function endEntry(text: string, onRetry?: () => void): Entry {
       <div className={styles.endText}>
         <p className={styles.breakText}>{text}</p>
         {onRetry ? (
-          <button type="button" className={styles.textButton} onClick={onRetry}>
+          <button type="button" className="pill" onClick={onRetry}>
             Trace again
           </button>
         ) : null}
@@ -936,10 +982,7 @@ function SearchList({ searches, receipt, ctx }: { searches: SearchLine[]; receip
   const anchored = new Set<string>();
   return (
     <details className={styles.searches} open={receipt.headwater.state !== "result"}>
-      <summary>
-        {summary}.<span className={styles.whenClosed}> Show each one.</span>
-        <span className={styles.whenOpen}> Hide.</span>
-      </summary>
+      <summary className="pill disclosure">{summary}</summary>
       <ol className={styles.searchList}>
         {groups.map((g) => (
           <li key={`${g.platform}|${g.source}|${g.query}|${g.after}`}>
@@ -960,14 +1003,15 @@ function SearchList({ searches, receipt, ctx }: { searches: SearchLine[]; receip
                       <RawLink
                         url={call.raw_response_url}
                         request={sheetRequest(ctx, w.callId, `${g.query}, ${w.label}`, g.platform.replace(/,.*$/, ""))}
-                        label={`Open raw response: ${g.query}, ${w.label}, ${w.endpoint}`}
+                        label={`Open raw response: ${g.query}, ${w.label}, ${w.outcome}, ${w.endpoint}`}
                       >
-                        {w.label}
+                        <span>
+                          {w.label} <span className={styles.outcome}>{w.outcome}</span>
+                        </span>
                       </RawLink>
                     ) : (
-                      w.label
-                    )}{" "}
-                    <span className={styles.outcome}>{w.outcome}</span>
+                      `${w.label} ${w.outcome}`
+                    )}
                   </li>
                 );
               })}
@@ -1054,7 +1098,7 @@ function Footer({ receipt, searches, ctx }: { receipt: ReceiptData; searches: Se
             {notCovered}
           </dl>
           <details className={styles.fold}>
-            <summary>Counts, notes and receipt id</summary>
+            <summary className="pill disclosure">Counts, notes and receipt id</summary>
             <dl className={styles.facts}>
               {candidates}
               {notes}
@@ -1078,6 +1122,7 @@ function Footer({ receipt, searches, ctx }: { receipt: ReceiptData; searches: Se
 
 function Below({ receipt, model, rows, ctx }: { receipt: ReceiptData; model: ReturnType<typeof buildModel>; rows: ReturnType<typeof upstream>; ctx: Ctx }) {
   const amps = rows.amplifiers;
+  const web = datedPages(receipt);
   return (
     <>
       <div className={styles.sections}>
@@ -1100,6 +1145,31 @@ function Below({ receipt, model, rows, ctx }: { receipt: ReceiptData; model: Ret
           ) : null}
           <Provenance row={amps} ctx={ctx} />
         </Section>
+        {web ? (
+          <Section title={web.row.title}>
+            <p>Desearch’s web index dates these before {receipt.viral_post.posted_at ? "the day of the post" : "the day you traced it"}. They match the search words; their images were not compared.</p>
+            <Fold summary={`${web.pages.length} page${web.pages.length === 1 ? "" : "s"}`}>
+              <ul className={styles.pages}>
+                {web.pages.map((p) => (
+                  <li key={p.link}>
+                    <div>
+                      <p>{p.title}</p>
+                      <p className={styles.meta}>
+                        {p.site} · {p.day}
+                      </p>
+                    </div>
+                    {ctx.sample ? null : (
+                      <a className="pill" href={p.link} target="_blank" rel="noreferrer" aria-label={`Open the page: ${p.title}`}>
+                        Open
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Fold>
+            <Provenance row={web.row} ctx={ctx} />
+          </Section>
+        ) : null}
         <Section title="What the image shows">
           {rows.describe.said ? <p className={styles.asideSaid}>{quoted(rows.describe.said)}</p> : <p>{rows.describe.reason}</p>}
           {rows.describe.details.length > 0 ? (
@@ -1133,7 +1203,7 @@ function Banner({ kinds, receipt, note }: { kinds: readonly string[]; receipt: R
       </p>
       {note ? <p className={styles.bannerNote}>{note}</p> : null}
       <details className={styles.bannerMore}>
-        <summary>What runs offline</summary>
+        <summary className="pill disclosure">What runs offline</summary>
         <p>{receipt ? sampleBannerText(receipt) : sampleBannerStart(kinds)}</p>
       </details>
     </div>
@@ -1280,7 +1350,7 @@ function Trace({ view, line, uploadUrl, stopped, timing }: { view: ReceiptView; 
             items={withGaps(entries)}
             label={h.found ? `Earlier copies, oldest first, down to ${label.toLowerCase()}` : `Searched windows, oldest first, down to ${label.toLowerCase()}`}
           />
-          <SetAside rows={rows.setAside} ctx={ctx} />
+          <SetAside rows={rows.setAside} ctx={ctx} notCompared={receipt.searched.candidates.not_compared} />
         </div>
       </div>
       <Below receipt={receipt} model={model} rows={rows} ctx={ctx} />
@@ -1384,7 +1454,7 @@ export function Receipt({
               <p>{outcome.message}</p>
               {onRetry ? (
                 <p>
-                  <button type="button" className={styles.textButton} onClick={onRetry}>
+                  <button type="button" className="pill" onClick={onRetry}>
                     Trace again
                   </button>
                 </p>

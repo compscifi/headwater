@@ -1,0 +1,46 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (POST /search), not a recorded response",
+  "cases": [
+    {
+      "match": {
+        "query": "flooded highway shark"
+      },
+      "status": 200,
+      "headers": {},
+      "body": {
+        "results": [
+          {
+            "url": "https://news.example.org/shark-highway-art",
+            "title": "The artist behind the highway shark picture",
+            "published_date": "2026-02-10",
+            "highlights": [
+              "The picture was posted as digital art."
+            ]
+          }
+        ],
+        "meta": {
+          "notices": []
+        },
+        "cost_usd": 0.003,
+        "usage_count": 10,
+        "service": "Search API",
+        "currency": "USD"
+      }
+    },
+    {
+      "match": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "results": [],
+        "meta": {
+          "notices": []
+        },
+        "cost_usd": 0,
+        "usage_count": 0,
+        "service": "Search API",
+        "currency": "USD"
+      }
+    }
+  ]
+}

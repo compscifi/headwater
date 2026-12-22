@@ -22,7 +22,7 @@ const said = Source_Serif_4({
 });
 
 const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
-const description = "Find the earliest copy of a viral post or image on X, Reddit and the web, and every subnet call behind it.";
+const description = "Find the earliest copy of a viral post or image on X and Reddit, with the Bittensor subnet call behind every line.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),

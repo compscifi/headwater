@@ -80,7 +80,7 @@
   font-size: var(--t-14);
 }
 
-.fileToken .textButton {
+.remove {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -121,6 +121,11 @@
 }
 
 .hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
   margin-top: 0.875rem;
   font-size: var(--t-14);
   line-height: 1.5;
@@ -128,39 +133,7 @@
   text-align: center;
 }
 
-.textButton {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--water);
-  font: inherit;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-/* Inside a sentence the hit area grows instead of the button, so the line does not reflow. */
-.inline {
-  position: relative;
-}
-
-.inline::after {
-  content: "";
-  position: absolute;
-  inset: -12px -4px;
-}
-
-@media (pointer: coarse) {
-  .fileToken .textButton {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding-inline: 0.25rem;
-  }
-}
-
-/* "drop an image" where there is a pointer to drag with; "choose an image" on touch. Both open the picker. */
+/* "Drop or choose" where there is a pointer to drag with; "Choose" on touch. Both open the picker. */
 .touchOnly {
   display: none;
 }
@@ -203,12 +176,50 @@
   padding: 0 0.75rem;
 }
 
-.examples,
+.main,
 .legend {
   min-width: 0;
 }
 
+.main {
+  display: grid;
+  gap: 2rem;
+}
+
+/* The three subnets a live trace calls: number and name, then the job each one does. */
+.subnets {
+  border-top: 1px solid var(--rule);
+}
+
+.subnets > div {
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  gap: 0.125rem 1rem;
+  padding: 0.75rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+  line-height: 1.4;
+}
+
+.subnets dt {
+  font-weight: 500;
+}
+
+.netuid {
+  display: inline-block;
+  min-width: 2.75rem;
+  color: var(--water);
+  font-variant-numeric: tabular-nums;
+}
+
+.subnets dd {
+  font-size: var(--t-14);
+  line-height: 1.6;
+  color: var(--paper-soft);
+}
+
 .coverage {
+  margin-top: 0.75rem;
+  padding: 0 0.25rem;
   font-size: var(--t-14);
   line-height: 1.5;
   color: var(--paper-faint);
@@ -223,7 +234,7 @@
     padding: 0;
   }
 
-  .examples {
+  .main {
     grid-column: 2;
     padding: 0 0.75rem;
   }
@@ -232,11 +243,6 @@
     grid-column: 3;
     grid-row: 1;
     max-width: 18rem;
-  }
-
-  .coverage {
-    grid-column: 1 / -1;
-    text-align: center;
   }
 }
 
@@ -273,10 +279,6 @@
   transform: scale(0.97);
 }
 
-.chip[data-runnable] .chipLabel {
-  font-weight: 500;
-}
-
 .chipLabel {
   font-size: var(--t-16);
   font-weight: 500;
@@ -289,26 +291,24 @@
 }
 
 .chip:disabled {
-  cursor: not-allowed;
+  cursor: progress;
 }
 
 .chip:disabled .chipLabel {
   color: var(--paper-soft);
 }
 
-/* With a receipt on the page: the other runnable examples, as one quiet line. */
+/* With a receipt on the page: the other examples, as one quiet row. */
 .also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 0.5rem;
   max-width: calc(var(--desk) + 1.5rem);
   margin: 1rem auto 0;
   padding: 0 0.75rem;
   font-size: var(--t-14);
-  line-height: 1.5;
-  color: var(--paper-faint);
-  text-align: center;
-}
-
-.also .textButton:disabled {
-  cursor: progress;
   color: var(--paper-faint);
 }
 
@@ -323,6 +323,10 @@
 
   .also {
     margin-top: 0.25rem;
+  }
+
+  .subnets > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .idle {

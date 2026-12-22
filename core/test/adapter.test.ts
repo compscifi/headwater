@@ -216,6 +216,45 @@ describe("fixture mode", () => {
   });
 });
 
+describe("Desearch dated web index (POST /search)", () => {
+  const dates = { start_date: "2025-11-20", end_date: "2026-11-19" };
+  const page = (published_date: string | null, url = `https://example.org/${published_date}`) => ({ url, title: "t", published_date, highlights: ["", "a line"] });
+
+  it("reads a real answer recorded on 2026-12-21, with a date on every page and the cost from the body", async () => {
+    const adapter = new DesearchAdapter({ mode: "fixture", scenario: "recorded-2026-12-21" });
+    const { results, result } = await adapter.searchIndex(makeCtx().ctx, { query: "Eiffel Tower on fire image", start_date: "2023-01-01", end_date: "2024-03-01" });
+    expect(results).toHaveLength(6);
+    expect(results[0]).toMatchObject({ title: "FACT CHECK: Images of Eiffel Tower on fire are AI-generated", published_date: "2024-01-30" });
+    expect(results.every((r) => r.published_date !== null && r.link.startsWith("https://"))).toBe(true);
+    expect(result.call).toMatchObject({ endpoint: "POST /search", cost_usd: 0.003, cost_source: "fixture", fixture_kind: "recorded" });
+  });
+
+  it("posts the query and the date window, asks for no model summary, and bills what the body reports", async () => {
+    const { impl, seen } = scriptedFetch([() => json(200, { results: [page("2026-02-10")], cost_usd: 0.003, usage_count: 10 })]);
+    const { result } = await desearch(impl).adapter.searchIndex(makeCtx().ctx, { query: "shark highway", ...dates });
+    expect(seen[0]?.url).toBe("https://api.desearch.ai/search");
+    expect(seen[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ query: "shark highway", count: 10, mode: "balanced", summary: false, page_text: false, highlights: true, ...dates });
+    expect(result.call).toMatchObject({ cost_usd: 0.003, cost_source: "body_cost_usd" });
+    expect(JSON.stringify(result.call)).not.toContain(KEY);
+  });
+
+  it("keeps no date for a page outside the window or without one, and estimates the cost when none is reported", async () => {
+    const { impl } = scriptedFetch([() => json(200, { results: [page("2026-11-19"), page("2026-11-20"), page(null), page("last week")], usage_count: 10 })]);
+    const { results, result } = await desearch(impl).adapter.searchIndex(makeCtx().ctx, { query: "q", ...dates });
+    expect(results.map((r) => r.published_date)).toEqual(["2026-11-19", null, null, null]);
+    expect(results[0]?.snippet).toBe("a line");
+    expect(result.call.cost_usd).toBeCloseTo(0.003, 6);
+    expect(result.call.cost_source).toBe("estimate_from_list_price");
+  });
+
+  it("refuses a date that is not a day, before any request", async () => {
+    const { impl, seen } = scriptedFetch([() => json(200, { results: [] })]);
+    await expect(desearch(impl).adapter.searchIndex(makeCtx().ctx, { query: "q", start_date: "2026-11-20T00:00:00Z", end_date: "2026-11-21" })).rejects.toThrow(/YYYY-MM-DD/);
+    expect(seen).toHaveLength(0);
+  });
+});
+
 describe("recorded Chutes model list (keyless GET /v1/models, 2026-12-06)", () => {
   it("lists the default describe and drift models, with image input for describe and the prices core uses", async () => {
     const { readFile } = await import("node:fs/promises");

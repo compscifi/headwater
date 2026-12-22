@@ -59,7 +59,7 @@ The fixture scenarios live in `fixtures/<adapter>/<scenario>.<endpoint>.json`:
 | `demo-eiffel` | The deployed demo: a 1902 photo posted as tonight's news; headwater found, drift labelled. Pair with `fixtureFetchImage()` and the real matcher: the media URLs map to public-domain photos in `fixtures/demo-images/`; three of the matched re-uploads are copies we derived from one real scan (a crop, a blurred resize, a bordered frame; `scripts/derive-demo-images.mjs`) |
 | `demo-fresh` | The deployed demo's honest negative: nothing found upstream |
 
-**Every fixture except one is hand-written** from the documented shapes and says so in `_fixture_source` ("hand-written from <doc url>, not a recorded response"). The exception is `fixtures/chutes/recorded-2026-12-06.models.json`, a real response from the keyless Chutes model list. Call records keep that label in `fixture_source`, and a fixture call is `mode: "fixture"`, never `live`. Replace a fixture with a real recording only from a live call, and label it as recorded.
+**Every fixture except two is hand-written** from the documented shapes and says so in `_fixture_source` ("hand-written from <doc url>, not a recorded response"). The exceptions are `fixtures/chutes/recorded-2026-12-06.models.json`, a real response from the keyless Chutes model list, and `fixtures/desearch/recorded-2026-12-21.web-index.json`, a real `POST /search` answer. Only tests read them. Call records keep that label in `fixture_source`, and a fixture call is `mode: "fixture"`, never `live`. Replace a fixture with a real recording only from a live call, and label it as recorded.
 
 ## Environment
 
@@ -182,7 +182,7 @@ The UI must show only verified quotes. If none verify, the drift label is withhe
 ## Pipeline
 
 ```
-Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×2, web ×2, X 7d…365d ×2 each
+Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×2, dated web index ×1, web ×2, X 7d…365d ×2 each
                                        ∥ Data Universe pool (10 at once): X and Reddit × 5 windows
                                ∥ Amplifiers: one Desearch X search over [post, post + 3 days]
                                              → Desearch user posts for the top 3 accounts
@@ -195,12 +195,15 @@ Ingest ─► Describe (Chutes) ─► Trace: Desearch pool (4 at once): X 1d ×
 
 **Windows.** They step backward from the viral post's time: 1, 7, 30, 180 and 365 days. They do not overlap, and both ends are inclusive to the second.
 
+**Web leads.** `GET /web` returns pages with no dates. `POST /search` takes a publication-date window, so one call per receipt asks for the lead query from the oldest window's first day to the day before the viral post (the index dates by day only, so the post's own day is left out). `web_leads[].published_date` is the index's date, kept only when it falls inside that window. No web result carries an image, so none is ever a copy. Checked live once on Dec 21, 2026: HTTP 200 in 2.2 s, 6 pages, every one dated, `cost_usd: 0.003` in the body and no cost header. `fixtures/desearch/recorded-2026-12-21.web-index.json` is that answer with each highlight shortened.
+
 **Call budget per receipt** (`src/budget.ts`, all configurable):
 
 | Calls | Cap |
 | --- | --- |
 | Desearch X search | 11 |
-| Desearch web | 2 |
+| Desearch web (`GET /web`, no dates) | 2 |
+| Desearch web index (`POST /search`, dated) | 1 |
 | Desearch ingest | 1 |
 | Desearch user posts | 3 |
 | Desearch Reddit post | 1 |
@@ -220,7 +223,7 @@ The table holds documented or expected latencies. One live trace has been measur
 | --- | --- | --- | --- |
 | Ingest | Desearch `/twitter/urls` (DU URL mode only if Desearch fails, about 30 s) | about 2 s | 25 s |
 | Describe | one Chutes vision call | 3 to 10 s | 35 s |
-| Trace ∥ Amplifiers | DU: 10 calls at once, miners are scored near 30 s. Desearch: 12 calls, 4 at a time, about 2 s each (about 6 s). Amplifiers: 1 search + 3 samples, about 6 s, in parallel | about 30 s (DU) | 45 s / 30 s |
+| Trace ∥ Amplifiers | DU: 10 calls at once, miners are scored near 30 s. Desearch: 13 calls, 4 at a time, about 2 s each (about 6 s). Amplifiers: 1 search + 3 samples, about 6 s, in parallel | about 30 s (DU) | 45 s / 30 s |
 | Verify | up to 30 candidates, 4 at a time, 1 to 3 s each (candidate download + ORB) | 8 to 20 s | 40 s, 12 s each |
 | Drift ∥ Text check | one Chutes text call | about 3 s | 30 s / 35 s |
 
@@ -253,7 +256,7 @@ Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over 
 
 **Row ids** are stable within a run:
 - `viral_post`, `describe`, `headwater`, `drift`, `text_check`, `amplifiers`
-- `trace.desearch_x.<window>.<query>`, `trace.du_x.<window>`, `trace.du_reddit.<window>`, `trace.desearch_web.<n>`. A planned call that was never sent still gets its row, `not_checked` with an empty `call_ids` and the reason
+- `trace.desearch_x.<window>.<query>`, `trace.du_x.<window>`, `trace.du_reddit.<window>`, `trace.desearch_web.<n>`, `trace.desearch_index.<n>`. A planned call that was never sent still gets its row, `not_checked` with an empty `call_ids` and the reason
 - `copy.<copy_id>`
 
 ## Raw responses

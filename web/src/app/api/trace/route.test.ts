@@ -292,7 +292,7 @@ describe("POST /api/trace: private addresses (core H2)", () => {
         vi.fn(async (input: string | URL | Request) => {
           const url = new URL(String(input));
           if (url.hostname === "llm.chutes.ai") return reply(describeBody);
-          if (url.hostname === "api.desearch.ai") return reply(url.pathname === "/twitter" ? tweets : url.pathname === "/web" ? { data: [] } : []);
+          if (url.hostname === "api.desearch.ai") return reply(url.pathname === "/twitter" ? tweets : url.pathname === "/web" ? { data: [] } : url.pathname === "/search" ? { results: [] } : []);
           return reply({ status: "success", data: [], meta: {} });
         }),
       );

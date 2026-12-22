@@ -58,6 +58,8 @@ export interface TraceLimits {
   /** Desearch X queries per window (each is one billed page). */
   xQueriesPerWindow: number;
   webQueries: number;
+  /** Dated web-index searches (`POST /search`), lead query first. */
+  webIndexQueries: number;
   /** Data Universe `limit` per call. */
   duLimit: number;
   /** Most candidates handed to verifyMatch, earliest first. */
@@ -75,6 +77,7 @@ export interface TraceLimits {
 export const DEFAULT_LIMITS: TraceLimits = {
   xQueriesPerWindow: 2,
   webQueries: 2,
+  webIndexQueries: 1,
   duLimit: 50,
   maxVerify: 30,
   verifyConcurrency: 4,

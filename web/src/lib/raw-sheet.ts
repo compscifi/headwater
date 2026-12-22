@@ -95,7 +95,9 @@ export function sheetHeader(call: SheetCall, raw: unknown): SheetHeader {
     : recorded
       ? `Called ${recorded}`
       : "Time not recorded";
-  const usd = header(doc?.response?.headers, "x-desearch-cost-usd");
+  // Desearch reports a call's cost in a header, except for POST /search, which puts it in the body.
+  const inBody = (doc?.response?.body as { cost_usd?: unknown } | null | undefined)?.cost_usd;
+  const usd = header(doc?.response?.headers, "x-desearch-cost-usd") ?? (typeof inBody === "number" ? String(inBody) : null);
   const cost = usd ? `$${usd}${offline === "hand_written" ? " · written by hand, nothing was charged" : offline === "recorded" ? " · as recorded, nothing was charged this time" : ""}` : null;
   const status = typeof doc?.response?.status === "number" ? `HTTP ${doc.response.status}` : str(doc?.error);
   return { what: call.endpoint, where, asked: askedOf(doc), when, cost, call: call.call_id, status };

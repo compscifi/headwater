@@ -22,20 +22,15 @@ describe("golden chips", () => {
       expect(json).not.toContain(g.link);
       expect(json).not.toContain(g.source.url);
     }
-    for (const c of publicChips(true)) expect(Object.keys(c).sort()).toEqual(["id", "label", "locked", "note", "runnable", "source"]);
+    for (const c of publicChips(true)) expect(Object.keys(c).sort()).toEqual(["id", "label", "note", "source"]);
   });
 
-  it("makes live chips runnable only with keys, and never while provisional", () => {
-    const off = publicChips(false);
-    expect(off.filter((c) => c.source === "live").every((c) => !c.runnable && c.locked === "needs_keys")).toBe(true);
-    expect(off.filter((c) => c.source === "sample").every((c) => c.runnable && c.locked === null)).toBe(true);
-    const on = publicChips(true);
-    for (const g of golden.chips) {
-      const chip = on.find((c) => c.id === g.id);
-      expect(chip?.runnable).toBe(!g.provisional);
-      expect(chip?.locked).toBe(g.provisional ? "unconfirmed" : null);
-    }
-    expect(on.filter((c) => c.source === "sample").every((c) => c.runnable)).toBe(true);
+  it("lists only examples that can run: live ones need keys, and never while provisional", () => {
+    const offline = publicChips(false);
+    expect(offline.map((c) => c.id)).toEqual(["demo-eiffel", "demo-fresh"]);
+    expect(offline.every((c) => c.source === "sample")).toBe(true);
+    const live = publicChips(true).filter((c) => c.source === "live");
+    expect(live.map((c) => c.id)).toEqual(golden.chips.filter((g) => !g.provisional).map((g) => g.id));
   });
 
   it("says offline, never sample, demo or replayed, in anything a reader sees", () => {

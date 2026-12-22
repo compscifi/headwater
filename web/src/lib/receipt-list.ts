@@ -327,7 +327,7 @@ export type SearchGroup = {
   platform: string;
   source: string;
   query: string;
-  /** True for a search over dates that are not one of the receipt's windows: the amplifier step's look at who carried the post. */
+  /** True for a post search over dates that are not one of the receipt's windows: the amplifier step's look at who carried the post. */
   after: boolean;
   windows: { callId: string; label: string; outcome: string; endpoint: string }[];
 };
@@ -338,8 +338,8 @@ const asRecord = (v: unknown): Record<string, unknown> | null => (typeof v === "
 export function resultCount(raw: unknown): number | null {
   const body = asRecord(asRecord(raw)?.response)?.body;
   if (Array.isArray(body)) return body.length;
-  const data = asRecord(body)?.data;
-  return Array.isArray(data) ? data.length : null;
+  const list = asRecord(body)?.data ?? asRecord(body)?.results;
+  return Array.isArray(list) ? list.length : null;
 }
 
 /** The search calls in a receipt, in call order. Lookups of one post or one account are not searches. */
@@ -358,12 +358,15 @@ export function buildSearches(receipt: Receipt, raws: Record<string, unknown>): 
       } catch {
         continue;
       }
-      const q = url.searchParams.get("query");
-      if (!q || (url.pathname !== "/twitter" && url.pathname !== "/web")) continue;
-      platform = url.pathname === "/web" ? "Web" : "X";
+      // GET /twitter and GET /web ask in the query string; POST /search, the dated web index, asks in its body.
+      const asked = url.pathname === "/search" ? asRecord(call.request.body) : Object.fromEntries(url.searchParams);
+      const text = (k: string) => (typeof asked?.[k] === "string" ? (asked[k] as string) : null);
+      const q = text("query");
+      if (!q || !["/twitter", "/web", "/search"].includes(url.pathname)) continue;
+      platform = url.pathname === "/twitter" ? "X" : "Web";
       query = q;
-      start = url.searchParams.get("start_date");
-      end = url.searchParams.get("end_date");
+      start = text("start_date");
+      end = text("end_date");
     } else {
       const body = asRecord(call.request.body);
       if (!body || !Array.isArray(body.keywords)) continue;
@@ -413,7 +416,8 @@ export function groupSearches(lines: readonly SearchLine[], windows: readonly { 
   const groups: SearchGroup[] = [];
   for (const line of lines) {
     const known = windowOf(line);
-    const after = !known && line.start !== null;
+    // The dated web search covers all the windows at once, up to the day before the post.
+    const after = !known && line.start !== null && line.platform !== "Web";
     let g = groups.find((x) => x.platform === line.platform && x.source === line.source && x.query === line.query && x.after === after);
     if (!g) {
       g = { platform: line.platform, source: line.source, query: line.query, after, windows: [] };
@@ -514,6 +518,79 @@ export function upstream(receipt: Receipt, list: readonly ListRow[]): Upstream {
   };
 }
 
+/** Candidates that got no verdict, under the reason they share. */
+export type NotCompared = {
+  /** "The image could not be loaded." Carries the full detail when every row gives the same one. */
+  reason: string;
+  /** Each row's own reason says more than the shared one. */
+  varies: boolean;
+  rows: ListRow[];
+};
+
+/**
+ * Splits the set-aside rows: the ones our image match rejected, which are evidence, and the ones it never compared,
+ * which are grouped by reason so a search that found a hundred posts reads as one line until it is opened.
+ */
+export function splitSetAside(rows: readonly ListRow[]): { rejected: ListRow[]; notCompared: NotCompared[] } {
+  const rejected: ListRow[] = [];
+  const groups = new Map<string, ListRow[]>();
+  for (const row of rows) {
+    if (row.state === "result") {
+      rejected.push(row);
+      continue;
+    }
+    // "Not compared: the image could not be loaded (host x refused)." groups under "the image could not be loaded".
+    const key = (row.reason ?? "No reason was recorded").replace(/^Not compared:\s*/, "").replace(/\s*\(.*\)/, "").replace(/\.$/, "");
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  return {
+    rejected,
+    notCompared: [...groups].map(([key, list]) => {
+      const varies = new Set(list.map((r) => r.reason)).size > 1;
+      return { reason: varies ? `${upper(key)}.` : upper((list[0].reason ?? `${key}.`).replace(/^Not compared:\s*/, "")), varies, rows: list };
+    }),
+  };
+}
+
+/** Web pages the index dates before the post, and the search that found them. Null when none came back. */
+export function datedPages(receipt: Receipt): { row: ListRow; pages: { title: string; link: string; site: string; day: string }[] } | null {
+  const pages: { title: string; link: string; site: string; day: string }[] = [];
+  const callIds: string[] = [];
+  for (const lead of receipt.web_leads) {
+    const day = formatDay(lead.published_date);
+    if (!day || !/^https?:\/\//i.test(lead.link)) continue;
+    let site: string;
+    try {
+      site = new URL(lead.link).hostname.replace(/^www\./, "");
+    } catch {
+      continue;
+    }
+    pages.push({ title: lead.title, link: lead.link, site, day });
+    if (!callIds.includes(lead.call_id)) callIds.push(lead.call_id);
+  }
+  if (pages.length === 0) return null;
+  return {
+    pages,
+    row: {
+      key: "web_pages",
+      title: "Earlier web pages",
+      platform: "Web",
+      source: subnetName("desearch"),
+      state: "result",
+      said: null,
+      who: null,
+      when: null,
+      match: null,
+      reason: null,
+      details: pages.flatMap((p) => [p.title, p.link]),
+      callIds,
+      isHeadwater: false,
+      rejected: false,
+    },
+  };
+}
+
 /** "Then" and "now" for the answer: the drift quotes that were found word for word, else the two full captions. */
 export function thenAndNow(receipt: Receipt): { then: string | null; now: string | null; quoted: boolean } {
   const quote = (side: "headwater" | "viral") => receipt.drift.quotes.find((q) => q.side === side && q.verified)?.text ?? null;
@@ -558,7 +635,7 @@ export function windowLines(receipt: Receipt, searches: readonly SearchLine[]): 
   return [...receipt.searched.windows]
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
     .map((w) => {
-      const inWindow = searches.filter((s) => s.start !== null && Date.parse(s.start) === Date.parse(w.start));
+      const inWindow = searches.filter((s) => s.platform !== "Web" && s.start !== null && Date.parse(s.start) === Date.parse(w.start));
       return {
         label: w.label,
         from: formatDay(w.start),

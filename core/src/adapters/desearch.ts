@@ -1,12 +1,16 @@
 import { z } from "zod";
-import { SubnetAdapter, type CallContext, type HttpResult } from "../adapter.ts";
+import { SubnetAdapter, type CallContext, type HttpRequestSpec, type HttpResult } from "../adapter.ts";
 import { parseTimestamp } from "../dates.ts";
 import type { SocialPost, WebResult } from "../posts.ts";
 
 /**
  * Desearch, SN22. Shapes from https://api.desearch.ai/openapi.json (fetched 2026-12-06 15:45 PT);
- * see research/gate0-2026-12-06.md section 1.
+ * see research/gate0-2026-12-06.md section 1. `POST /search` was checked with one live call on 2026-12-21.
  */
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** `POST /search` list price per result, used only when the response reports no `cost_usd`. */
+const INDEX_PER_RESULT_USD = 0.3 / 1000;
 
 const Media = z.looseObject({ media_url: z.string().nullish(), type: z.string().nullish() });
 const User = z.looseObject({
@@ -34,6 +38,18 @@ const UserPosts = z.looseObject({
 const WebResponse = z.looseObject({
   data: z.array(z.looseObject({ title: z.string(), snippet: z.string(), link: z.string() })),
 });
+const IndexResponse = z.looseObject({
+  results: z.array(
+    z.looseObject({
+      url: z.string(),
+      title: z.string(),
+      published_date: z.string().nullish(),
+      highlights: z.array(z.string()).nullish(),
+    }),
+  ),
+  cost_usd: z.number().nullish(),
+  usage_count: z.number().nullish(),
+});
 const RedditPost = z.looseObject({
   id: z.string().nullish(),
   title: z.string().nullish(),
@@ -53,6 +69,14 @@ export interface XSearchParams {
   is_image?: boolean;
 }
 
+export interface IndexSearchParams {
+  query: string;
+  /** YYYY-MM-DD, inclusive. */
+  start_date: string;
+  /** YYYY-MM-DD, inclusive. */
+  end_date: string;
+}
+
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)(\?|$)/i;
 
 export class DesearchAdapter extends SubnetAdapter {
@@ -63,6 +87,12 @@ export class DesearchAdapter extends SubnetAdapter {
   protected authHeaders(apiKey: string): Record<string, string> {
     // Documented as `Authorization: <key>`, no Bearer prefix.
     return { authorization: apiKey };
+  }
+
+  protected override estimateCostUsd(spec: HttpRequestSpec, body: unknown): number | null {
+    if (spec.budgetKey !== "desearch.web_index") return null;
+    const units = (body as { usage_count?: unknown } | null)?.usage_count;
+    return typeof units === "number" ? units * INDEX_PER_RESULT_USD : null;
   }
 
   private toPost(t: DesearchTweet, result: HttpResult): SocialPost {
@@ -170,6 +200,54 @@ export class DesearchAdapter extends SubnetAdapter {
         title: r.title,
         link: r.link,
         snippet: r.snippet,
+        published_date: null,
+        call_id: result.call.call_id,
+        raw_response_url: result.call.raw_response_url ?? "",
+      })),
+      result,
+    };
+  }
+
+  /**
+   * POST /search: the web index, inside a publication-date window, which `GET /web` cannot take. A page carries the
+   * index's own `published_date` and no media, so these are dated leads, never copies. The model-written summary and
+   * the full page text are switched off.
+   */
+  async searchIndex(ctx: CallContext, p: IndexSearchParams): Promise<{ results: WebResult[]; result: HttpResult }> {
+    if (!DAY.test(p.start_date) || !DAY.test(p.end_date)) {
+      throw new Error(`index search dates must be YYYY-MM-DD, got ${p.start_date} to ${p.end_date}`);
+    }
+    const body = {
+      query: p.query,
+      count: 10,
+      mode: "balanced",
+      summary: false,
+      page_text: false,
+      highlights: true,
+      start_date: p.start_date,
+      end_date: p.end_date,
+    };
+    const result = await this.send(
+      ctx,
+      {
+        endpoint: "POST /search",
+        budgetKey: "desearch.web_index",
+        method: "POST",
+        path: "search",
+        body,
+        fixtureName: "web-index",
+        fixtureParams: body,
+      },
+      IndexResponse,
+    );
+    // The window is checked here too: a page the index dates outside it, or not at all, keeps no date.
+    const inWindow = (day: string | null | undefined): day is string => Boolean(day && DAY.test(day) && day >= p.start_date && day <= p.end_date);
+    return {
+      results: result.data.results.map((r) => ({
+        title: r.title,
+        link: r.url,
+        snippet: r.highlights?.find((line) => line.trim())?.slice(0, 300) ?? "",
+        published_date: inWindow(r.published_date) ? r.published_date : null,
         call_id: result.call.call_id,
         raw_response_url: result.call.raw_response_url ?? "",
       })),

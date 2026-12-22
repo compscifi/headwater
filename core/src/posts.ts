@@ -20,6 +20,8 @@ export interface WebResult {
   title: string;
   link: string;
   snippet: string;
+  /** YYYY-MM-DD from Desearch's web index; null for a plain web search, which has no dates. */
+  published_date: string | null;
   call_id: string;
   raw_response_url: string;
 }

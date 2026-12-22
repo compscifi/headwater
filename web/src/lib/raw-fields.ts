@@ -47,6 +47,13 @@ const FIELD_MAPS: Record<string, FieldMap> = {
       { path: "link", kind: "url" },
     ],
   },
+  "POST /search": {
+    items: "results.*",
+    fields: [
+      { path: "title", kind: "text" },
+      { path: "url", kind: "url" },
+    ],
+  },
   "GET /desearch/reddit/post/{id}": {
     items: "",
     fields: [

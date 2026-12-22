@@ -2,7 +2,7 @@
 
 Public, already-debunked cases with a known earliest copy, used to measure how often Headwater's trace actually reaches it. The harness in `harness/` runs the real pipeline on each case and records the result. Nothing here is a mock: when the pipeline is not wired up, the harness refuses to run, and `--dry-run` only validates the set and prints the plan.
 
-**Status: the harness is ready; the hit rate is not yet measured.** A counted run needs the Desearch, Macrocosmos and Chutes keys, and none has been funded, so no live run has been made. No figure from a fixture rehearsal is a result, and none is quoted anywhere.
+**Status: the harness is ready; the hit rate is not yet measured.** A counted run needs the Desearch, Macrocosmos and Chutes keys with enough credit for the whole set, so no live run of this set has been made. No figure from a fixture rehearsal is a result, and none is quoted anywhere.
 
 | File | What it is |
 | --- | --- |

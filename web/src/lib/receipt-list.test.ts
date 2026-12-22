@@ -6,6 +6,7 @@ import {
   buildList,
   buildSearches,
   callLabels,
+  datedPages,
   groupSearches,
   imageSrc,
   imageAlt,
@@ -13,6 +14,7 @@ import {
   sampleBannerStart,
   sampleBannerText,
   splitMark,
+  splitSetAside,
   tracedImageSrc,
   unsentLines,
   formatGap,
@@ -237,6 +239,18 @@ describe("searches", () => {
     expect(groups.map((g) => [g.platform, g.after])).toEqual([["Web", false], ["X", false], ["X", true]]);
   });
 
+  it("lists the dated web index search from its body, counts its pages, and never files it under a window or after the post", () => {
+    const body = { query: "tower", count: 10, start_date: "2025-12-07", end_date: "2026-12-06" };
+    const r = {
+      calls: [call("d", { url: "https://api.desearch.ai/search", body }, { endpoint: "POST /search" })],
+      searched: { windows: [{ label: "365d", start: "2025-12-07T00:00:00Z", end: "2026-12-07T00:00:00Z" }] },
+    } as unknown as Parameters<typeof buildSearches>[0];
+    const lines = buildSearches(r, { d: { response: { body: { results: [{}, {}] } } } });
+    expect(lines).toEqual([expect.objectContaining({ platform: "Web", query: "tower", dates: "7 Dec 2025 to 6 Dec 2026", outcome: "2 results" })]);
+    expect(windowLines(r, lines)[0]).toMatchObject({ searches: 0, results: 0 });
+    expect(groupSearches(lines, []).map((g) => g.after)).toEqual([false]);
+  });
+
   it("gives each reason for an unsent query its own sentence", () => {
     const r = {
       searched: {
@@ -435,5 +449,45 @@ describe("imageAlt", () => {
     expect(imageAlt("example_archive", "Earliest confirmed copy")).toBe("Image in the earliest confirmed copy");
     expect(imageAlt("example_archive")).toBe("Image in example_archive’s post");
     expect(imageAlt(null)).toBe("Image in this post");
+  });
+});
+
+describe("splitSetAside", () => {
+  const row = (key: string, reason: string | null) => ({ key, state: reason === null ? "result" : "not_checked", reason }) as unknown as Parameters<typeof splitSetAside>[0][number];
+
+  it("keeps rejected copies as rows and folds every uncompared one under the reason it shares", () => {
+    const same = "Not compared: the viral image could not be downloaded.";
+    const { rejected, notCompared } = splitSetAside([row("no", null), ...Array.from({ length: 30 }, (_, i) => row(`p${i}`, same))]);
+    expect(rejected.map((r) => r.key)).toEqual(["no"]);
+    expect(notCompared).toHaveLength(1);
+    expect(notCompared[0]).toMatchObject({ reason: "The viral image could not be downloaded.", varies: false });
+    expect(notCompared[0]!.rows).toHaveLength(30);
+  });
+
+  it("groups by the shared reason when only the detail differs, and loses no row", () => {
+    const { notCompared } = splitSetAside([
+      row("a", "Not compared: the image could not be loaded (HTTP 404)."),
+      row("b", "Not compared: the image could not be loaded (HTTP 403)."),
+      row("c", "Not compared: no answer within the 12 s per-candidate limit."),
+    ]);
+    expect(notCompared.map((g) => [g.reason, g.varies, g.rows.length])).toEqual([
+      ["The image could not be loaded.", true, 2],
+      ["No answer within the 12 s per-candidate limit.", false, 1],
+    ]);
+  });
+});
+
+describe("datedPages", () => {
+  const lead = (published_date: string | null, link = "https://www.example.org/a") => ({ title: "T", link, snippet: "", published_date, call_id: "c9", raw_response_url: "/api/raw/r/c9" });
+  const of = (...web_leads: unknown[]) => datedPages({ web_leads } as unknown as Parameters<typeof datedPages>[0]);
+
+  it("shows only pages with a date, and points at the search that found them", () => {
+    const found = of(lead("2026-02-10"), lead(null), lead("2026-02-11", "javascript:alert(1)"));
+    expect(found?.pages).toEqual([{ title: "T", link: "https://www.example.org/a", site: "example.org", day: "10 Feb 2026" }]);
+    expect(found?.row).toMatchObject({ platform: "Web", source: "SN22 Desearch", callIds: ["c9"] });
+  });
+
+  it("is null when no page has a date", () => {
+    expect(of(lead(null))).toBeNull();
   });
 });

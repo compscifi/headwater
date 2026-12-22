@@ -37,7 +37,7 @@ async function homeStates(page, name) {
   await page.keyboard.press("Backspace");
   await page.type("input[type=url]", "https://x.com/nasa/status/1234567890");
   await page.click("button[type=submit]");
-  await page.waitForFunction(() => document.body.innerText.includes("Nothing was traced."));
+  await page.waitForSelector("form [role=status]");
   await page.screenshot({ path: `${outDir}/home-unavailable-${name}-full.png`, fullPage: true });
 }
 

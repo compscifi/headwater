@@ -48,6 +48,19 @@ interface SearchTask {
 }
 
 /**
+ * The days a dated web search covers: from the oldest window's first day to the day before the traced post. The index
+ * dates pages by day only, so the post's own day is left out rather than guessed at.
+ */
+export function indexWindow(windows: readonly SearchWindow[]): { start_date: string; end_date: string } | null {
+  const oldest = windows.at(-1);
+  const newest = windows[0];
+  if (!oldest || !newest) return null;
+  const start_date = oldest.start.slice(0, 10);
+  const end_date = new Date(Date.parse(`${newest.end.slice(0, 10)}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  return start_date <= end_date ? { start_date, end_date } : null;
+}
+
+/**
  * The trace step: Desearch X and Data Universe X and Reddit for every window, plus Desearch web searches.
  * Emits one `trace.*` row per planned call, including the ones a deadline kept from being sent.
  */
@@ -71,6 +84,7 @@ export async function runSearch(
   };
   stat("desearch", "x", "GET /twitter", Boolean(desearch));
   stat("desearch", "web", "GET /web", Boolean(desearch));
+  stat("desearch", "web", "POST /search", Boolean(desearch));
   stat("data_universe", "x", "POST OnDemandData (X)", Boolean(dataUniverse));
   stat("data_universe", "reddit", "POST OnDemandData (Reddit)", Boolean(dataUniverse));
 
@@ -128,6 +142,23 @@ export async function runSearch(
         }
       }
     });
+    const dated = indexWindow(plan.windows);
+    if (desearch && dated) {
+      queryStrings.slice(0, limits.webIndexQueries).forEach((q, qi) => {
+        webTasks.push({
+          row: `trace.desearch_index.${qi}`,
+          label: `Dated web pages via Desearch: ${q}`,
+          query: q,
+          windowIndex: null,
+          pool: "desearch",
+          stat: stat("desearch", "web", "POST /search", true),
+          run: async (ctx) => {
+            const { results, result } = await desearch.searchIndex(ctx, { query: q, ...dated });
+            return { posts: [], web: results, callId: result.call.call_id };
+          },
+        });
+      });
+    }
     if (desearch) {
       queryStrings.slice(0, limits.webQueries).forEach((q, qi) => {
         webTasks.push({
@@ -275,11 +306,11 @@ export function searchedSources(stats: readonly SourceStats[]): Searched["source
   }));
 }
 
-/** Web results are leads only (no dates, no media), never copies. First ten unique links. */
+/** Web results are leads only (no media to compare), never copies. First ten unique links, the dated ones first. */
 export function webLeads(web: readonly WebResult[]): Receipt["web_leads"] {
   const leads: Receipt["web_leads"] = [];
   const seen = new Set<string>();
-  for (const r of web) {
+  for (const r of [...web.filter((w) => w.published_date), ...web.filter((w) => !w.published_date)]) {
     if (seen.has(r.link) || leads.length >= 10) continue;
     seen.add(r.link);
     leads.push(r);

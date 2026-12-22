@@ -55,6 +55,9 @@ describe("the sheet's header", () => {
     expect(head.where).toBe("X · SN22 Desearch");
     expect(head.when).toBe("Called 8 Dec 2026, 01:12 UTC");
     expect(head.cost).toBe("$0.00170");
+    // POST /search reports its cost in the body instead.
+    const index = sheetHeader({ ...tw, endpoint: "POST /search", mode: "live" }, doc({ response: { status: 200, headers: {}, body: { results: [], cost_usd: 0.003 } } }));
+    expect(index.cost).toBe("$0.003");
     const timedOut = sheetHeader({ ...tw, mode: "live" }, doc({ mode: "live", response: null, error: "no answer within 20000 ms" }));
     expect(timedOut.status).toBe("no answer within 20000 ms");
     expect(timedOut.cost).toBeNull();

@@ -3,7 +3,7 @@ import type { CallRecord, Copy, Receipt, ReceiptInput, RowState } from "./schema
 /**
  * Row ids, stable across a run so the UI can update a row in place:
  * viral_post, describe, headwater, drift, text_check, amplifiers,
- * trace.<source>.<window label>[.<query index>] (e.g. trace.desearch_x.7d.0, trace.du_reddit.30d, trace.desearch_web.1),
+ * trace.<source>.<window label>[.<query index>] (e.g. trace.desearch_x.7d.0, trace.du_reddit.30d, trace.desearch_web.1, trace.desearch_index.0),
  * copy.<copy_id>.
  */
 export type RowId = string;

@@ -1,0 +1,15 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (POST /search), not a recorded response; failure case: 503 upstream_failed",
+  "cases": [
+    {
+      "match": {},
+      "status": 503,
+      "headers": {},
+      "body": {
+        "detail": {
+          "error_code": "upstream_failed"
+        }
+      }
+    }
+  ]
+}

@@ -94,7 +94,15 @@ describe("end-to-end fixture trace: recycled photo from an X link", () => {
     expect(receipt.amplifiers.accounts.every((a) => a.recent_posts_sampled !== null)).toBe(true);
     expect(receipt.amplifiers.mention_curve.at(-1)?.x).toBe(2);
 
-    expect(receipt.web_leads[0]?.link).toBe("https://factcheck.example.org/flooded-highway-shark");
+    // Web leads: the dated page first, from one index search that ends the day before the post; then the undated search's page.
+    expect(receipt.web_leads.map((l) => [l.link, l.published_date])).toEqual([
+      ["https://news.example.org/shark-highway-art", "2026-02-10"],
+      ["https://factcheck.example.org/flooded-highway-shark", null],
+    ]);
+    const index = receipt.calls.filter((c) => c.endpoint === "POST /search");
+    expect(index).toHaveLength(1);
+    expect(index[0]?.request.body).toMatchObject({ query: receipt.searched.queries[0], start_date: "2025-11-20", end_date: "2026-11-19" });
+    expect(receipt.web_leads[0]?.call_id).toBe(index[0]?.call_id);
     expect(receipt.searched.not_covered).toEqual([...NOT_COVERED]);
 
     // Every result row has a call id and a raw response that really exists in the store.
@@ -225,7 +233,11 @@ describe("honest negatives and fallbacks", () => {
     expect(receipt.searched.not_covered).toEqual(["Facebook", "Instagram", "TikTok", "Telegram"]);
     const bySource = Object.fromEntries(receipt.searched.sources.map((s) => [`${s.subnet}/${s.platform}`, s]));
     expect(bySource["desearch/x"]).toMatchObject({ calls: 10, failed_calls: 0, state: "result" });
-    expect(bySource["desearch/web"]).toMatchObject({ calls: 2, state: "result" });
+    const web = receipt.searched.sources.filter((s) => s.platform === "web").map((s) => [s.endpoint, s.calls, s.state]);
+    expect(web).toEqual([
+      ["GET /web", 2, "result"],
+      ["POST /search", 1, "result"],
+    ]);
     expect(bySource["data_universe/x"]).toMatchObject({ calls: 5, state: "result" });
     expect(bySource["data_universe/reddit"]).toMatchObject({ calls: 5, state: "result" });
     // The upload row links its local record, which holds the hash, not the image.

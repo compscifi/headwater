@@ -1,0 +1,20 @@
+{
+  "_fixture_source": "hand-written from https://api.desearch.ai/openapi.json (POST /search), not a recorded response",
+  "cases": [
+    {
+      "match": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "results": [],
+        "meta": {
+          "notices": []
+        },
+        "cost_usd": 0,
+        "usage_count": 0,
+        "service": "Search API",
+        "currency": "USD"
+      }
+    }
+  ]
+}

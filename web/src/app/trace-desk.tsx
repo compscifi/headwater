@@ -16,12 +16,12 @@ function formatBytes(bytes: number): string {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** The second line under an example: whether it runs here, in three words at most. */
-function chipCaption(chip: PublicChip): string {
-  if (chip.locked === "needs_keys") return "Needs live keys";
-  if (chip.locked === "unconfirmed") return "Not yet confirmed";
-  return chip.source === "sample" ? "Offline" : "Live";
-}
+/** What each subnet does in a live trace. Every role here is a call core makes: see "Pipeline" in core/README.md. */
+const SUBNETS = [
+  { netuid: 22, name: "Desearch", role: "Searches X posts and the web, then finds who posted matching text next." },
+  { netuid: 13, name: "Macrocosmos Data Universe", role: "Searches X and Reddit posts over the same dates." },
+  { netuid: 64, name: "Chutes", role: "Runs the models that read the image, write the searches and compare captions." },
+] as const;
 
 export function TraceDesk({ chips }: { chips: PublicChip[] }) {
   const ids = useId();
@@ -46,7 +46,7 @@ export function TraceDesk({ chips }: { chips: PublicChip[] }) {
   const error = inputError ?? (refusal && !refusal.code ? refusal.message : null);
   const message = error ?? notice;
   const hasReceipt = state.status === "running" || state.status === "finished";
-  const others = chips.filter((chip) => chip.runnable && chip.id !== lastChip);
+  const others = chips.filter((chip) => chip.id !== lastChip);
 
   // The browser's own copy of an uploaded image, so the receipt can show what was traced. Released when replaced.
   useEffect(() => () => {
@@ -143,7 +143,7 @@ export function TraceDesk({ chips }: { chips: PublicChip[] }) {
               <span className={styles.fileSize}>{formatBytes(file.size)}</span>
               <button
                 type="button"
-                className={styles.textButton}
+                className={`pill ${styles.remove}`}
                 aria-label={`Remove ${file.name}`}
                 onClick={() => {
                   setFile(null);
@@ -181,14 +181,13 @@ export function TraceDesk({ chips }: { chips: PublicChip[] }) {
             {running ? "Tracing…" : "Trace"}
           </button>
         </div>
-        <p id={hintId} className={styles.hint}>
-          An X or Reddit post, an image link, or{" "}
-          <button type="button" className={`${styles.textButton} ${styles.inline}`} onClick={() => fileRef.current?.click()}>
-            <span className={styles.pointerOnly}>drop an image</span>
-            <span className={styles.touchOnly}>choose an image</span>
+        <div className={styles.hint}>
+          <p id={hintId}>An X, Reddit or image link</p>
+          <button type="button" className="pill" disabled={running} onClick={() => fileRef.current?.click()}>
+            <span className={styles.pointerOnly}>Drop or choose an image</span>
+            <span className={styles.touchOnly}>Choose an image</span>
           </button>
-          .
-        </p>
+        </div>
         <input
           ref={fileRef}
           type="file"
@@ -214,48 +213,59 @@ export function TraceDesk({ chips }: { chips: PublicChip[] }) {
       </form>
 
       {hasReceipt ? (
-        // With a receipt on the page, the other runnable examples stay one tap away as a single quiet line.
+        // With a receipt on the page, the other examples stay one tap away as a single quiet row.
         others.length > 0 ? (
-          <p className={styles.also}>
-            Also try:{" "}
-            {others.map((chip, i) => (
-              <span key={chip.id}>
-                {i > 0 ? ", " : null}
-                <button type="button" className={`${styles.textButton} ${styles.inline}`} disabled={running} onClick={() => runChip(chip.id)}>
-                  {chip.label}
-                </button>
-              </span>
+          <div className={styles.also} role="group" aria-label="Other examples">
+            <span>Also try</span>
+            {others.map((chip) => (
+              <button key={chip.id} type="button" className="pill" disabled={running} onClick={() => runChip(chip.id)}>
+                {chip.label}
+              </button>
             ))}
-          </p>
+          </div>
         ) : null
       ) : (
         <div className={styles.idle}>
-          <section className={styles.examples} aria-labelledby={`${ids}-examples`}>
-            <h2 id={`${ids}-examples`} className={styles.label}>
-              Examples
-            </h2>
-            <ul className={styles.chips}>
-              {chips.map((chip) => (
-                <li key={chip.id}>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    data-runnable={chip.runnable || undefined}
-                    disabled={!chip.runnable || running}
-                    title={chip.note}
-                    onClick={() => runChip(chip.id)}
-                  >
-                    <span className={styles.chipLabel}>{chip.label}</span>
-                    <span className={styles.chipNote}>{chipCaption(chip)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <div className={styles.main}>
+            <section aria-labelledby={`${ids}-examples`}>
+              <h2 id={`${ids}-examples`} className={styles.label}>
+                Examples
+              </h2>
+              <ul className={styles.chips}>
+                {chips.map((chip) => (
+                  <li key={chip.id}>
+                    <button
+                      type="button"
+                      className={styles.chip}
+                      disabled={running}
+                      title={chip.note}
+                      onClick={() => runChip(chip.id)}
+                    >
+                      <span className={styles.chipLabel}>{chip.label}</span>
+                      <span className={styles.chipNote}>{chip.source === "sample" ? "Offline" : "Live"}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section aria-labelledby={`${ids}-subnets`}>
+              <h2 id={`${ids}-subnets`} className={styles.label}>
+                A live trace calls three Bittensor subnets
+              </h2>
+              <dl className={styles.subnets}>
+                {SUBNETS.map((s) => (
+                  <div key={s.netuid}>
+                    <dt>
+                      <span className={styles.netuid}>SN{s.netuid}</span> {s.name}
+                    </dt>
+                    <dd>{s.role}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className={styles.coverage}>Not covered: Facebook, Instagram, TikTok, Telegram.</p>
+            </section>
+          </div>
           <HomeLegend className={styles.legend} />
-          <p className={styles.coverage}>
-            Searches X, Reddit and the web through Bittensor SN22, SN13 and SN64. Not covered: Facebook, Instagram, TikTok, Telegram.
-          </p>
         </div>
       )}
 

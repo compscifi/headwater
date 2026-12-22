@@ -242,6 +242,8 @@ export const WebLead = z.object({
   title: z.string(),
   link: z.string(),
   snippet: z.string(),
+  /** The day the web index dates the page, always before the traced post's day; null when the search had no dates. */
+  published_date: z.string().nullable().default(null),
   call_id: z.string(),
   raw_response_url: z.string(),
 });
