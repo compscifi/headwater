@@ -37,7 +37,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://twitter.com/private_acct_38/status/1639647708154675200",
+        "url": "https://twitter.com/i/status/1639647708154675200",
         "url_status": "cited_in_factcheck",
         "date": "2023-03-25T15:17:31Z",
         "date_source": "x_snowflake_id",
@@ -71,7 +71,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://twitter.com/private_acct_38/status/1639647708154675200"
+        "url": "https://twitter.com/i/status/1639647708154675200"
       },
       "scoring": {
         "target_platform": "reddit",
@@ -103,14 +103,6 @@
         "expected_earliest.date (inferred from CBS 'first published Friday' in a story dated Tue 28 March 2023; the Reddit post timestamp was not fetched)",
         "expected_earliest.caption_excerpt (Reddit not fetched; only the URL slug is known)",
         "viral_post.caption_excerpt (cited by Full Fact without quoting)"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_38",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
       ]
     },
     {
@@ -130,7 +122,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://twitter.com/private_acct_09/status/1638191345234857989",
+        "url": "https://twitter.com/i/status/1638191345234857989",
         "url_status": "cited_in_factcheck",
         "date": "2023-03-21T14:50:27Z",
         "date_source": "x_snowflake_id",
@@ -164,7 +156,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://twitter.com/private_acct_09/status/1638191345234857989"
+        "url": "https://twitter.com/i/status/1638191345234857989"
       },
       "scoring": {
         "target_platform": "x",
@@ -186,15 +178,7 @@
           "establishes": "Earliest copy: X, Eliot Higgins, 20 March 2023."
         }
       ],
-      "unverified_fields": ["X posts not fetched (X needs login); captions are as quoted by Lead Stories"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_09",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["X posts not fetched (X needs login); captions are as quoted by Lead Stories"]
     },
     {
       "id": "hollywood-sign-grok-2025",
@@ -229,7 +213,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_27/status/1877210618257719784",
+        "url": "https://x.com/i/status/1877210618257719784",
         "url_status": "cited_in_factcheck",
         "date": "2025-01-09T04:27:42Z",
         "date_source": "x_snowflake_id",
@@ -242,7 +226,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_51/status/1876762704037233011",
+        "url": "https://x.com/i/status/1876762704037233011",
         "url_status": "cited_in_factcheck",
         "date": "2025-01-07T22:47:51Z",
         "date_source": "x_snowflake_id",
@@ -259,18 +243,18 @@
         "type": "image",
         "description": "The Hollywood sign on Mount Lee engulfed in flames at night; the uncropped version has a Grok watermark bottom right and, per AAP, an extra letter D in HOLLYWOOD.",
         "transformations": ["watermark cropped out on Threads, Instagram and Facebook copies", "several distinct AI images of the same scene circulated"],
-        "reference_urls": ["https://www.threads.net/@private_acct_04/post/DEmxUQQuXQO", "https://www.instagram.com/p/DEnR-eXS7dD/"]
+        "reference_urls": ["https://www.threads.net/t/DEmxUQQuXQO", "https://www.instagram.com/p/DEnR-eXS7dD/"]
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_27/status/1877210618257719784"
+        "url": "https://x.com/i/status/1877210618257719784"
       },
       "scoring": {
         "target_platform": "x",
         "target_date": "2025-01-07T22:47:51Z",
         "kind": "origin_unknown",
         "input_date": "2025-01-09T04:27:42Z",
-        "note": "Recorded, not scored. EBU shows three different AI images of the sign and says one was shared before the fire without saying which; nothing ties the @private_acct_51 image to the input. The target date is that post's, for reference only.",
+        "note": "Recorded, not scored. EBU shows three different AI images of the sign and says one was shared before the fire without saying which; nothing ties the image in the post recorded as expected_earliest to the input. The target date is that post's, for reference only.",
         "confirmed_older_copies": []
       },
       "search_hints": ["hollywood sign on fire", "hollywood sign burning", "hollywood sign fire grok", "sunset fire hollywood sign"],
@@ -292,29 +276,9 @@
         }
       ],
       "unverified_fields": [
-        "expected_earliest.url (inferred: EBU's sentence does not name the account; @private_acct_51 is the cited post whose ID dates before the outbreak)",
-        "image identity between @private_acct_51 and the input is unconfirmed (EBU shows three different AI images)",
+        "expected_earliest.url (inferred: EBU's sentence does not name the account; this is the cited post whose ID dates before the outbreak)",
+        "image identity between expected_earliest and the input is unconfirmed (EBU shows three different AI images)",
         "viral_post.caption_excerpt (not quoted by Full Fact)"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_27",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_51",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_04",
-          "keep_private": true,
-          "reason": "private individual's Threads account in reference_urls"
-        }
       ]
     },
     {
@@ -342,7 +306,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://twitter.com/private_acct_49/status/1660649142476046345",
+        "url": "https://twitter.com/i/status/1660649142476046345",
         "url_status": "cited_in_factcheck",
         "date": "2023-05-22T14:09:43Z",
         "date_source": "x_snowflake_id",
@@ -355,7 +319,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://twitter.com/private_acct_10/status/1660627235945033729",
+        "url": "https://twitter.com/i/status/1660627235945033729",
         "url_status": "cited_in_factcheck",
         "date": "2023-05-22T12:42:40Z",
         "date_source": "x_snowflake_id",
@@ -376,7 +340,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://twitter.com/private_acct_49/status/1660649142476046345"
+        "url": "https://twitter.com/i/status/1660649142476046345"
       },
       "scoring": {
         "target_platform": "x",
@@ -394,27 +358,13 @@
         {
           "outlet": "Lead Stories",
           "url": "https://leadstories.com/hoax-alert/2023/05/fact-check-image-of-smoke-near-pentagon-is-not-real-photo.html",
-          "quote": "the virtually identical image posted by @private_acct_10 on the same day was determined to have an 89.5 percent likelihood",
-          "establishes": "A copy by @private_acct_10 on 22 May 2023 (its ID dates it before @private_acct_49)."
+          "quote": "on the same day was determined to have an 89.5 percent likelihood",
+          "establishes": "A virtually identical copy, posted on 22 May 2023 (its ID dates it before the input)."
         }
       ],
       "unverified_fields": [
         "expected_earliest is only the earliest copy the fact checks cite, not an established origin",
         "captions not quoted in fetched text"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_49",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_10",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
       ]
     },
     {
@@ -458,7 +408,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_41/status/1841893731706012043",
+        "url": "https://x.com/i/status/1841893731706012043",
         "url_status": "cited_in_factcheck",
         "date": "2024-10-03T17:31:01Z",
         "date_source": "x_snowflake_id",
@@ -487,7 +437,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_41/status/1841893731706012043"
+        "url": "https://x.com/i/status/1841893731706012043"
       },
       "scoring": {
         "target_platform": "web",
@@ -509,15 +459,7 @@
           "establishes": "An early copy on patriots.win on 3 October 2024."
         }
       ],
-      "unverified_fields": ["expected_earliest.date (Snopes gives the day popularity began, not the post timestamp)", "captions not quoted in fetched text"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_41",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["expected_earliest.date (Snopes gives the day popularity began, not the post timestamp)", "captions not quoted in fetched text"]
     },
     {
       "id": "trump-1300-check-2024",
@@ -536,7 +478,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_34/status/1845630210655613030",
+        "url": "https://x.com/i/status/1845630210655613030",
         "url_status": "cited_in_factcheck",
         "date": "2024-10-14T00:58:27Z",
         "date_source": "x_snowflake_id",
@@ -570,14 +512,14 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_34/status/1845630210655613030"
+        "url": "https://x.com/i/status/1845630210655613030"
       },
       "scoring": {
         "target_platform": "reddit",
         "target_date": "2024-10-13T17:34:07Z",
         "kind": "upper_bound",
         "input_date": "2024-10-14T00:58:27Z",
-        "note": "The Reddit post's time was not fetched. It must predate the earliest cited X copy (@private_acct_23, 2024-10-13T17:34:07Z by status ID), so that is the bound.",
+        "note": "The Reddit post's time was not fetched. It must predate the earliest cited X copy (2024-10-13T17:34:07Z by status ID), so that is the bound.",
         "confirmed_older_copies": []
       },
       "search_hints": ["trump $1300 hurricane relief", "trump donating 1300", "trump check hurricane fox news", "parody trump donating hurricanes"],
@@ -588,31 +530,11 @@
         {
           "outlet": "Snopes",
           "url": "https://www.snopes.com/fact-check/trump-hurricane-relief-check/",
-          "quote": "all signs pointed to the picture having originated with a satirical post (archived) by Reddit user u/private_acct_07 on the subreddit r/EnoughTrumpSpam.",
+          "quote": "all signs pointed to the picture having originated with a satirical post (archived) by Reddit user",
           "establishes": "Earliest copy: Reddit, r/EnoughTrumpSpam, labelled parody."
         }
       ],
-      "unverified_fields": ["expected_earliest.date (Reddit not fetched)", "viral_post.url mapping to the quoted caption follows Snopes' link placement"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_34",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_23",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_07",
-          "keep_private": true,
-          "reason": "private individual's Reddit account (u/) named by Snopes"
-        }
-      ]
+      "unverified_fields": ["expected_earliest.date (Reddit not fetched)", "viral_post.url mapping to the quoted caption follows Snopes' link placement"]
     },
     {
       "id": "tel-aviv-missiles-ai-2025",
@@ -639,7 +561,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_50/status/1934867962717954475",
+        "url": "https://x.com/i/status/1934867962717954475",
         "url_status": "cited_in_factcheck",
         "date": "2025-06-17T06:57:25Z",
         "date_source": "x_snowflake_id",
@@ -661,7 +583,7 @@
       },
       "earliest_on_covered_platforms": {
         "platform": "x",
-        "url": "https://x.com/private_acct_50/status/1934867962717954475",
+        "url": "https://x.com/i/status/1934867962717954475",
         "url_status": "cited_in_factcheck",
         "date": "2025-06-17T06:57:25Z",
         "date_source": "x_snowflake_id",
@@ -677,11 +599,11 @@
         "type": "image",
         "description": "Night cityscape with dozens of fiery streaks falling from an orange cloudy sky onto low-rise buildings; creator watermark in the uncropped original.",
         "transformations": ["watermark cropped out of viral copies"],
-        "reference_urls": ["https://archive.is/VDUF0", "https://x.com/private_acct_33/status/1935296778917789900"]
+        "reference_urls": ["https://archive.is/VDUF0", "https://x.com/i/status/1935296778917789900"]
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_33/status/1935296778917789900"
+        "url": "https://x.com/i/status/1935296778917789900"
       },
       "scoring": {
         "target_platform": "x",
@@ -699,7 +621,7 @@
         {
           "outlet": "Snopes",
           "url": "https://www.snopes.com/fact-check/ai-photo-missiles-tel-aviv/",
-          "quote": "Google reverse image search results confirmed that private_acct_29's June 13 Facebook post was the earliest known upload of the image",
+          "quote": "Google reverse image search results confirmed that Yusif's June 13 Facebook post was the earliest known upload of the image",
           "establishes": "True origin: Facebook, 13 June 2025 (not covered)."
         },
         {
@@ -709,27 +631,7 @@
           "establishes": "The AI creator's label was lost by cropping."
         }
       ],
-      "unverified_fields": ["earliest_on_covered_platforms is the earliest X copy the fact checks cite; earlier X or Reddit copies may exist"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_50",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_33",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_creator",
-          "value": "private_acct_29",
-          "keep_private": true,
-          "reason": "private Facebook creator named by Snopes"
-        }
-      ]
+      "unverified_fields": ["earliest_on_covered_platforms is the earliest X copy the fact checks cite; earlier X or Reddit copies may exist"]
     },
     {
       "id": "milton-space-maysak-2024",
@@ -748,7 +650,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_37/status/1844019698184409457",
+        "url": "https://x.com/i/status/1844019698184409457",
         "url_status": "cited_in_factcheck",
         "date": "2024-10-09T14:18:50Z",
         "date_source": "x_snowflake_id",
@@ -777,7 +679,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_37/status/1844019698184409457"
+        "url": "https://x.com/i/status/1844019698184409457"
       },
       "scoring": {
         "target_platform": "web",
@@ -805,15 +707,7 @@
           "establishes": "Transformations applied to the viral copy."
         }
       ],
-      "unverified_fields": ["NASA page not fetched by us; date as stated by Snopes"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_37",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["NASA page not fetched by us; date as stated by Snopes"]
     },
     {
       "id": "super-bowl-middle-fingers-2025",
@@ -857,11 +751,11 @@
         "type": "image",
         "description": "A man in a red shirt in a crowd raising both middle fingers as Trump passes by.",
         "transformations": ["recaptioned (TikTok copy called him a 'Chiefs fan')"],
-        "reference_urls": ["https://x.com/private_acct_39/status/1888682876331499956"]
+        "reference_urls": ["https://x.com/i/status/1888682876331499956"]
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_39/status/1888682876331499956"
+        "url": "https://x.com/i/status/1888682876331499956"
       },
       "scoring": {
         "target_platform": "unknown",
@@ -887,20 +781,7 @@
         "expected_earliest.platform and url (first upload not identified)",
         "trace_input caption ('THIS TO THE LOUVRE NOW' or 'CACKLING'; Snopes' link placement is ambiguous)"
       ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_39",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "visual",
-          "value": "media",
-          "keep_private": true,
-          "reason": "obscene gesture; never use the image as a visual"
-        }
-      ]
+      "visual_limit": "obscene gesture; never use the image as a visual"
     },
     {
       "id": "salvador-prison-cecot-2025",
@@ -980,8 +861,7 @@
         "viral_post.platform (archive only)",
         "expected_earliest.url (press office release not located)",
         "Reddit 2024 post URL (cited only as archive.li/vbHGa)"
-      ],
-      "publication_limits": []
+      ]
     },
     {
       "id": "atomic-shadow-nagasaki-2025",
@@ -1000,7 +880,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_46/status/1879095344572866587",
+        "url": "https://x.com/i/status/1879095344572866587",
         "url_status": "cited_in_factcheck",
         "date": "2025-01-14T09:16:56Z",
         "date_source": "x_snowflake_id",
@@ -1029,7 +909,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_46/status/1879095344572866587"
+        "url": "https://x.com/i/status/1879095344572866587"
       },
       "scoring": {
         "target_platform": "web",
@@ -1051,15 +931,7 @@
           "establishes": "Earliest known claim: a web blog, October 2009."
         }
       ],
-      "unverified_fields": ["expected_earliest.url (archive only; original blog URL not recorded)", "viral_post.caption_excerpt"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_46",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["expected_earliest.url (archive only; original blog URL not recorded)", "viral_post.caption_excerpt"]
     },
     {
       "id": "utk-rally-crowd-2026",
@@ -1078,7 +950,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_26/status/2055801515571319081",
+        "url": "https://x.com/i/status/2055801515571319081",
         "url_status": "cited_in_factcheck",
         "date": "2026-05-17T00:04:10Z",
         "date_source": "x_snowflake_id",
@@ -1100,7 +972,7 @@
       },
       "earliest_on_covered_platforms": {
         "platform": "x",
-        "url": "https://x.com/private_acct_30/status/2027279830312456436",
+        "url": "https://x.com/i/status/2027279830312456436",
         "url_status": "cited_in_factcheck",
         "date": "2026-02-27T07:09:11Z",
         "date_source": "x_snowflake_id",
@@ -1116,11 +988,11 @@
         "type": "image",
         "description": "Aerial view of a vast dense crowd filling a wide city street; Gemini detected a SynthID watermark (made or edited with Google AI).",
         "transformations": ["re-posted on X at least three times (Feb, Apr, May 2026) with different claims"],
-        "reference_urls": ["https://x.com/private_acct_02/status/2047381376232497522"]
+        "reference_urls": ["https://x.com/i/status/2047381376232497522"]
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_26/status/2055801515571319081"
+        "url": "https://x.com/i/status/2055801515571319081"
       },
       "scoring": {
         "target_platform": "x",
@@ -1133,7 +1005,7 @@
       "search_hints": ["unite the kingdom rally crowd", "london rally crowd 200000", "huge crowd street aerial"],
       "subnet_depth_note": "February to May 2026: within a year of Gate 0, so the best current candidate for a real hit.",
       "difficulty": "easy",
-      "difficulty_notes": "Same image went viral on X three times with different claims, so a backward-stepped window search should find the February copy. A middle copy (23 Apr 2026, @private_acct_02) is a partial result, not a hit.",
+      "difficulty_notes": "Same image went viral on X three times with different claims, so a backward-stepped window search should find the February copy. A middle copy (23 Apr 2026) is a partial result, not a hit.",
       "verified_by": [
         {
           "outlet": "Lead Stories",
@@ -1148,27 +1020,7 @@
           "establishes": "An older Facebook copy (not covered)."
         }
       ],
-      "unverified_fields": ["captions of the February and April copies not quoted", "the original (pre-2025) source is unknown"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_26",
-          "keep_private": true,
-          "reason": "individual's X account cited by the fact check; not needed in static copy"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_30",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_02",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["captions of the February and April copies not quoted", "the original (pre-2025) source is unknown"]
     },
     {
       "id": "hegseth-oval-office-ai-2026",
@@ -1187,7 +1039,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_12/status/2028199562255417705",
+        "url": "https://x.com/i/status/2028199562255417705",
         "url_status": "cited_in_factcheck",
         "date": "2026-03-01T20:03:52Z",
         "date_source": "x_snowflake_id",
@@ -1225,11 +1077,11 @@
         "type": "image",
         "description": "Seen through open double doors: Trump pointing and shouting at Pete Hegseth in an Oval-Office-like room, edge of the Resolute Desk visible.",
         "transformations": ["cropped from a YouTube thumbnail", "community-noted copies on X"],
-        "reference_urls": ["https://perma.cc/GM25-AFQB", "https://x.com/private_acct_22/status/2028183988750237842"]
+        "reference_urls": ["https://perma.cc/GM25-AFQB", "https://x.com/i/status/2028183988750237842"]
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_12/status/2028199562255417705"
+        "url": "https://x.com/i/status/2028199562255417705"
       },
       "scoring": {
         "target_platform": "reddit",
@@ -1257,21 +1109,7 @@
           "establishes": "Earliest covered copy: Reddit, 5 Dec 2025."
         }
       ],
-      "unverified_fields": ["expected_earliest.url (Snopes links only a perma.cc archive of the thumbnail)", "viral_post.caption_excerpt"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_12",
-          "keep_private": true,
-          "reason": "anonymous X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_22",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["expected_earliest.url (Snopes links only a perma.cc archive of the thumbnail)", "viral_post.caption_excerpt"]
     },
     {
       "id": "iran-retribution-photo-2026",
@@ -1309,8 +1147,8 @@
       "media": {
         "type": "image",
         "description": "Large fire and black smoke rising over an oil depot at night in Tehran.",
-        "transformations": ["screenshot of an X post (@private_acct_32, since deleted) reposted on Truth Social"],
-        "reference_urls": ["https://web.archive.org/web/20260709145514/https://x.com/private_acct_32"]
+        "transformations": ["screenshot of an X post (since deleted) reposted on Truth Social"],
+        "reference_urls": []
       },
       "trace_input": {
         "kind": "text",
@@ -1336,15 +1174,7 @@
           "establishes": "Original event: 15 June 2025."
         }
       ],
-      "unverified_fields": ["Getty page not fetched by us (linked by Lead Stories via archive)", "exact first upload time of the photo"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_32",
-          "keep_private": true,
-          "reason": "anonymous X account (deleted) cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["Getty page not fetched by us (linked by Lead Stories via archive)", "exact first upload time of the photo"]
     },
     {
       "id": "malibu-1965-ai-2026",
@@ -1363,7 +1193,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_11/status/2105346170675728736",
+        "url": "https://x.com/i/status/2105346170675728736",
         "url_status": "cited_in_factcheck",
         "date": "2026-09-30T17:16:57Z",
         "date_source": "x_snowflake_id",
@@ -1376,7 +1206,7 @@
       },
       "expected_earliest": {
         "platform": "facebook",
-        "url": "https://www.facebook.com/private_acct_05/posts/pfbid02Mm82n6yCwrzvnuAxn9sAAv9hwSeceMyCXbQyePsRFhnPH6c4hF1cZmsmGCCp7rxql",
+        "url": null,
         "url_status": "cited_in_factcheck",
         "date": "2026-09-30T10:30:00Z",
         "date_source": "factcheck_text",
@@ -1385,7 +1215,7 @@
       },
       "earliest_on_covered_platforms": {
         "platform": "x",
-        "url": "https://x.com/private_acct_11/status/2105346170675728736",
+        "url": "https://x.com/i/status/2105346170675728736",
         "url_status": "cited_in_factcheck",
         "date": "2026-09-30T17:16:57Z",
         "date_source": "x_snowflake_id",
@@ -1401,11 +1231,11 @@
         "type": "image",
         "description": "Sunny vintage-looking photo of five 1960s film stars at a backyard barbecue overlooking the Pacific; SynthID watermark detected.",
         "transformations": ["reposted from Facebook to X the same day"],
-        "reference_urls": ["https://web.archive.org/web/20261001150824/https://x.com/private_acct_11/status/2105346170675728736"]
+        "reference_urls": []
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_11/status/2105346170675728736"
+        "url": "https://x.com/i/status/2105346170675728736"
       },
       "scoring": {
         "target_platform": "facebook",
@@ -1423,25 +1253,17 @@
         {
           "outlet": "Lead Stories",
           "url": "https://hoax-alert.leadstories.com/2026/10/fact-check-fake-image-of-movie-stars-enjoying-a-barbecue-in-1965-malibu.html",
-          "quote": "This image was published first on Facebook (archived here) by the account @private_acct_05 on Sept. 30, 2026, at 6:30 a.m.",
-          "establishes": "Origin: Facebook, before the X post the same day."
-        }
-      ],
-      "unverified_fields": ["Facebook time zone inferred as EDT from the X time Lead Stories gives on the same page (1:16 p.m. = status ID 17:16Z)"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_11",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
+          "quote": "This image was published first on Facebook (archived here)",
+          "establishes": "Origin: Facebook."
         },
         {
-          "kind": "private_creator",
-          "value": "private_acct_05",
-          "keep_private": true,
-          "reason": "private Facebook creator page named by Lead Stories"
+          "outlet": "Lead Stories",
+          "url": "https://hoax-alert.leadstories.com/2026/10/fact-check-fake-image-of-movie-stars-enjoying-a-barbecue-in-1965-malibu.html",
+          "quote": "on Sept. 30, 2026, at 6:30 a.m.",
+          "establishes": "When the Facebook post went up: before the X post the same day."
         }
-      ]
+      ],
+      "unverified_fields": ["Facebook time zone inferred as EDT from the X time Lead Stories gives on the same page (1:16 p.m. = status ID 17:16Z)"]
     },
     {
       "id": "gaza-flooded-tents-ai-2026",
@@ -1482,7 +1304,7 @@
       },
       "earliest_on_covered_platforms": {
         "platform": "x",
-        "url": "https://x.com/private_acct_03/status/2118823768403423651",
+        "url": "https://x.com/i/status/2118823768403423651",
         "url_status": "cited_in_factcheck",
         "date": "2026-11-06T21:52:06Z",
         "date_source": "x_snowflake_id",
@@ -1502,7 +1324,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_03/status/2118823768403423651"
+        "url": "https://x.com/i/status/2118823768403423651"
       },
       "scoring": {
         "target_platform": "x",
@@ -1525,20 +1347,7 @@
         }
       ],
       "unverified_fields": ["origin unknown by design"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_03",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "visual",
-          "value": "media",
-          "keep_private": true,
-          "reason": "image of a humanitarian crisis; never use it as a visual"
-        }
-      ]
+      "visual_limit": "image of a humanitarian crisis; never use it as a visual"
     },
     {
       "id": "epstein-tel-aviv-reddit-ai-2026",
@@ -1565,7 +1374,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_01/status/2019565990237851882",
+        "url": "https://x.com/i/status/2019565990237851882",
         "url_status": "cited_in_factcheck",
         "date": "2026-02-06T00:17:08Z",
         "date_source": "x_snowflake_id",
@@ -1599,7 +1408,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_01/status/2019565990237851882"
+        "url": "https://x.com/i/status/2019565990237851882"
       },
       "scoring": {
         "target_platform": "reddit",
@@ -1637,20 +1446,6 @@
         "expected_earliest.date (taken from the fact checks; the Reddit post timestamp was not readable, Reddit returned 403)",
         "expected_earliest.caption_excerpt (only the URL slug is known)",
         "whether the cited X post is the earliest X copy (PolitiFact cites two, an hour apart)"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_24",
-          "keep_private": true,
-          "reason": "X account cited by the fact check; status unconfirmed, treated as private"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_01",
-          "keep_private": true,
-          "reason": "X account cited by the fact check; status unconfirmed, treated as private"
-        }
       ]
     },
     {
@@ -1670,7 +1465,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_13/status/2073240169298227553",
+        "url": "https://x.com/i/status/2073240169298227553",
         "url_status": "cited_in_factcheck",
         "date": "2026-07-04T02:59:09Z",
         "date_source": "x_snowflake_id",
@@ -1683,7 +1478,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_15/status/2017626573164442018",
+        "url": "https://x.com/i/status/2017626573164442018",
         "url_status": "cited_in_factcheck",
         "date": "2026-01-31T15:50:35Z",
         "date_source": "x_snowflake_id",
@@ -1704,7 +1499,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_13/status/2073240169298227553"
+        "url": "https://x.com/i/status/2073240169298227553"
       },
       "scoring": {
         "target_platform": "x",
@@ -1714,10 +1509,10 @@
         "note": "Snopes: the account first shared the image on Jan. 31, 2026; the snowflake gives 2026-01-31T15:50Z. Snopes also cites a second, later copy dated 2026-02-01.",
         "confirmed_older_copies": []
       },
-      "search_hints": ["dff watermark mamdani epstein beach", "mamdani epstein clinton gates bezos photo", "private_acct_15"],
+      "search_hints": ["dff watermark mamdani epstein beach", "mamdani epstein clinton gates bezos photo"],
       "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
       "difficulty": "medium",
-      "difficulty_notes": "Seven months between origin and viral copy. The account later changed its handle (@private_acct_14 to @private_acct_15), so a search by handle may miss it; a pure image match should not.",
+      "difficulty_notes": "Seven months between origin and viral copy. The account later changed its handle, so a search by handle may miss it; a pure image match should not.",
       "verified_by": [
         {
           "outlet": "Snopes",
@@ -1735,20 +1530,6 @@
       "unverified_fields": [
         "expected_earliest.caption_excerpt (post text not read)",
         "whether the account's bio said parody when posted (Snopes says the handle changed)"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_13",
-          "keep_private": true,
-          "reason": "X account of the viral copy; status unconfirmed, treated as private"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_15",
-          "keep_private": true,
-          "reason": "non-official individual or meme account that originated the image; named by the fact check"
-        }
       ]
     },
     {
@@ -1768,7 +1549,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_31/status/2070264371725402153",
+        "url": "https://x.com/i/status/2070264371725402153",
         "url_status": "cited_in_factcheck",
         "date": "2026-06-25T21:54:24Z",
         "date_source": "x_snowflake_id",
@@ -1781,7 +1562,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_08/status/2070161680663711893",
+        "url": "https://x.com/i/status/2070161680663711893",
         "url_status": "cited_in_factcheck",
         "date": "2026-06-25T15:06:21Z",
         "date_source": "x_snowflake_id",
@@ -1802,7 +1583,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_31/status/2070264371725402153"
+        "url": "https://x.com/i/status/2070264371725402153"
       },
       "scoring": {
         "target_platform": "x",
@@ -1827,20 +1608,6 @@
       "unverified_fields": [
         "expected_earliest.caption_excerpt (origin post not read; only Lead Stories' description)",
         "whether the origin post is still public"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_31",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_08",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
       ]
     },
     {
@@ -1860,7 +1627,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_18/status/2082031437751198207",
+        "url": "https://x.com/i/status/2082031437751198207",
         "url_status": "cited_in_factcheck",
         "date": "2026-07-28T09:12:31Z",
         "date_source": "x_snowflake_id",
@@ -1873,7 +1640,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_17/status/2081757347169304876",
+        "url": "https://x.com/i/status/2081757347169304876",
         "url_status": "cited_in_factcheck",
         "date": "2026-07-27T15:03:23Z",
         "date_source": "x_snowflake_id",
@@ -1894,7 +1661,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_18/status/2082031437751198207"
+        "url": "https://x.com/i/status/2082031437751198207"
       },
       "scoring": {
         "target_platform": "x",
@@ -1904,7 +1671,7 @@
         "note": "Snowflake of the origin post: 2026-07-27T15:03Z, about 18 hours before the viral copy. Lead Stories says the image 'appears to have originated' there.",
         "confirmed_older_copies": []
       },
-      "search_hints": ["trump jfk gandhi jesus white house", "great americans who made the white house", "private_acct_17 satire"],
+      "search_hints": ["trump jfk gandhi jesus white house", "great americans who made the white house", "great americans white house satire"],
       "subnet_depth_note": "2026 post: inside the window either subnet is most likely to hold. Gate 0 still has to confirm real depth.",
       "difficulty": "easy",
       "difficulty_notes": "Short gap, clean origin on X. The label is the account's satire character; the origin post does not say AI explicitly.",
@@ -1919,20 +1686,6 @@
       "unverified_fields": [
         "whether the origin post says 'AI' (it reads as satire)",
         "the Truth Social frame appears to have been added; not verified who added it"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_18",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_17",
-          "keep_private": true,
-          "reason": "non-official individual or meme account that originated the image; named by the fact check"
-        }
       ]
     },
     {
@@ -1952,7 +1705,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_52/status/1804636757226357114",
+        "url": "https://x.com/i/status/1804636757226357114",
         "url_status": "cited_in_factcheck",
         "date": "2024-06-22T22:05:06Z",
         "date_source": "x_snowflake_id",
@@ -1965,7 +1718,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_21/status/1803763035116372101",
+        "url": "https://x.com/i/status/1803763035116372101",
         "url_status": "cited_in_factcheck",
         "date": "2024-06-20T12:13:14Z",
         "date_source": "x_snowflake_id",
@@ -1986,7 +1739,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_52/status/1804636757226357114"
+        "url": "https://x.com/i/status/1804636757226357114"
       },
       "scoring": {
         "target_platform": "x",
@@ -2004,7 +1757,7 @@
         {
           "outlet": "Snopes",
           "url": "https://www.snopes.com/fact-check/giant-centipede-arthropleura-video/",
-          "quote": "The video in question was originally posted on June 20, 2024, by X user @private_acct_21",
+          "quote": "The video in question was originally posted on June 20, 2024, by X user",
           "establishes": "Earliest copy: X, 2024-06-20."
         }
       ],
@@ -2012,26 +1765,6 @@
         "expected_earliest.caption_excerpt (oEmbed text is 'Yes.', a reply)",
         "which X post had the 3.4M views Snopes mentions",
         "date of the r/artificial repost"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_52",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_28",
-          "keep_private": true,
-          "reason": "Reddit user who reposted the video; named by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_21",
-          "keep_private": true,
-          "reason": "non-official individual or meme account that originated the image; named by the fact check"
-        }
       ]
     },
     {
@@ -2051,7 +1784,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_43/status/2030769029418197158",
+        "url": "https://x.com/i/status/2030769029418197158",
         "url_status": "cited_in_factcheck",
         "date": "2026-03-08T22:14:01Z",
         "date_source": "x_snowflake_id",
@@ -2080,7 +1813,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_43/status/2030769029418197158"
+        "url": "https://x.com/i/status/2030769029418197158"
       },
       "scoring": {
         "target_platform": "web",
@@ -2113,14 +1846,6 @@
         "expected_earliest.date (month only)",
         "when the NASA page itself went online",
         "scoring.target_date (the capture time is read from the Wayback URL in scoring.target_source_url, which the fact check links; its text says only 'as early as 2008')"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_43",
-          "keep_private": true,
-          "reason": "X account cited by the fact check; status unconfirmed, treated as private"
-        }
       ]
     },
     {
@@ -2140,7 +1865,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_19/status/1905538618242072731",
+        "url": "https://x.com/i/status/1905538618242072731",
         "url_status": "cited_in_factcheck",
         "date": "2025-03-28T08:33:04Z",
         "date_source": "x_snowflake_id",
@@ -2169,7 +1894,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_19/status/1905538618242072731"
+        "url": "https://x.com/i/status/1905538618242072731"
       },
       "scoring": {
         "target_platform": "web",
@@ -2197,15 +1922,7 @@
           "establishes": "Date of the earlier copy."
         }
       ],
-      "unverified_fields": ["whether the IBT page still shows the image"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_19",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
-      ]
+      "unverified_fields": ["whether the IBT page still shows the image"]
     },
     {
       "id": "elfath-messi-photo-2022-2026",
@@ -2224,7 +1941,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_44/status/2077007777436782739",
+        "url": "https://x.com/i/status/2077007777436782739",
         "url_status": "cited_in_factcheck",
         "date": "2026-07-14T12:30:17Z",
         "date_source": "x_snowflake_id",
@@ -2253,7 +1970,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_44/status/2077007777436782739"
+        "url": "https://x.com/i/status/2077007777436782739"
       },
       "scoring": {
         "target_platform": "web",
@@ -2275,8 +1992,7 @@
           "establishes": "The image predates 2026 by years; original from the 2022 final."
         }
       ],
-      "unverified_fields": ["expected_earliest.date (the final's date; the Getty page was not opened)", "whether the Getty page carries this exact framing"],
-      "publication_limits": []
+      "unverified_fields": ["expected_earliest.date (the final's date; the Getty page was not opened)", "whether the Getty page carries this exact framing"]
     },
     {
       "id": "colorized-1944-school-prayer-iwm-2026",
@@ -2295,7 +2011,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_06/status/2086718581761302537",
+        "url": "https://x.com/i/status/2086718581761302537",
         "url_status": "cited_in_factcheck",
         "date": "2026-08-10T07:37:33Z",
         "date_source": "x_snowflake_id",
@@ -2324,7 +2040,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_06/status/2086718581761302537"
+        "url": "https://x.com/i/status/2086718581761302537"
       },
       "scoring": {
         "target_platform": "web",
@@ -2355,14 +2071,6 @@
         "expected_earliest.date (year only: 1944)",
         "which IWM item number is this exact frame (the page links item 205201569 and a media file)",
         "scoring.target_date (read from the Wayback URL in scoring.target_source_url, which the fact check links; its text gives no capture date)"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_06",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
       ]
     },
     {
@@ -2382,7 +2090,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_48/status/2076987271866171594",
+        "url": "https://x.com/i/status/2076987271866171594",
         "url_status": "cited_in_factcheck",
         "date": "2026-07-14T11:08:48Z",
         "date_source": "x_snowflake_id",
@@ -2416,7 +2124,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_48/status/2076987271866171594"
+        "url": "https://x.com/i/status/2076987271866171594"
       },
       "scoring": {
         "target_platform": "reddit",
@@ -2434,7 +2142,7 @@
         {
           "outlet": "Lead Stories",
           "url": "https://leadstories.com/hoax-alert/2026/07/fact-check-edited-photo-shows-edinburgh-castle-displaying-argentine-flags-ahead-of-match-against-england.html",
-          "quote": "a post and image (archived here ) by @private_acct_36 on Reddit on Jan. 23, 2024",
+          "quote": "on Reddit on Jan. 23, 2024",
           "establishes": "Earliest copy: Reddit r/vexillology, 2024-01-23."
         },
         {
@@ -2444,21 +2152,7 @@
           "establishes": "The viral image is an edit of an older photo."
         }
       ],
-      "unverified_fields": ["expected_earliest.caption_excerpt", "whether the Reddit post is still up (Reddit returned 403)"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_48",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_36",
-          "keep_private": true,
-          "reason": "Reddit user who posted the origin; named by the fact check"
-        }
-      ]
+      "unverified_fields": ["expected_earliest.caption_excerpt", "whether the Reddit post is still up (Reddit returned 403)"]
     },
     {
       "id": "wwi-horse-head-formation-loc-2024",
@@ -2477,7 +2171,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_25/status/1856073731338121497",
+        "url": "https://x.com/i/status/1856073731338121497",
         "url_status": "cited_in_factcheck",
         "date": "2024-11-11T20:37:16Z",
         "date_source": "x_snowflake_id",
@@ -2506,7 +2200,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_25/status/1856073731338121497"
+        "url": "https://x.com/i/status/1856073731338121497"
       },
       "scoring": {
         "target_platform": "web",
@@ -2531,14 +2225,6 @@
       "unverified_fields": [
         "the exact LOC item number for this frame (the page links item 2007664375 and a second resource)",
         "date the LOC record went online"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_25",
-          "keep_private": true,
-          "reason": "private individual's X account cited by the fact check"
-        }
       ]
     },
     {
@@ -2558,7 +2244,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_47/status/1855967673126883835",
+        "url": "https://x.com/i/status/1855967673126883835",
         "url_status": "cited_in_factcheck",
         "date": "2024-11-11T13:35:50Z",
         "date_source": "x_snowflake_id",
@@ -2587,7 +2273,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_47/status/1855967673126883835"
+        "url": "https://x.com/i/status/1855967673126883835"
       },
       "scoring": {
         "target_platform": "web",
@@ -2613,14 +2299,6 @@
         "expected_earliest.date (year only: 2007)",
         "exact date of the Tree of Life page version",
         "whether the viral X post sits in the 2025 spread (Snopes cites it only as an archived link)"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_47",
-          "keep_private": true,
-          "reason": "themed X account cited by the fact check; status unconfirmed, treated as private"
-        }
       ]
     },
     {
@@ -2640,7 +2318,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_40/status/2048953886078038466",
+        "url": "https://x.com/i/status/2048953886078038466",
         "url_status": "cited_in_factcheck",
         "date": "2026-04-28T02:34:08Z",
         "date_source": "x_snowflake_id",
@@ -2674,7 +2352,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_40/status/2048953886078038466"
+        "url": "https://x.com/i/status/2048953886078038466"
       },
       "scoring": {
         "target_platform": "x",
@@ -2696,15 +2374,7 @@
           "establishes": "The photo is genuine; the earliest copy is the official account's post."
         }
       ],
-      "unverified_fields": ["expected_earliest.caption_excerpt (post text not read)", "whether the official post still carries this exact slide"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_40",
-          "keep_private": true,
-          "reason": "individual commentator account whose post is the trace input; listed conservatively although the account is large and public"
-        }
-      ]
+      "unverified_fields": ["expected_earliest.caption_excerpt (post text not read)", "whether the official post still carries this exact slide"]
     },
     {
       "id": "harris-rally-crowd-parody-ai-2024",
@@ -2736,7 +2406,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_35/status/1822318391035654162",
+        "url": "https://x.com/i/status/1822318391035654162",
         "url_status": "cited_in_factcheck",
         "date": "2024-08-10T17:05:36Z",
         "date_source": "x_snowflake_id",
@@ -2779,15 +2449,7 @@
           "establishes": "Earliest copy: a parody account on X."
         }
       ],
-      "unverified_fields": ["whether the origin post is retrievable by either subnet (it is not publicly viewable now)", "origin caption"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_35",
-          "keep_private": true,
-          "reason": "non-official individual or meme account that originated the image; named by the fact check"
-        }
-      ]
+      "unverified_fields": ["whether the origin post is retrievable by either subnet (it is not publicly viewable now)", "origin caption"]
     },
     {
       "id": "netanyahu-idf-handshake-2018-2026",
@@ -2806,7 +2468,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_20/status/2032852109931196699",
+        "url": "https://x.com/i/status/2032852109931196699",
         "url_status": "cited_in_factcheck",
         "date": "2026-03-14T16:11:26Z",
         "date_source": "x_snowflake_id",
@@ -2840,7 +2502,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_20/status/2032852109931196699"
+        "url": "https://x.com/i/status/2032852109931196699"
       },
       "scoring": {
         "target_platform": "x",
@@ -2862,15 +2524,7 @@
           "establishes": "Earliest copy: the official X account, October 2018."
         }
       ],
-      "unverified_fields": ["whether the image was posted earlier elsewhere"],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_20",
-          "keep_private": true,
-          "reason": "small X account cited by the fact check; status unconfirmed, treated as private"
-        }
-      ]
+      "unverified_fields": ["whether the image was posted earlier elsewhere"]
     },
     {
       "id": "turkey-protest-pikachu-batman-ai-2025",
@@ -2889,7 +2543,7 @@
       ],
       "viral_post": {
         "platform": "x",
-        "url": "https://x.com/private_acct_42/status/1905273635335778305",
+        "url": "https://x.com/i/status/1905273635335778305",
         "url_status": "cited_in_factcheck",
         "date": "2025-03-27T15:00:07Z",
         "date_source": "x_snowflake_id",
@@ -2902,7 +2556,7 @@
       },
       "expected_earliest": {
         "platform": "x",
-        "url": "https://x.com/private_acct_16/status/1905239379477406070",
+        "url": "https://x.com/i/status/1905239379477406070",
         "url_status": "cited_in_factcheck",
         "date": "2025-03-27T12:44:00Z",
         "date_source": "x_snowflake_id",
@@ -2923,7 +2577,7 @@
       },
       "trace_input": {
         "kind": "post_url",
-        "url": "https://x.com/private_acct_42/status/1905273635335778305"
+        "url": "https://x.com/i/status/1905273635335778305"
       },
       "scoring": {
         "target_platform": "x",
@@ -2948,20 +2602,6 @@
       "unverified_fields": [
         "exact quote text (the page spells the name with a Turkish dotless i; verify-sources checks it)",
         "whether the origin post is still public"
-      ],
-      "publication_limits": [
-        {
-          "kind": "private_handle",
-          "value": "private_acct_16",
-          "keep_private": true,
-          "reason": "non-official individual or meme account that originated the image; named by the fact check"
-        },
-        {
-          "kind": "private_handle",
-          "value": "private_acct_42",
-          "keep_private": true,
-          "reason": "individual commentator account whose post is the trace input; listed conservatively although the account is large and public"
-        }
       ]
     },
     {
@@ -3007,8 +2647,7 @@
       "difficulty": "easy",
       "difficulty_notes": "Caveat: the photographer may also have posted it elsewhere before uploading, and mirrors of Commons appear quickly. Neither was checked. Similar photos of the same museum object would be genuine look-alikes the matcher must reject.",
       "verified_by": [],
-      "unverified_fields": ["absence of earlier copies anywhere (that is what the harness measures)", "EXIF capture time is camera-reported"],
-      "publication_limits": []
+      "unverified_fields": ["absence of earlier copies anywhere (that is what the harness measures)", "EXIF capture time is camera-reported"]
     },
     {
       "id": "negative-commons-clipper-card-2026",
@@ -3051,8 +2690,7 @@
       "difficulty": "medium",
       "difficulty_notes": "Same caveats as the other proxy. This one also probes false positives: the card design is identical across owners, so only geometry and background (not the card face) separate this photo from others.",
       "verified_by": [],
-      "unverified_fields": ["absence of earlier copies anywhere", "EXIF capture time is camera-reported"],
-      "publication_limits": []
+      "unverified_fields": ["absence of earlier copies anywhere", "EXIF capture time is camera-reported"]
     },
     {
       "id": "negative-commons-mongoose-pup-2026",
@@ -3098,8 +2736,7 @@
       "unverified_fields": [
         "absence of earlier copies anywhere (that is what the harness measures)",
         "capture time is camera-reported or as written on the Commons page"
-      ],
-      "publication_limits": []
+      ]
     },
     {
       "id": "negative-commons-nio-et5-2026",
@@ -3145,8 +2782,7 @@
       "unverified_fields": [
         "absence of earlier copies anywhere (that is what the harness measures)",
         "capture time is camera-reported or as written on the Commons page"
-      ],
-      "publication_limits": []
+      ]
     },
     {
       "id": "negative-commons-optus-stadium-2026",
@@ -3192,8 +2828,7 @@
       "unverified_fields": [
         "absence of earlier copies anywhere (that is what the harness measures)",
         "capture time is camera-reported or as written on the Commons page"
-      ],
-      "publication_limits": []
+      ]
     },
     {
       "id": "negative-commons-tofinho-beach-2026",
@@ -3239,8 +2874,7 @@
       "unverified_fields": [
         "absence of earlier copies anywhere (that is what the harness measures)",
         "capture time is camera-reported or as written on the Commons page"
-      ],
-      "publication_limits": []
+      ]
     },
     {
       "id": "negative-commons-perth-aed-2026",
@@ -3286,8 +2920,7 @@
       "unverified_fields": [
         "absence of earlier copies anywhere (that is what the harness measures)",
         "capture time is camera-reported or as written on the Commons page"
-      ],
-      "publication_limits": []
+      ]
     },
     {
       "id": "negative-commons-okazaki-ginkgo-2026",
@@ -3333,8 +2966,7 @@
       "unverified_fields": [
         "absence of earlier copies anywhere (that is what the harness measures)",
         "capture time is camera-reported or as written on the Commons page"
-      ],
-      "publication_limits": []
+      ]
     }
   ]
 }

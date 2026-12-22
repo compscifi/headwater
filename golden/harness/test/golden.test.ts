@@ -1,19 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { goldenSetJsonSchema } from "../src/json-schema.js";
-import { CHIPS_PATH, GOLDEN_DIR, GOLDEN_SET_PATH, SCHEMA_PATH, checkChips, inputMonth, linkHandle, loadChips, loadGoldenSet } from "../src/load.js";
+import { CHIPS_PATH, GOLDEN_DIR, GOLDEN_SET_PATH, SCHEMA_PATH, accountsNamed, checkChips, inputMonth, loadChips, loadGoldenSet } from "../src/load.js";
 import { Chips, COVERED_PLATFORMS, GoldenSet, PLATFORM_EPOCH, waybackStamp, wordCount } from "../src/schema.js";
 import { deadlineMs, isScoredPositive, scoreCase, toMs } from "../src/score.js";
 import { asLive, fixtureReceipt, withHeadwater } from "./helpers.js";
 
 const set = loadGoldenSet();
 
-/** The private accounts and creators critique/golden-set-verdict.md (blocker 6) says must never be published. */
-const PRIVATE_FROM_VERDICT = [
-  "private_acct_38", "private_acct_09", "private_acct_27", "private_acct_49", "private_acct_10", "private_acct_41", "private_acct_34",
-  "private_acct_23", "private_acct_50", "private_acct_33", "private_acct_37", "private_acct_39", "private_acct_46",
-  "private_acct_30", "private_acct_02", "private_acct_11", "private_acct_03", "private_acct_51", "private_acct_07", "private_acct_29", "private_acct_05",
-];
 const chips = loadChips();
 const raw = JSON.parse(readFileSync(GOLDEN_SET_PATH, "utf8")) as { cases: Record<string, unknown>[] };
 
@@ -180,9 +174,15 @@ describe("golden-set.json", () => {
     expect(c?.category).toBe("ai_presented_as_real");
   });
 
-  it("lists every private account named in the verdict under publication_limits", () => {
-    const limited = new Set(set.cases.flatMap((c) => c.publication_limits.map((l) => l.value.toLowerCase())));
-    for (const h of PRIVATE_FROM_VERDICT) expect(limited.has(h.toLowerCase()), h).toBe(true);
+  it("names no private account anywhere: posts are kept by ID", () => {
+    expect(accountsNamed(readFileSync(GOLDEN_SET_PATH, "utf8"))).toEqual([]);
+    const posts = allUrls(raw).filter((u) => /^https:\/\/(x|twitter)\.com\//.test(u));
+    expect(posts.length).toBeGreaterThan(40);
+    for (const u of posts) expect(u).toMatch(/^https:\/\/(x|twitter)\.com\/\w+\/status\/\d+$/);
+  });
+
+  it("notes the pictures that must never be used as artwork", () => {
+    expect(set.cases.filter((c) => c.visual_limit).map((c) => c.id).sort()).toEqual(["gaza-flooded-tents-ai-2026", "super-bowl-middle-fingers-2025"]);
   });
 
   it("never stores media files, only links", () => {
@@ -196,34 +196,24 @@ describe("chips.json", () => {
     for (const chip of chips.chips) expect(wordCount(chip.label)).toBeLessThanOrEqual(3);
   });
 
-  it("gives every chip a display label that hides the link's handle", () => {
+  it("gives every chip a link and a display label that name no account", () => {
     for (const chip of chips.chips) {
-      const handle = linkHandle(chip.link);
-      if (handle) expect(chip.display_label.toLowerCase(), chip.id).not.toContain(handle.toLowerCase());
+      expect(accountsNamed(chip.link), chip.id).toEqual([]);
       expect(chip.display_label, chip.id).not.toMatch(/[@/]|http/);
     }
-    expect(chips.chips.filter((chip) => linkHandle(chip.link) !== null).length).toBeGreaterThanOrEqual(3);
+    expect(chips.chips.filter((chip) => chip.link.startsWith("https://x.com/i/status/")).length).toBeGreaterThanOrEqual(3);
   });
 
-  it("refuses a display label that leaks a handle, a do-not-publish name, a URL or the wrong month", () => {
+  it("refuses a link that names an account, and a display label with a name, a URL or the wrong month", () => {
     const first = chips.chips[0];
     if (!first) throw new Error("no chips");
-    const handle = linkHandle(first.link);
-    if (!handle) throw new Error("first chip should be an X post");
     const month = inputMonth(set.cases.find((c) => c.id === first.id)?.scoring.input_date ?? "");
-    const withLabel = (display_label: string) => checkChips({ ...chips, chips: [{ ...first, display_label }] }, set);
-    expect(withLabel(`${handle} post, ${month}`).join("\n")).toMatch(/shows the link's handle/);
-    expect(withLabel(`private_acct_05 post, ${month}`).join("\n")).toMatch(/do-not-publish private_acct_05/);
-    expect(withLabel("X post, Jan 1999").join("\n")).toMatch(/input's month/);
-    expect(() => Chips.parse({ ...chips, chips: [{ ...first, display_label: `x.com/${handle}` }] })).toThrow(/handle, URL or path/);
-    expect(withLabel(`X post, ${month}`)).toEqual([]);
-  });
-
-  it("reads handles out of X, Twitter and Reddit links only", () => {
-    expect(linkHandle("https://twitter.com/someone/status/1")).toBe("someone");
-    expect(linkHandle("https://www.reddit.com/user/someone/comments/a")).toBe("someone");
-    expect(linkHandle("https://www.reddit.com/r/pics/comments/a")).toBeNull();
-    expect(linkHandle("https://upload.wikimedia.org/wikipedia/commons/c/c4/a.jpg")).toBeNull();
+    const problems = (edit: Partial<typeof first>) => checkChips({ ...chips, chips: [{ ...first, ...edit }] }, set).join("\n");
+    expect(problems({ link: "https://x.com/example_person/status/1" })).toMatch(/link names the account example_person/);
+    expect(problems({ display_label: `example_person post, ${month}` })).toMatch(/platform and month only/);
+    expect(problems({ display_label: "X post, Jan 1999" })).toMatch(/input's month/);
+    expect(() => Chips.parse({ ...chips, chips: [{ ...first, display_label: "x.com/example_person" }] })).toThrow(/handle, URL or path/);
+    expect(problems({ display_label: `X post, ${month}` })).toBe("");
   });
 
   it("carries a negative proxy's upload time with its link, and nothing else does", () => {
@@ -246,18 +236,22 @@ describe("chips.json", () => {
 });
 
 describe("public copy", () => {
-  const limits = set.cases.flatMap((c) => c.publication_limits.filter((l) => l.kind !== "visual"));
   const publicTexts: [string, string][] = [
     ["golden/README.md", readFileSync(`${GOLDEN_DIR}/README.md`, "utf8")],
     ...loadChips(CHIPS_PATH).chips.map((chip): [string, string] => [`chip ${chip.id}`, `${chip.label}\n${chip.display_label}\n${chip.why}`]),
   ];
 
-  it("never names a do-not-publish account or creator", () => {
-    expect(limits.length).toBeGreaterThan(15);
-    for (const [where, text] of publicTexts) {
-      const lower = text.toLowerCase();
-      for (const l of limits) expect(lower.includes(l.value.toLowerCase()), `${where} names ${l.value}`).toBe(false);
-    }
+  it("never names a private account", () => {
+    for (const [where, text] of publicTexts) expect(accountsNamed(text), where).toEqual([]);
+  });
+
+  it("finds an account in a link, a handle or a Reddit name, and lets public offices through", () => {
+    expect(accountsNamed("see https://x.com/someone/status/1 and https://x.com/i/status/2")).toEqual(["someone"]);
+    expect(accountsNamed("posted by @some_one, then u/other-one on r/pics")).toEqual(["some_one", "other-one"]);
+    expect(accountsNamed("https://www.facebook.com/SomePage/posts/abc https://www.facebook.com/photo/?fbid=1")).toEqual(["SomePage"]);
+    expect(accountsNamed("https://www.reddit.com/user/someone/comments/a https://www.reddit.com/r/pics/comments/a")).toEqual(["someone"]);
+    expect(accountsNamed("https://www.threads.net/@some.one/post/a, imported from `@headwater/core`")).toEqual(["some.one"]);
+    expect(accountsNamed("https://x.com/IsraeliPM/status/1 by @EliotHiggins")).toEqual([]);
   });
 
   it("never characterises an account", () => {

@@ -37,20 +37,34 @@ export const POLITICAL_TAG = "politics_or_war";
 export const inputMonth = (isoDate: string): string =>
   new Date(isoDate).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 
-/** The account a post link names (X/Twitter handle, Reddit user), or null. */
-export function linkHandle(link: string): string | null {
-  const url = new URL(link);
-  const [first, second] = url.pathname.split("/").filter(Boolean);
-  const host = url.hostname.toLowerCase().replace(/^(www|mobile|old)\./, "");
-  if ((host === "x.com" || host === "twitter.com") && first) return first;
-  if (host === "reddit.com" && (first === "user" || first === "u") && second) return second;
-  return null;
+/** Accounts of public offices and officials: the only ones the golden set may name. */
+const PUBLIC_ACCOUNTS = new Set(["eliothiggins", "israelipm", "jeremycorbyn", "mrsantosny", "realdonaldtrump", "secwar"]);
+
+/**
+ * Every account a text names, in a social link, as an @handle or as u/name, apart from `PUBLIC_ACCOUNTS`. People
+ * whose posts a fact check cites are private individuals, so the set keeps their posts by ID and never by name:
+ * `x.com/i/status/<id>` opens a post without its author's handle.
+ */
+export function accountsNamed(text: string): string[] {
+  const found = [
+    ...text.matchAll(/(?:x|twitter)\.com\/(\w+)/gi),
+    ...text.matchAll(/reddit\.com\/(?:user|u)\/([\w-]+)/gi),
+    ...text.matchAll(/facebook\.com\/(?!photo\b|groups\b)([\w.]+)/gi),
+    ...text.matchAll(/threads\.net\/@([\w.]+)/gi),
+    // Not followed by a slash: that is an npm scope, like @headwater/core.
+    ...text.matchAll(/(?<![\w@/])@(\w[\w.]*)(?![\w./])/g),
+    ...text.matchAll(/(?<![\w/])u\/([\w-]+)/g),
+  ].map((m) => m[1] ?? "");
+  return [...new Set(found.filter((name) => name !== "i" && !PUBLIC_ACCOUNTS.has(name.toLowerCase())))];
 }
+
+/** The display labels a chip may use: what it is and its month, nothing else. */
+const DISPLAY_LABEL = /^(X post|Reddit post|Wikimedia Commons image), [A-Z][a-z]{2} \d{4}$/;
 
 /**
  * chips.json is the one list the web app reads, so it must agree with golden-set.json:
  * the link is the case's trace input, the source its fact check, and at most one chip is political.
- * A chip is a hand-picked demo, so its case must be in the tuning split. The display label must not leak the link's handle or any do-not-publish name.
+ * A chip is a hand-picked demo, so its case must be in the tuning split. Neither the link nor the display label may name an account.
  */
 export function checkChips(chips: Chips, set: GoldenSet, splitter: (c: Splittable) => Split = splitOf): string[] {
   const byId = new Map(set.cases.map((c) => [c.id, c]));
@@ -75,14 +89,8 @@ export function checkChips(chips: Chips, set: GoldenSet, splitter: (c: Splittabl
     }
     const month = inputMonth(c.scoring.input_date);
     if (!chip.display_label.endsWith(`, ${month}`)) problems.push(`${chip.id}: display_label must end with the input's month, ", ${month}"`);
-    const shown = chip.display_label.toLowerCase();
-    const handle = linkHandle(chip.link);
-    if (handle && shown.includes(handle.toLowerCase())) problems.push(`${chip.id}: display_label shows the link's handle`);
-    for (const limit of set.cases.flatMap((gc) => gc.publication_limits)) {
-      if (limit.kind !== "visual" && shown.includes(limit.value.toLowerCase())) {
-        problems.push(`${chip.id}: display_label names do-not-publish ${limit.value}`);
-      }
-    }
+    if (!DISPLAY_LABEL.test(chip.display_label)) problems.push(`${chip.id}: display_label must be the platform and month only, like "X post, Oct 2024"`);
+    for (const name of accountsNamed(chip.link)) problems.push(`${chip.id}: link names the account ${name}; use x.com/i/status/<id>`);
     if (c.tags.includes(POLITICAL_TAG)) political++;
   }
   if (political > 1) problems.push(`${political} chips are tagged ${POLITICAL_TAG}; at most one`);

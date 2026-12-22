@@ -96,19 +96,6 @@ export const Quote = z.object({
   establishes: z.string().min(1),
 });
 
-/**
- * Something in a case that must never appear as static copy on a public page,
- * chip, reel, screenshot or OG image. A live receipt may still show a handle a
- * subnet returned; pre-written copy may not.
- */
-export const PublicationLimit = z.object({
-  kind: z.enum(["private_handle", "private_creator", "visual"]),
-  value: z.string().min(1),
-  keep_private: z.literal(true),
-  reason: z.string().min(1),
-});
-export type PublicationLimit = z.infer<typeof PublicationLimit>;
-
 /** UTC datetime, as the Commons API gives an upload time. */
 const UtcDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "UTC datetime");
 
@@ -200,7 +187,8 @@ export const GoldenCase = z.object({
   difficulty_notes: z.string().min(1),
   verified_by: z.array(Quote),
   unverified_fields: z.array(z.string()),
-  publication_limits: z.array(PublicationLimit),
+  /** Why this case's picture must never be used as static artwork (a page, chip, reel, screenshot or OG image). */
+  visual_limit: z.string().min(1).optional(),
   /**
    * An explicit extra: true holds the case out whatever its id hashes to. Cases added after the pre-registration
    * are held out without this flag (see `splitterFor`). The split itself is never stored; see `splitOf`.
@@ -287,9 +275,9 @@ export const Chip = z.object({
     .min(1)
     .refine((l) => !/[@/]|https?:|www\./i.test(l), { message: "display_label must not contain a handle, URL or path" }),
   /**
-   * The case's `trace_input.url`: what the server traces when the chip is picked. It can carry a private
-   * account's handle, so it is never rendered and never sent to the browser: the client sends the chip `id`
-   * and the server looks the link up. Show `display_label` instead.
+   * The case's `trace_input.url`: what the server traces when the chip is picked. It names no account
+   * (see `accountsNamed`), and it is never rendered or sent to the browser: the client sends the chip `id` and
+   * the server looks the link up. Show `display_label` instead.
    */
   link: HttpsUrl,
   /**

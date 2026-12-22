@@ -755,40 +755,9 @@
               "type": "string"
             }
           },
-          "publication_limits": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "private_handle",
-                    "private_creator",
-                    "visual"
-                  ]
-                },
-                "value": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "keep_private": {
-                  "type": "boolean",
-                  "const": true
-                },
-                "reason": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "kind",
-                "value",
-                "keep_private",
-                "reason"
-              ],
-              "additionalProperties": false
-            }
+          "visual_limit": {
+            "type": "string",
+            "minLength": 1
           },
           "added_after_first_live_run": {
             "type": "boolean"
@@ -811,8 +780,7 @@
           "difficulty",
           "difficulty_notes",
           "verified_by",
-          "unverified_fields",
-          "publication_limits"
+          "unverified_fields"
         ],
         "additionalProperties": false
       }
