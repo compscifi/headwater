@@ -52,8 +52,6 @@ Desearch does not search Reddit here: Reddit search is Data Universe only. Web r
 | [`core/`](core/README.md) | The pipeline: typed subnet adapters (fixture and live modes), the step graph, redaction, SSRF-safe image fetch, and the receipt schema. |
 | [`matcher/`](matcher/README.md) | Local image matching (pHash/dHash prefilter, pixel check, ORB + RANSAC) in a worker pool with a hard deadline. |
 | [`golden/`](golden/README.md) | Fact-checked cases with known origins, fresh negatives, and a harness that scores only matcher-verified hits, with a pre-registered held-out split. |
-| `reel/` | Source for the 9:16 explainer reel (HTML `render(t)` plus a puppeteer and ffmpeg render). |
-| `design/`, `taste/` | Design plan, proofs and visual references. |
 
 ## Run it from a clean clone
 

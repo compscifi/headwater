@@ -15,7 +15,7 @@ The trace pipeline behind a Headwater receipt. It has three parts:
 
 It runs on Node 24 with no native dependencies and no framework. It is meant to be imported server-side by the Next.js app and by the golden-set harness.
 
-API shapes, prices and limits come from `research/gate0-2026-12-06.md`.
+API shapes, prices and limits come from each provider's public docs, read on December 6, 2026. The header of each file in `src/adapters/` gives the source.
 
 ## Run
 
@@ -172,7 +172,7 @@ The UI must show only verified quotes. If none verify, the drift label is withhe
 
 **Cost and mode never mix fixture data with spend:**
 - `cost.reported_usd`: live calls, from `X-Desearch-Cost-Usd` (or a body `cost_usd`).
-- `cost.estimated_usd`: live calls, list-price estimates (`estimate_from_list_price`): Data Universe records × $0.15/1K (per returned record; Gate 0 budgets per `limit`, the worst case), Chutes token usage × model price.
+- `cost.estimated_usd`: live calls, list-price estimates (`estimate_from_list_price`): Data Universe records × $0.15/1K (per returned record; the worst case is the full `limit`), Chutes token usage × model price.
 - `cost.fixture_usd`: the same arithmetic on replayed fixtures (`cost_source: "fixture"`). Never spend.
 - `mode` comes from the subnet calls made: `live`, `fixture`, `mixed`, or `local` when no subnet call was made. Never `live` by default.
 - `fixture: true` and `fixture_kinds` (`hand_written`, `recorded`) tell the UI to badge a receipt that contains replayed data; each call carries `fixture_kind`.
@@ -236,7 +236,7 @@ Expected critical path: about 2 + 6 + 30 + 12 + 3 ≈ **53 s**, which is **over 
 - It's AI's `400 validation:rate_limit` counts as a 429.
 - A 402 is never retried. Neither is It's AI's `403 rich_limit:words_limit_reached`.
 
-**Fallbacks.** These follow section 6 of the proposal:
+**Fallbacks:**
 - **Chutes down:** queries are built from caption keywords and drift is skipped. The receipt notes both.
 - **Desearch down:** Data Universe drives the trace alone, and the receipt says so. For an X link, Data Universe's URL mode reads the post.
 - **No source answers:** the headwater is `not_checked`, never `none_found`.

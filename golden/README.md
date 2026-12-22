@@ -18,7 +18,7 @@ No media is stored in the repo. Cases link to the posts and archives that hold t
 
 - **Source:** fact checks from Snopes, Lead Stories, Full Fact, PolitiFact, AAP FactCheck and EBU Spotlight. AFP, Reuters and AP Fact Check refused automated fetches (403/401), so no case depends on them.
 - **Bar for inclusion:** the fact check names or links an earlier copy, or dates the original, in a sentence we could quote. Every case carries that sentence in `verified_by` (25 words or fewer), and `npm run verify-sources` re-fetches each page and checks the sentence is still there verbatim.
-- **Recency:** we don't yet know how far back Desearch (SN22) and Data Universe (SN13) return posts; Gate 0 will measure it. So the set leans toward 2025–2026 and keeps a few 2023 classics as depth probes. Each case has a `subnet_depth_note`.
+- **Recency:** we don't yet know how far back Desearch (SN22) and Data Universe (SN13) return posts; Gate 0, our first check of the live APIs, will measure it. So the set leans toward 2025–2026 and keeps a few 2023 classics as depth probes. Each case has a `subnet_depth_note`.
 - **Unknowns stay null.** No URL, date or caption was guessed. Fields we could not confirm ourselves are listed in each case's `unverified_fields`.
 - **X posts were not fetched** (X needs a login). X URLs are the ones the fact checks cite. Their dates come from the status ID, which encodes the post time (`date_source: "x_snowflake_id"`).
 
